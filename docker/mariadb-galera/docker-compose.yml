@@ -1,0 +1,135 @@
+# Cluster MariaDB Galera — gerado pelo setup.sh. As variáveis vêm do .env (na mesma pasta).
+# Três nós na mesma máquina + HAProxy. Só o HAProxy tem portas no anfitrião.
+x-galera-node: &galera-node
+  image: mariadb:${MARIADB_VERSION:-11.4}
+  restart: always                         # arranca sozinho (DSM, Docker ou falha)
+  entrypoint: ["/galera/galera-start.sh"] # decide criar o cluster ou juntar-se; depois chama o entrypoint da imagem
+  stop_grace_period: 2m                   # paragem limpa: o último nó a parar fica com safe_to_bootstrap: 1
+  healthcheck:
+    # healthy = nó Synced (wsrep_local_state = 4), não só "a correr"
+    test: ["CMD-SHELL", "mariadb -uroot --batch --skip-column-names -e \"SELECT VARIABLE_VALUE FROM information_schema.GLOBAL_STATUS WHERE VARIABLE_NAME='WSREP_LOCAL_STATE'\" | grep -qx 4"]
+    interval: 15s
+    timeout: 10s
+    retries: 8
+    start_period: 10m                     # a primeira cópia completa (SST) pode demorar
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-galera-env: &galera-env
+  TZ: ${TZ:-Europe/Lisbon}
+  MARIADB_ROOT_PASSWORD_HASH: ${MARIADB_ROOT_PASSWORD_HASH:?falta MARIADB_ROOT_PASSWORD_HASH no .env}
+  MARIADB_ROOT_HOST: localhost            # root só dentro dos containers (entra pelo socket)
+  MARIADB_ADMIN_USER: ${MARIADB_ADMIN_USER:-}
+  MARIADB_ADMIN_HOST: ${MARIADB_ADMIN_HOST:-}
+  MARIADB_ADMIN_PASSWORD_HASH: ${MARIADB_ADMIN_PASSWORD_HASH:-}
+  # mysql@localhost (pelo socket, sem password) faz as cópias entre nós (SST com mariabackup)
+  MARIADB_MYSQL_LOCALHOST_USER: "1"
+  MARIADB_MYSQL_LOCALHOST_GRANTS: "RELOAD, PROCESS, LOCK TABLES, BINLOG MONITOR"
+  GALERA_PEER_PORT: "3306"
+
+services:
+  galera1:
+    <<: *galera-node
+    container_name: ${CLUSTER_NAME:-galera}1
+    hostname: galera1
+    command:
+      - --wsrep_cluster_name=${CLUSTER_NAME:-galera}
+      - --wsrep_cluster_address=gcomm://${GALERA_NET_PREFIX:-10.230.0}.11,${GALERA_NET_PREFIX:-10.230.0}.12,${GALERA_NET_PREFIX:-10.230.0}.13
+      - --wsrep_node_address=${GALERA_NET_PREFIX:-10.230.0}.11
+      - --wsrep_node_name=galera1
+      - --innodb_buffer_pool_size=${NODE_BUFFER_POOL:-256M}
+      - --proxy_protocol_networks=${GALERA_NET_PREFIX:-10.230.0}.10/32   # o HAProxy passa o IP real do cliente
+    environment:
+      <<: *galera-env
+      GALERA_NODE_ID: "1"
+      GALERA_PEERS: "${GALERA_NET_PREFIX:-10.230.0}.12 ${GALERA_NET_PREFIX:-10.230.0}.13"
+    volumes:
+      - ./node1/data:/var/lib/mysql
+      - ./conf:/etc/mysql/conf.d:ro
+      - ./init:/docker-entrypoint-initdb.d:ro
+      - ./bin:/galera:ro
+    networks:
+      galera:
+        ipv4_address: ${GALERA_NET_PREFIX:-10.230.0}.11
+
+  galera2:
+    <<: *galera-node
+    container_name: ${CLUSTER_NAME:-galera}2
+    hostname: galera2
+    command:
+      - --wsrep_cluster_name=${CLUSTER_NAME:-galera}
+      - --wsrep_cluster_address=gcomm://${GALERA_NET_PREFIX:-10.230.0}.11,${GALERA_NET_PREFIX:-10.230.0}.12,${GALERA_NET_PREFIX:-10.230.0}.13
+      - --wsrep_node_address=${GALERA_NET_PREFIX:-10.230.0}.12
+      - --wsrep_node_name=galera2
+      - --innodb_buffer_pool_size=${NODE_BUFFER_POOL:-256M}
+      - --proxy_protocol_networks=${GALERA_NET_PREFIX:-10.230.0}.10/32   # o HAProxy passa o IP real do cliente
+    environment:
+      <<: *galera-env
+      GALERA_NODE_ID: "2"
+      GALERA_PEERS: "${GALERA_NET_PREFIX:-10.230.0}.11 ${GALERA_NET_PREFIX:-10.230.0}.13"
+    volumes:
+      - ./node2/data:/var/lib/mysql
+      - ./conf:/etc/mysql/conf.d:ro
+      - ./init:/docker-entrypoint-initdb.d:ro
+      - ./bin:/galera:ro
+    networks:
+      galera:
+        ipv4_address: ${GALERA_NET_PREFIX:-10.230.0}.12
+
+  galera3:
+    <<: *galera-node
+    container_name: ${CLUSTER_NAME:-galera}3
+    hostname: galera3
+    command:
+      - --wsrep_cluster_name=${CLUSTER_NAME:-galera}
+      - --wsrep_cluster_address=gcomm://${GALERA_NET_PREFIX:-10.230.0}.11,${GALERA_NET_PREFIX:-10.230.0}.12,${GALERA_NET_PREFIX:-10.230.0}.13
+      - --wsrep_node_address=${GALERA_NET_PREFIX:-10.230.0}.13
+      - --wsrep_node_name=galera3
+      - --innodb_buffer_pool_size=${NODE_BUFFER_POOL:-256M}
+      - --proxy_protocol_networks=${GALERA_NET_PREFIX:-10.230.0}.10/32   # o HAProxy passa o IP real do cliente
+    environment:
+      <<: *galera-env
+      GALERA_NODE_ID: "3"
+      GALERA_PEERS: "${GALERA_NET_PREFIX:-10.230.0}.11 ${GALERA_NET_PREFIX:-10.230.0}.12"
+    volumes:
+      - ./node3/data:/var/lib/mysql
+      - ./conf:/etc/mysql/conf.d:ro
+      - ./init:/docker-entrypoint-initdb.d:ro
+      - ./bin:/galera:ro
+    networks:
+      galera:
+        ipv4_address: ${GALERA_NET_PREFIX:-10.230.0}.13
+
+  haproxy:
+    image: haproxy:${HAPROXY_VERSION:-3.0}
+    container_name: ${CLUSTER_NAME:-galera}-haproxy
+    restart: always
+    ports:
+      - "${WRITE_PORT:-3306}:3306"        # escritas (e leituras) — a usar pelas aplicações
+      - "${READ_PORT:-3307}:3307"         # só leituras, repartidas pelos três nós
+      - "${HAPROXY_STATS_BIND:-127.0.0.1}:${HAPROXY_STATS_PORT:-8404}:8404"   # página de estado (com login)
+    environment:
+      GALERA_NET_PREFIX: ${GALERA_NET_PREFIX:-10.230.0}
+      HAPROXY_STATS_USER: ${HAPROXY_STATS_USER:?falta HAPROXY_STATS_USER no .env}
+      HAPROXY_STATS_PASSWORD_HASH: ${HAPROXY_STATS_PASSWORD_HASH:?falta HAPROXY_STATS_PASSWORD_HASH no .env}
+    volumes:
+      - ./conf/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    networks:
+      galera:
+        ipv4_address: ${GALERA_NET_PREFIX:-10.230.0}.10
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  galera:
+    name: ${CLUSTER_NAME:-galera}-net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${GALERA_NET_PREFIX:-10.230.0}.0/24

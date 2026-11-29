@@ -1,0 +1,19 @@
+# Galera (wsrep) — igual nos três nós. O nome do cluster, os endereços e o nome de cada nó vêm do
+# docker-compose.yml (command:), a partir do .env.
+[galera]
+wsrep_on                 = ON
+wsrep_provider           = /usr/lib/galera/libgalera_smm.so
+# pc.recovery: depois de uma paragem sem fecho limpo (falha de energia), os nós voltam a formar o cluster
+# sozinhos quando os três regressam. gcache: escritas guardadas para um nó que volta só receber o que falta (IST).
+wsrep_provider_options   = "gcache.size=512M;pc.recovery=TRUE"
+# Cópia completa para um nó novo ou atrasado: mariabackup (o nó que envia continua a aceitar escritas).
+wsrep_sst_method         = mariabackup
+wsrep_sst_auth           = mysql:
+# Quem envia a cópia: de preferência um nó de leitura (galera3, depois galera2), não o de escrita.
+wsrep_sst_donor          = "galera3,galera2,"
+wsrep_slave_threads      = 4
+# Obrigatório no Galera
+binlog_format            = ROW
+default_storage_engine   = InnoDB
+innodb_autoinc_lock_mode = 2
+innodb_doublewrite       = 1
