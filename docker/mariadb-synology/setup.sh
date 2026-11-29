@@ -7,6 +7,7 @@
 #   .env                 versão, porta, fuso horário e as passwords só em hash
 #   conf/custom.cnf      configuração (montada em /etc/mysql/conf.d)
 #   data/                dados (montada em /var/lib/mysql) — fica fora do container
+#   init/00-root.sh      root com password (hash) e socket (só no 1.º arranque)
 #   init/01-admin.sh     cria o utilizador administrador remoto (só no 1.º arranque)
 #   backup/              cópias feitas pelo scripts/backup.sh
 #   scripts/backup.sh    backup para o Agendador de tarefas do DSM
@@ -51,7 +52,9 @@ services:
       - "${MARIADB_PORT:-3306}:3306"      # acesso remoto (rede local/VPN)
     environment:
       TZ: ${TZ:-Europe/Lisbon}
-      MARIADB_ROOT_PASSWORD_HASH: ${MARIADB_ROOT_PASSWORD_HASH:?falta MARIADB_ROOT_PASSWORD_HASH no .env}
+      # O root é criado pelo init/00-root.sh (password em hash + socket); sem password só durante a 1.ª inicialização.
+      MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: "1"
+      ROOT_PASSWORD_HASH: ${MARIADB_ROOT_PASSWORD_HASH:?falta MARIADB_ROOT_PASSWORD_HASH no .env}
       MARIADB_ROOT_HOST: localhost        # root só dentro do container
       MARIADB_ADMIN_USER: ${MARIADB_ADMIN_USER:-}
       MARIADB_ADMIN_HOST: ${MARIADB_ADMIN_HOST:-}
@@ -97,6 +100,26 @@ long_query_time         = 2
 
 [client]
 default-character-set   = utf8mb4
+EOF
+}
+
+write_init_root() {
+cat <<'EOF'
+#!/bin/bash
+# root@localhost com password (hash do .env) E socket. A imagem oficial cria o root só com password
+# (mariadb-install-db --auth-root-authentication-method=normal); os scripts, o healthcheck e o agente entram pelo socket.
+# Corre só na 1.ª inicialização (data/ vazia). NÃO pode ser executável (chmod 644): o entrypoint carrega-o e
+# docker_process_sql liga-se como root sem password (ainda não tem nenhuma nesta fase).
+if [ -z "${ROOT_PASSWORD_HASH:-}" ]; then
+  echo "init: falta ROOT_PASSWORD_HASH (MARIADB_ROOT_PASSWORD_HASH no .env)." >&2
+  exit 1
+fi
+docker_process_sql --database=mysql <<-EOSQL
+  SET @@SESSION.SQL_LOG_BIN=0;
+  ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING '${ROOT_PASSWORD_HASH}' OR unix_socket;
+  FLUSH PRIVILEGES;
+EOSQL
+echo "init: root@localhost com password (hash) e socket."
 EOF
 }
 
@@ -151,12 +174,33 @@ require_container() {
   state="$("$DOCKER" inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null || true)"
   [ "$state" = "true" ] || die "o container '$CONTAINER' não está a correr (docker ps -a)."
   # mariadb-admin ping responde "vivo" mesmo com acesso negado: aqui é preciso entrar como root.
-  echo "SELECT 1" | "$DOCKER" exec -i "$CONTAINER" mariadb -uroot --batch --skip-column-names >/dev/null 2>&1 \
+  echo "SELECT 1" | "$DOCKER" exec -i "$CONTAINER" mariadb -uroot --batch --skip-column-names >/dev/null 2>&1 && return 0
+  fix_root_socket "$CONTAINER" \
+    && echo "SELECT 1" | "$DOCKER" exec -i "$CONTAINER" mariadb -uroot --batch --skip-column-names >/dev/null 2>&1 \
     || die "a MariaDB no container '$CONTAINER' não aceita o root pelo socket (ver README: Problemas)."
 }
 
 # SQL lido da entrada (não aparece na lista de processos).
 sql() { "$DOCKER" exec -i "$CONTAINER" mariadb -uroot --batch --skip-column-names "$@"; }
+
+# Base de dados criada antes de o root entrar pelo socket: pede a password do root UMA vez e acrescenta o socket
+# (a password mantém-se). Só com terminal; no Agendador de tarefas falha com a mensagem habitual.
+fix_root_socket() { # fix_root_socket <container>
+  { : < /dev/tty; } 2>/dev/null || return 1
+  local pw q
+  echo "O root da MariaDB no container '$1' ainda não entra pelo socket (base de dados criada antes desta correção)." >&2
+  read -r -s -p "Password do root da MariaDB (a escolhida no setup) para corrigir agora; vazio = cancelar: " pw < /dev/tty || return 1
+  echo >&2
+  [ -n "$pw" ] || return 1
+  q="${pw//\\/\\\\}"; q="${q//\'/\'\'}"
+  if echo "ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('$q') OR unix_socket; FLUSH PRIVILEGES;" \
+      | MYSQL_PWD="$pw" "$DOCKER" exec -i -e MYSQL_PWD "$1" mariadb -uroot --batch >/dev/null 2>&1; then
+    echo "✔ root@localhost passa a entrar também pelo socket (a password mantém-se)." >&2
+    return 0
+  fi
+  echo "Password errada (ou o root@localhost não existe): nada foi alterado." >&2
+  return 1
+}
 
 # Texto seguro dentro de '...' em SQL.
 sql_quote() { local v="${1//\\/\\\\}"; printf '%s' "${v//\'/\'\'}"; }
@@ -397,6 +441,7 @@ write_project() {
   mkdir -p "$dir/conf" "$dir/init" "$dir/scripts" "$dir/data" "$dir/backup"
   write_compose     > "$dir/docker-compose.yml"
   write_cnf         > "$dir/conf/custom.cnf"
+  write_init_root   > "$dir/init/00-root.sh"
   write_init        > "$dir/init/01-admin.sh"
   write_common      > "$dir/scripts/common.sh"
   write_backup      > "$dir/scripts/backup.sh"
@@ -404,7 +449,7 @@ write_project() {
   write_restore     > "$dir/scripts/restore.sh"
   write_env_example > "$dir/.env.example"
   chmod 755 "$dir/conf" "$dir/init" "$dir/scripts"
-  chmod 644 "$dir/docker-compose.yml" "$dir/conf/custom.cnf" "$dir/init/01-admin.sh" "$dir/.env.example"  # .cnf não pode ser gravável por todos; init não executável
+  chmod 644 "$dir/docker-compose.yml" "$dir/conf/custom.cnf" "$dir/init/00-root.sh" "$dir/init/01-admin.sh" "$dir/.env.example"  # .cnf não pode ser gravável por todos; init não executável
   chmod 750 "$dir/scripts/backup.sh" "$dir/scripts/create-db.sh" "$dir/scripts/restore.sh"
   chmod 640 "$dir/scripts/common.sh"
   chmod 700 "$dir/backup"

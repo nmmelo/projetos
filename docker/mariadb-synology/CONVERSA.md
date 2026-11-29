@@ -63,3 +63,35 @@ do `.env` não se aplicam. O setup passou a tratar este caso: lê a versão dos 
 uma cópia `tar.gz` de `data/` antes de arrancar, verifica se o root entra pelo socket (se não, pede uma vez a password
 atual e acrescenta o socket sem a mudar) e oferece criar o administrador do `.env` se não existir. A verificação do
 root nos scripts passou a entrar mesmo como root (o `mariadb-admin ping` responde "vivo" até com acesso negado).
+
+---
+
+## Aviso `io_uring` no arranque
+
+**Pergunta:**
+> Da este erro no arranque do mariadb standalone Warning] mariadbd: io_uring_queue_init() failed with ENOSYS … falling back to libaio
+
+**Resposta (resumo):** é só um aviso. O kernel do DSM 7 (4.x) não tem `io_uring` (Linux 5.1+) e a MariaDB usa o
+`libaio`, que funciona bem. Não desligar com `innodb_use_native_aio = 0` (desligaria também o `libaio`).
+
+---
+
+## `create-db.sh`: o root não entra pelo socket numa base de dados limpa
+
+**Pergunta:**
+> sudo bash create-db.sh portal portal
+> ERRO: a MariaDB no container 'mariadb' não aceita o root pelo socket (ver README: Problemas).
+>
+> É limpa a base de dados
+
+**Origem:** a imagem oficial cria o root com `mariadb-install-db --auth-root-authentication-method=normal`, ou seja,
+**só com password**; os scripts assumiam root pelo socket.
+
+**Solução:**
+
+| Onde | Mudança |
+|---|---|
+| `init/00-root.sh` (novo) | Na 1.ª inicialização: `ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING '<hash do .env>' OR unix_socket` |
+| `docker-compose.yml` | O hash passa ao init como `ROOT_PASSWORD_HASH`; `MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1` só para o root não ter password durante a 1.ª inicialização (até ao `00-root.sh`) |
+| `scripts/common.sh` | Base de dados já criada: com terminal, pede **uma vez** a password do root e acrescenta o socket (a password mantém-se) |
+| `mariadb-galera` | A mesma correção (o healthcheck e o agente do HAProxy também entram pelo socket) |

@@ -20,7 +20,9 @@ x-galera-node: &galera-node
 
 x-galera-env: &galera-env
   TZ: ${TZ:-Europe/Lisbon}
-  MARIADB_ROOT_PASSWORD_HASH: ${MARIADB_ROOT_PASSWORD_HASH:?falta MARIADB_ROOT_PASSWORD_HASH no .env}
+  # O root é criado pelo init/00-root.sh (password em hash + socket); sem password só durante a 1.ª inicialização.
+  MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: "1"
+  ROOT_PASSWORD_HASH: ${MARIADB_ROOT_PASSWORD_HASH:?falta MARIADB_ROOT_PASSWORD_HASH no .env}
   MARIADB_ROOT_HOST: localhost            # root só dentro dos containers (entra pelo socket)
   MARIADB_ADMIN_USER: ${MARIADB_ADMIN_USER:-}
   MARIADB_ADMIN_HOST: ${MARIADB_ADMIN_HOST:-}

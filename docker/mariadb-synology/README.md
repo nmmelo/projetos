@@ -60,6 +60,7 @@ Correr o setup outra vez é seguro: pergunta se mantém o `.env` e não toca em 
 ├── .env.example           # modelo do .env
 ├── conf/custom.cnf        # configuração → /etc/mysql/conf.d (só leitura)
 ├── data/                  # dados → /var/lib/mysql
+├── init/00-root.sh        # root com password (hash) e socket (só no 1.º arranque)
 ├── init/01-admin.sh       # cria o administrador remoto (só no 1.º arranque, com data/ vazia)
 ├── backup/                # cópias do backup.sh (chmod 700) e backup.log
 └── scripts/
@@ -109,7 +110,7 @@ container antigo (se ainda existir), copie a pasta **inteira** para `/volume1/do
 | Administrador do `.env` (`init/`) | Criado no 1.º arranque | O `init/` não corre; o setup verifica e **oferece criá-lo** |
 | Versão | A escolhida | Lida em `data/mysql_upgrade_info` (ou `mariadb_upgrade_info`): **recusa descer de versão**; ao subir, `MARIADB_AUTO_UPGRADE` atualiza as tabelas de sistema |
 | Cópia de segurança | — | Oferece `data-copia-AAAAMMDD-HHMMSS.tar.gz` antes de arrancar |
-| Root pelo socket | Já vem assim | Se o root antigo só aceitar password, pede **uma vez** a password atual do root e acrescenta o socket (`IDENTIFIED VIA mysql_native_password … OR unix_socket`), sem a mudar |
+| Root pelo socket | Criado assim pelo `init/00-root.sh` | Se o root antigo só aceitar password, pede **uma vez** a password atual do root e acrescenta o socket (`IDENTIFIED VIA mysql_native_password … OR unix_socket`), sem a mudar |
 
 O root pelo socket é preciso para o `backup.sh`, o `create-db.sh`, o `restore.sh` e o healthcheck. A password atual
 vai para o container pela variável `MYSQL_PWD` (não aparece nos argumentos nem fica guardada).
@@ -237,9 +238,9 @@ dados.
 | Sintoma | Causa / solução |
 |---|---|
 | `o container 'mariadb' não está a correr` | `docker ps -a` e `docker logs mariadb` |
-| `não aceita o root pelo socket` | O root@localhost da imagem aceita o socket (`unix_socket`); se foi alterado, repor com `ALTER USER 'root'@'localhost' IDENTIFIED VIA unix_socket OR mysql_native_password USING PASSWORD('…')` |
+| `não aceita o root pelo socket` | A imagem oficial cria o root **só com password** (`--auth-root-authentication-method=normal`); desde o `init/00-root.sh` o root fica com password e socket. Numa base de dados criada antes, os scripts pedem **uma vez** a password do root e acrescentam o socket (`ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('…') OR unix_socket`), sem a mudar. No Agendador de tarefas não há terminal: correr antes um script à mão |
 | O administrador não foi criado | O `init/` só corre com `data/` vazia; com dados antigos, criar com `create-db.sh` ou SQL |
-| `init` ignorado | `init/01-admin.sh` tem de ter permissões `644` (não executável) |
+| `init` ignorado | `init/00-root.sh` e `init/01-admin.sh` têm de ter permissões `644` (não executáveis) |
 | Configuração ignorada | `conf/custom.cnf` não pode ser gravável por todos (`chmod 644`) |
 | Não liga de outro computador | Firewall do DSM, porta no `.env`, host do utilizador (`create-db.sh --list`) |
 

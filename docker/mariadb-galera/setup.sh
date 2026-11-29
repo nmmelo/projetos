@@ -11,6 +11,7 @@
 #   node1/data ... node3/data   dados de cada nó (montados em /var/lib/mysql)
 #   bin/galera-start.sh    entrypoint dos nós: decide se o nó cria o cluster ou se junta (arranques sem mãos)
 #   bin/galera-agent.sh    agente para o HAProxy: só envia ligações a nós Synced
+#   init/00-root.sh        root com password (hash) e socket (só no 1.º arranque)
 #   init/01-admin.sh       cria o administrador remoto (só no 1.º arranque do cluster)
 #   scripts/status.sh      estado do cluster (e tabelas sem chave primária ou que não são InnoDB: --schema)
 #   scripts/backup.sh      backup para o Agendador de tarefas do DSM (a partir de um nó de leitura)
@@ -68,7 +69,9 @@ x-galera-node: &galera-node
 
 x-galera-env: &galera-env
   TZ: ${TZ:-Europe/Lisbon}
-  MARIADB_ROOT_PASSWORD_HASH: ${MARIADB_ROOT_PASSWORD_HASH:?falta MARIADB_ROOT_PASSWORD_HASH no .env}
+  # O root é criado pelo init/00-root.sh (password em hash + socket); sem password só durante a 1.ª inicialização.
+  MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: "1"
+  ROOT_PASSWORD_HASH: ${MARIADB_ROOT_PASSWORD_HASH:?falta MARIADB_ROOT_PASSWORD_HASH no .env}
   MARIADB_ROOT_HOST: localhost            # root só dentro dos containers (entra pelo socket)
   MARIADB_ADMIN_USER: ${MARIADB_ADMIN_USER:-}
   MARIADB_ADMIN_HOST: ${MARIADB_ADMIN_HOST:-}
@@ -383,6 +386,26 @@ if [ "$state" = "4" ]; then echo "up"; else echo "down"; fi
 EOF
 }
 
+write_init_root() {
+cat <<'EOF'
+#!/bin/bash
+# root@localhost com password (hash do .env) E socket. A imagem oficial cria o root só com password
+# (mariadb-install-db --auth-root-authentication-method=normal); os scripts, o healthcheck e o agente entram pelo socket.
+# Corre só na 1.ª inicialização (data/ vazia). NÃO pode ser executável (chmod 644): o entrypoint carrega-o e
+# docker_process_sql liga-se como root sem password (ainda não tem nenhuma nesta fase).
+if [ -z "${ROOT_PASSWORD_HASH:-}" ]; then
+  echo "init: falta ROOT_PASSWORD_HASH (MARIADB_ROOT_PASSWORD_HASH no .env)." >&2
+  exit 1
+fi
+docker_process_sql --database=mysql <<-EOSQL
+  SET @@SESSION.SQL_LOG_BIN=0;
+  ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING '${ROOT_PASSWORD_HASH}' OR unix_socket;
+  FLUSH PRIVILEGES;
+EOSQL
+echo "init: root@localhost com password (hash) e socket."
+EOF
+}
+
 write_init() {
 cat <<'EOF'
 #!/bin/bash
@@ -452,7 +475,16 @@ node_state() {
 pick_node() { local n; for n in "$@"; do [ "$(node_state "$n")" = "4" ] && { echo "$n"; return 0; }; done; return 1; }
 # Escolhe o nó onde os scripts trabalham: NODE e CONTAINER.
 require_node() {
-  NODE="$(pick_node "$@")" || die "nenhum nó Synced (ver: bash $BASE_DIR/scripts/status.sh). O root entra pelo socket?"
+  if ! NODE="$(pick_node "$@")"; then
+    # Nó a correr mas sem root pelo socket (cluster criado antes desta correção): corrigir num nó replica para todos.
+    local n
+    for n in "$@"; do
+      node_running "$n" || continue
+      echo "SELECT 1" | node_sql "$n" >/dev/null 2>&1 && continue
+      fix_root_socket "$(node_container "$n")" && break
+    done
+  fi
+  NODE="${NODE:-}"; [ -n "$NODE" ] || NODE="$(pick_node "$@")" || die "nenhum nó Synced (ver: bash $BASE_DIR/scripts/status.sh). O root entra pelo socket?"
   CONTAINER="$(node_container "$NODE")"
 }
 sql() { node_sql "$NODE" "$@"; }
@@ -464,6 +496,25 @@ wait_synced() {
     [ "$(node_state "$n")" = "4" ] && return 0
     sleep 5; waited=$((waited + 5))
   done
+  return 1
+}
+
+# Base de dados criada antes de o root entrar pelo socket: pede a password do root UMA vez e acrescenta o socket
+# (a password mantém-se). Só com terminal; no Agendador de tarefas falha com a mensagem habitual.
+fix_root_socket() { # fix_root_socket <container>
+  { : < /dev/tty; } 2>/dev/null || return 1
+  local pw q
+  echo "O root da MariaDB no container '$1' ainda não entra pelo socket (base de dados criada antes desta correção)." >&2
+  read -r -s -p "Password do root da MariaDB (a escolhida no setup) para corrigir agora; vazio = cancelar: " pw < /dev/tty || return 1
+  echo >&2
+  [ -n "$pw" ] || return 1
+  q="${pw//\\/\\\\}"; q="${q//\'/\'\'}"
+  if echo "ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('$q') OR unix_socket; FLUSH PRIVILEGES;" \
+      | MYSQL_PWD="$pw" "$DOCKER" exec -i -e MYSQL_PWD "$1" mariadb -uroot --batch >/dev/null 2>&1; then
+    echo "✔ root@localhost passa a entrar também pelo socket (a password mantém-se)." >&2
+    return 0
+  fi
+  echo "Password errada (ou o root@localhost não existe): nada foi alterado." >&2
   return 1
 }
 
@@ -900,6 +951,7 @@ write_project() {
   write_haproxy_cfg > "$dir/conf/haproxy.cfg"
   write_start       > "$dir/bin/galera-start.sh"
   write_agent       > "$dir/bin/galera-agent.sh"
+  write_init_root   > "$dir/init/00-root.sh"
   write_init        > "$dir/init/01-admin.sh"
   write_common      > "$dir/scripts/common.sh"
   write_status      > "$dir/scripts/status.sh"
@@ -912,7 +964,7 @@ write_project() {
   chmod 755 "$dir/conf" "$dir/init" "$dir/bin" "$dir/scripts"
   # .cnf não pode ser gravável por todos; init não executável; haproxy.cfg legível pelo utilizador haproxy
   chmod 644 "$dir/docker-compose.yml" "$dir/conf/custom.cnf" "$dir/conf/galera.cnf" "$dir/conf/haproxy.cfg" \
-            "$dir/init/01-admin.sh" "$dir/.env.example"
+            "$dir/init/00-root.sh" "$dir/init/01-admin.sh" "$dir/.env.example"
   chmod 755 "$dir/bin/galera-start.sh" "$dir/bin/galera-agent.sh"
   chmod 750 "$dir/scripts/status.sh" "$dir/scripts/backup.sh" "$dir/scripts/create-db.sh" "$dir/scripts/restore.sh" \
             "$dir/scripts/recover.sh" "$dir/scripts/rolling-restart.sh"

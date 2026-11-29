@@ -113,6 +113,7 @@ existentes arranca tudo com `docker compose up -d` e os nós entendem-se sozinho
 ├── bin/
 │   ├── galera-start.sh      # entrypoint dos nós (criar ou juntar-se ao cluster)
 │   └── galera-agent.sh      # agente do HAProxy (up/down)
+├── init/00-root.sh          # root com password (hash) e socket (1.ª inicialização)
 ├── init/01-admin.sh         # administrador remoto (1.ª inicialização)
 ├── node1/data  node2/data  node3/data
 ├── backup/                  # cópias do backup.sh
@@ -217,6 +218,7 @@ o `mysql@localhost` para as cópias entre nós (SST) e cria o administrador do `
 | Nó 2/3 em ciclo de reinícios a juntar-se | `docker logs galera2`: SST a falhar? Ver se `mysql@localhost` existe com `RELOAD, PROCESS, LOCK TABLES, BINLOG MONITOR` e espaço em disco |
 | `WSREP has not yet prepared node for application use` | Ligação direta a um nó que não está Synced; usar o HAProxy |
 | HAProxy mostra todos DOWN | Os agentes respondem `down` (nós não Synced) ou o root não entra pelo socket: `status.sh` |
+| `não aceita o root pelo socket` / nenhum nó Synced com os nós a correr | Cluster criado antes do `init/00-root.sh` (a imagem cria o root só com password): os scripts pedem **uma vez** a password do root e acrescentam o socket num nó (replica para os outros) |
 | `It may not be safe to bootstrap the cluster` | Um nó tentou criar o cluster sem ser o mais avançado; não forçar à mão: `recover.sh` escolhe o certo |
 | Erro de rede ao arrancar (`Pool overlaps`) | A rede interna coincide com outra: mudar `GALERA_NET_PREFIX` no `.env` |
 | Utilizador com host `192.0.2.%` não entra | Ligação feita a partir da própria máquina chega como `<rede>.1`; de outro computador vê-se o IP real |
