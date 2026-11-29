@@ -1,0 +1,33 @@
+# MariaDB — gerado pelo setup.sh. As variáveis vêm do .env (na mesma pasta).
+# Pastas relativas a esta pasta (ex.: /volume1/docker/mariadb/data).
+services:
+  mariadb:
+    image: mariadb:${MARIADB_VERSION:-11.4}
+    container_name: ${CONTAINER_NAME:-mariadb}
+    restart: always                       # arranca sozinho (DSM, Docker ou falha)
+    ports:
+      - "${MARIADB_PORT:-3306}:3306"      # acesso remoto (rede local/VPN)
+    environment:
+      TZ: ${TZ:-Europe/Lisbon}
+      MARIADB_ROOT_PASSWORD_HASH: ${MARIADB_ROOT_PASSWORD_HASH:?falta MARIADB_ROOT_PASSWORD_HASH no .env}
+      MARIADB_ROOT_HOST: localhost        # root só dentro do container
+      MARIADB_ADMIN_USER: ${MARIADB_ADMIN_USER:-}
+      MARIADB_ADMIN_HOST: ${MARIADB_ADMIN_HOST:-}
+      MARIADB_ADMIN_PASSWORD_HASH: ${MARIADB_ADMIN_PASSWORD_HASH:-}
+      MARIADB_AUTO_UPGRADE: "1"           # atualiza as tabelas de sistema ao mudar de versão
+      MARIADB_MYSQL_LOCALHOST_USER: "1"   # utilizador local para o healthcheck
+    volumes:
+      - ./data:/var/lib/mysql
+      - ./conf:/etc/mysql/conf.d:ro
+      - ./init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

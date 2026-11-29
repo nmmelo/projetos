@@ -7,6 +7,7 @@ utilização e um `CONVERSA.md` com o resumo do chat que deu origem ao projeto.
 |---|---|---|
 | ansible-semaphore | [`docker`](docker) › [`ansible-semaphore`](docker/ansible-semaphore) | Ubuntu 26.04 com Ansible, Git e SSH (utilizador principal e extra, chave privada, `ansible.cfg` e vault fora do Git) + Semaphore UI, numa stack do Portainer a partir do Git com mounts para os playbooks |
 | MariaDB em Docker | [`docker`](docker) › [`mariadbv1`](docker/mariadbv1) | MariaDB 11.4 em docker-compose com utilizador admin restrito a um IP, passwords em hash e pastas `data` e `conf` montadas |
+| MariaDB para Synology | [`docker`](docker) › [`mariadb-synology`](docker/mariadb-synology) | Setup descarregado com `curl` que prepara `/volume1/docker/mariadb` (data e conf montadas, `restart: always`, acesso remoto com administrador restrito a uma rede, passwords só em hash) e arranca o container; `backup.sh` para o Agendador de tarefas (um `.sql.gz` por base de dados + utilizadores, SHA256, retenção), `create-db.sh` (base de dados + utilizador) e `restore.sh` |
 | dev-portal | [`docker`](docker) › [`dev-portal`](docker/dev-portal) | Contentor Ubuntu 26.04 com Ansible, SSH e base para um portal Python: Nginx (reverse proxy) + Gunicorn com reload automático, código na pasta `portal/` do anfitrião, ferramentas de rede e drivers MariaDB |
 | Portal Oracle | [`docker`](docker) › [`portal-oracle`](docker/portal-oracle) | Portal web em Python (Flask + Gunicorn + Nginx, Ubuntu 26.04) para gerir bases de dados Oracle: utilizadores e perfis, shrink de tablespaces, backups da configuração, armazenamento em SQLite, MariaDB ou PostgreSQL, aparência configurável (título, rodapé, ícone, temas Claro/Escuro/Oracle), módulos (Oracle, Sistema), agente do portal (execuções que sobrevivem a reinícios, métricas e serviços), SSH para o VS Code. Instalação sem Docker com o script `instalar.sh` (nome da instância à escolha, BD local ou remota com `pg_hba.conf`, Nginx com SSL) |
 | tesla-key | [`docker`](docker) › [`tesla-key`](docker/tesla-key) | Contentor Ubuntu 26.04 (nginx + SSH) num Synology para alojar a chave pública da Tesla Fleet API em `tesla.<dominio>`, atrás do Proxy Reverso do DSM; inclui os passos de registo na Tesla, OAuth e emparelhamento |
@@ -33,6 +34,7 @@ projetos/
 ├── docker/
 │   ├── ansible-semaphore/          # Ansible + SSH + Semaphore UI (Portainer)
 │   ├── dev-portal/                 # Ansible + Nginx + Gunicorn (base de portal Python)
+│   ├── mariadb-synology/           # MariaDB no Synology (setup, backup, criar BD)
 │   ├── mariadbv1/                  # MariaDB em docker-compose
 │   ├── portal-oracle/              # Portal Oracle (Python)
 │   ├── tesla-key/                  # Chave pública da Tesla Fleet API (nginx + SSH)
