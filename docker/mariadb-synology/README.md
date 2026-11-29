@@ -47,7 +47,7 @@ próximos passos.
 | `--no-start` | Prepara sem arrancar (para criar o projeto no Container Manager à mão) |
 | `--export DIR` | Só escreve os ficheiros do projeto (sem `.env` e sem perguntas) — foi assim que se geraram os desta pasta |
 
-Correr o setup outra vez é seguro: pergunta se mantém o `.env` e não toca em `data/` nem em `backup/`.
+Correr o setup outra vez é seguro: pergunta se mantém o `.env` e não toca em `data/` nem em `backup/` (ver [Se `data/` já tiver dados](#se-data-já-tiver-dados)).
 
 ---
 
@@ -94,6 +94,32 @@ Correr o setup outra vez é seguro: pergunta se mantém o `.env` e não toca em 
 `bind-address = 0.0.0.0`, `utf8mb4` / `utf8mb4_unicode_ci`, `skip-name-resolve`, `max_connections = 200`,
 `innodb_buffer_pool_size = 256M` (aumentar se o NAS tiver memória), `max_allowed_packet = 64M` e registo de consultas
 lentas (> 2 s) em `data/slow.log`. Depois de alterar: `docker restart mariadb`.
+
+---
+
+## Se `data/` já tiver dados
+
+Por exemplo, a pasta de dados de um container que desapareceu (a que estava montada em `/var/lib/mysql`). Pare o
+container antigo (se ainda existir), copie a pasta **inteira** para `/volume1/docker/mariadb/data/` e corra o setup.
+
+| O quê | Com `data/` vazia | Com `data/` já preenchida |
+|---|---|---|
+| Base de dados | Criada de novo | Usada tal como está (bases de dados, tabelas e utilizadores antigos) |
+| Password do root do `.env` | Aplicada | **Ignorada**: fica a password antiga |
+| Administrador do `.env` (`init/`) | Criado no 1.º arranque | O `init/` não corre; o setup verifica e **oferece criá-lo** |
+| Versão | A escolhida | Lida em `data/mysql_upgrade_info` (ou `mariadb_upgrade_info`): **recusa descer de versão**; ao subir, `MARIADB_AUTO_UPGRADE` atualiza as tabelas de sistema |
+| Cópia de segurança | — | Oferece `data-copia-AAAAMMDD-HHMMSS.tar.gz` antes de arrancar |
+| Root pelo socket | Já vem assim | Se o root antigo só aceitar password, pede **uma vez** a password atual do root e acrescenta o socket (`IDENTIFIED VIA mysql_native_password … OR unix_socket`), sem a mudar |
+
+O root pelo socket é preciso para o `backup.sh`, o `create-db.sh`, o `restore.sh` e o healthcheck. A password atual
+vai para o container pela variável `MYSQL_PWD` (não aparece nos argumentos nem fica guardada).
+
+Notas:
+
+- Copie a pasta com o container antigo **parado** (ficheiros consistentes) e com tudo: `ibdata1`, `ib_logfile*`,
+  `aria_log*`, `mysql/` e as pastas das bases de dados.
+- Os donos dos ficheiros são acertados pelo arranque da imagem (utilizador `mysql`, UID 999).
+- Sem a pasta antiga, use `data/` vazia e reponha um dump (do `backup.sh`, com `restore.sh`, ou de outra aplicação).
 
 ---
 
@@ -211,7 +237,7 @@ dados.
 | Sintoma | Causa / solução |
 |---|---|
 | `o container 'mariadb' não está a correr` | `docker ps -a` e `docker logs mariadb` |
-| `não responde ao root pelo socket` | O root@localhost da imagem aceita o socket (`unix_socket`); se foi alterado, repor com `ALTER USER 'root'@'localhost' IDENTIFIED VIA unix_socket OR mysql_native_password USING PASSWORD('…')` |
+| `não aceita o root pelo socket` | O root@localhost da imagem aceita o socket (`unix_socket`); se foi alterado, repor com `ALTER USER 'root'@'localhost' IDENTIFIED VIA unix_socket OR mysql_native_password USING PASSWORD('…')` |
 | O administrador não foi criado | O `init/` só corre com `data/` vazia; com dados antigos, criar com `create-db.sh` ou SQL |
 | `init` ignorado | `init/01-admin.sh` tem de ter permissões `644` (não executável) |
 | Configuração ignorada | `conf/custom.cnf` não pode ser gravável por todos (`chmod 644`) |

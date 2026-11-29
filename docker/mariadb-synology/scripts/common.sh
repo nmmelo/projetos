@@ -26,8 +26,9 @@ require_container() {
   local state
   state="$("$DOCKER" inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null || true)"
   [ "$state" = "true" ] || die "o container '$CONTAINER' não está a correr (docker ps -a)."
-  "$DOCKER" exec "$CONTAINER" mariadb-admin -uroot --silent ping >/dev/null 2>&1 \
-    || die "a MariaDB no container '$CONTAINER' não responde ao root pelo socket."
+  # mariadb-admin ping responde "vivo" mesmo com acesso negado: aqui é preciso entrar como root.
+  echo "SELECT 1" | "$DOCKER" exec -i "$CONTAINER" mariadb -uroot --batch --skip-column-names >/dev/null 2>&1 \
+    || die "a MariaDB no container '$CONTAINER' não aceita o root pelo socket (ver README: Problemas)."
 }
 
 # SQL lido da entrada (não aparece na lista de processos).

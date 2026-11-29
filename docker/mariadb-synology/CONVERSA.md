@@ -50,3 +50,16 @@ numa pasta montada, reinício automático e backup agendado.
 Validação: sintaxe dos scripts, setup completo com um `docker` simulado (ficheiros, permissões, `.env`, hashes
 iguais aos da MariaDB), backup com sucesso, com falha (sem apagar cópias antigas) e retenção só das pastas de backup,
 `create-db.sh` com password com `'` e `\`, nomes inválidos recusados e `restore.sh` com confirmação.
+
+---
+
+## 4. E se o data já tiver dados?
+
+**Pergunta:**
+> E se o data já tiver dados ?
+
+**Resposta:** a base de dados é usada tal como está e o `init/` não corre, por isso as passwords e o administrador
+do `.env` não se aplicam. O setup passou a tratar este caso: lê a versão dos dados e recusa descer de versão, oferece
+uma cópia `tar.gz` de `data/` antes de arrancar, verifica se o root entra pelo socket (se não, pede uma vez a password
+atual e acrescenta o socket sem a mudar) e oferece criar o administrador do `.env` se não existir. A verificação do
+root nos scripts passou a entrar mesmo como root (o `mariadb-admin ping` responde "vivo" até com acesso negado).

@@ -150,8 +150,9 @@ require_container() {
   local state
   state="$("$DOCKER" inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null || true)"
   [ "$state" = "true" ] || die "o container '$CONTAINER' não está a correr (docker ps -a)."
-  "$DOCKER" exec "$CONTAINER" mariadb-admin -uroot --silent ping >/dev/null 2>&1 \
-    || die "a MariaDB no container '$CONTAINER' não responde ao root pelo socket."
+  # mariadb-admin ping responde "vivo" mesmo com acesso negado: aqui é preciso entrar como root.
+  echo "SELECT 1" | "$DOCKER" exec -i "$CONTAINER" mariadb -uroot --batch --skip-column-names >/dev/null 2>&1 \
+    || die "a MariaDB no container '$CONTAINER' não aceita o root pelo socket (ver README: Problemas)."
 }
 
 # SQL lido da entrada (não aparece na lista de processos).
@@ -437,6 +438,49 @@ password_hash() {
   fi
 }
 
+# Base de dados que já existia: o root tem de entrar pelo socket (scripts e healthcheck) e o administrador do .env
+# tem de existir. Corrige com confirmação, usando a password atual do root uma única vez.
+root_sql() { "$DOCKER" exec -i mariadb mariadb -uroot --batch --skip-column-names "$@"; }
+env_value() { grep -E "^$1=" "$BASE_DIR/.env" 2>/dev/null | head -n1 | cut -d= -f2-; }
+sql_text() { local v="${1//\\/\\\\}"; printf '%s' "${v//\'/\'\'}"; }
+existing_checks() {
+  if echo "SELECT 1" | root_sql >/dev/null 2>&1; then
+    ok "O root entra pelo socket (scripts de backup e de criação de bases de dados funcionam)."
+  else
+    warn "O root desta base de dados não entra pelo socket: os scripts e o healthcheck precisam disso."
+    local answer pw
+    answer="$(ask "Indicar agora a password ATUAL do root para o corrigir?" "s")"
+    if [[ ! "$answer" =~ ^[nN]$ ]]; then
+      read -r -s -p "  Password atual do root: " pw < /dev/tty; echo
+      if echo "SELECT 1" | MYSQL_PWD="$pw" "$DOCKER" exec -i -e MYSQL_PWD mariadb mariadb -uroot --batch >/dev/null 2>&1; then
+        echo "ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('$(sql_text "$pw")') OR unix_socket; FLUSH PRIVILEGES;" \
+          | MYSQL_PWD="$pw" "$DOCKER" exec -i -e MYSQL_PWD mariadb mariadb -uroot --batch \
+          && ok "root@localhost passa a aceitar também o socket (a password mantém-se)." \
+          || warn "Não foi possível alterar o root@localhost."
+      else
+        warn "Password errada; nada foi alterado. Ver README: Problemas."
+      fi
+      pw=""
+    fi
+  fi
+  local user host hash
+  user="$(env_value MARIADB_ADMIN_USER)"; host="$(env_value MARIADB_ADMIN_HOST)"; hash="$(env_value MARIADB_ADMIN_PASSWORD_HASH)"
+  if [ -n "$user" ] && [ -n "$host" ] && [ -n "$hash" ] && echo "SELECT 1" | root_sql >/dev/null 2>&1; then
+    local exists
+    exists="$(echo "SELECT COUNT(*) FROM mysql.user WHERE User='$(sql_text "$user")' AND Host='$(sql_text "$host")'" | root_sql 2>/dev/null || echo "?")"
+    if [ "$exists" = "0" ]; then
+      local answer
+      answer="$(ask "O administrador '$user'@'$host' do .env não existe nesta base de dados. Criar?" "s")"
+      if [[ ! "$answer" =~ ^[nN]$ ]]; then
+        echo "CREATE USER '$(sql_text "$user")'@'$(sql_text "$host")' IDENTIFIED BY PASSWORD '$(sql_text "$hash")'; GRANT ALL PRIVILEGES ON *.* TO '$(sql_text "$user")'@'$(sql_text "$host")' WITH GRANT OPTION; FLUSH PRIVILEGES;" \
+          | root_sql && ok "Administrador '$user'@'$host' criado." || warn "Não foi possível criar o administrador."
+      fi
+    elif [ "$exists" != "?" ]; then
+      ok "O administrador '$user'@'$host' já existe (a password é a que tinha)."
+    fi
+  fi
+}
+
 # --- Argumentos ----------------------------------------------------------------
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -474,8 +518,17 @@ if [ -f "$BASE_DIR/.env" ]; then
   answer="$(ask "Já existe $BASE_DIR/.env. Manter (s) ou criar de novo (n)?" "s")"
   [[ "$answer" =~ ^[nN]$ ]] || KEEP_ENV=1
 fi
+# data/ com uma base de dados (ex.: recuperada de um container que desapareceu): é usada tal como está.
+EXISTING=0
+DATA_VERSION=""
 if [ -d "$BASE_DIR/data" ] && [ -n "$(ls -A "$BASE_DIR/data" 2>/dev/null)" ]; then
-  warn "data/ já tem uma base de dados: é usada tal como está. As passwords do .env só valem para uma base de dados nova."
+  EXISTING=1
+  for f in mariadb_upgrade_info mysql_upgrade_info; do
+    [ -f "$BASE_DIR/data/$f" ] && { DATA_VERSION="$(head -c 64 "$BASE_DIR/data/$f" | grep -oE '^[0-9]+\.[0-9]+(\.[0-9]+)?' || true)"; break; }
+  done
+  [ -f "$BASE_DIR/data/ibdata1" ] || warn "data/ não tem ibdata1: confirme que é a pasta de dados da MariaDB (a que estava em /var/lib/mysql)."
+  warn "data/ já tem uma base de dados${DATA_VERSION:+ (MariaDB $DATA_VERSION)}: é usada tal como está."
+  warn "O root, as passwords e o administrador do .env só são criados numa base de dados nova; aqui o setup verifica-os depois do arranque."
 fi
 
 if [ "$KEEP_ENV" -eq 0 ]; then
@@ -484,7 +537,7 @@ if [ "$KEEP_ENV" -eq 0 ]; then
   PORT="$(ask "Porta no NAS" "3306")"
   [[ "$PORT" =~ ^[0-9]{2,5}$ ]] || die "porta inválida."
   ZONE="$(ask "Fuso horário" "Europe/Lisbon")"
-  echo "${B}Root${N} (só dentro do container; usado pelos scripts)"
+  echo "${B}Root${N} (só dentro do container; usado pelos scripts)$([ "$EXISTING" -eq 1 ] && printf ' — com data/ já preenchida só vale se um dia a base de dados for criada de novo')"
   ROOT_PW="$(ask_password "root")"
   echo "${B}Administrador remoto${N} (todas as permissões, para ligar de outro computador)"
   ADMIN_USER="$(ask_required "Nome do utilizador administrador")"
@@ -495,6 +548,27 @@ if [ "$KEEP_ENV" -eq 0 ]; then
   DEFAULT_HOST="$(ask "Rede por omissão dos utilizadores das aplicações (create-db.sh)" "$ADMIN_HOST")"
   RETENTION="$(ask "Dias a guardar os backups" "14")"
   [[ "$RETENTION" =~ ^[0-9]+$ ]] || die "número de dias inválido."
+fi
+
+# Versão: não descer (os ficheiros de uma versão nova não abrem numa mais antiga); subir atualiza (MARIADB_AUTO_UPGRADE).
+version_num() { local IFS=.; read -r a b _ <<< "$1"; printf '%d%03d' "${a:-0}" "${b:-0}"; }
+if [ "$EXISTING" -eq 1 ] && [ -n "$DATA_VERSION" ]; then
+  CHOSEN="${VERSION:-$(grep -E '^MARIADB_VERSION=' "$BASE_DIR/.env" 2>/dev/null | cut -d= -f2)}"
+  if [[ "$CHOSEN" =~ ^[0-9]+\.[0-9]+ ]]; then
+    if [ "$(version_num "$CHOSEN")" -lt "$(version_num "$DATA_VERSION")" ]; then
+      die "os dados são da MariaDB $DATA_VERSION e escolheu $CHOSEN: não se pode descer de versão. Use $DATA_VERSION ou superior."
+    elif [ "$(version_num "$CHOSEN")" -gt "$(version_num "$DATA_VERSION")" ]; then
+      warn "Os dados (MariaDB $DATA_VERSION) vão ser atualizados para $CHOSEN no arranque (MARIADB_AUTO_UPGRADE)."
+    fi
+  fi
+  if [ "$START" -eq 1 ]; then
+    answer="$(ask "Fazer uma cópia de data/ antes de arrancar (recomendado)?" "s")"
+    if [[ ! "$answer" =~ ^[nN]$ ]]; then
+      COPY="$BASE_DIR/data-copia-$(date +%Y%m%d-%H%M%S).tar.gz"
+      info "A copiar data/ para $(basename "$COPY")…"
+      tar -czf "$COPY" -C "$BASE_DIR" data && chmod 600 "$COPY" && ok "Cópia: $COPY" || die "a cópia falhou; nada foi arrancado."
+    fi
+  fi
 fi
 
 info "A preparar $BASE_DIR…"
@@ -523,6 +597,14 @@ ok "Ficheiros prontos em $BASE_DIR"
 if [ "$START" -eq 1 ] && [ "${#COMPOSE[@]}" -gt 0 ]; then
   info "A arrancar o container (a primeira vez descarrega a imagem)…"
   ( cd "$BASE_DIR" && "${COMPOSE[@]}" up -d ) || die "o docker compose falhou (ver mensagens acima)."
+  if [ "$EXISTING" -eq 1 ]; then
+    info "A aguardar que a MariaDB aceite ligações…"
+    for _ in $(seq 1 60); do
+      "$DOCKER" exec mariadb mariadb-admin --silent ping >/dev/null 2>&1 && break
+      sleep 3
+    done
+    existing_checks
+  fi
   info "A aguardar que a MariaDB fique pronta…"
   status=""
   for _ in $(seq 1 40); do
