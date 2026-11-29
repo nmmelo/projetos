@@ -237,6 +237,8 @@ dados.
 
 | Sintoma | Causa / solução |
 |---|---|
+| `users.sql.gz` falha com `Illegal mix of collations (utf8mb4_unicode_ci…) and (utf8mb4_uca1400_ai_ci…)` | Na 11.4 a ligação utf8mb4 usa `uca1400` e as vistas de sistema `unicode_ci`. O `conf/custom.cnf` atual tem `character_set_collations = utf8mb4=utf8mb4_unicode_ci`; numa instalação anterior acrescentar a linha e reiniciar (ou `SET GLOBAL character_set_collations='utf8mb4=utf8mb4_unicode_ci'`) |
+| `use um caminho absoluto` com um caminho certo | Colou vários comandos de uma vez: as linhas seguintes ficaram como respostas do assistente. Correr o `bash setup.sh` sozinho (a versão atual descarta o que foi colado antes da 1.ª pergunta) |
 | `o container 'mariadb' não está a correr` | `docker ps -a` e `docker logs mariadb` |
 | `não aceita o root pelo socket` | A imagem oficial cria o root **só com password** (`--auth-root-authentication-method=normal`); desde o `init/00-root.sh` o root fica com password e socket. Numa base de dados criada antes, os scripts pedem **uma vez** a password do root e acrescentam o socket (`ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('…') OR unix_socket`), sem a mudar. No Agendador de tarefas não há terminal: correr antes um script à mão |
 | O administrador não foi criado | O `init/` só corre com `data/` vazia; com dados antigos, criar com `create-db.sh` ou SQL |

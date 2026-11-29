@@ -88,6 +88,9 @@ bind-address            = 0.0.0.0
 port                    = 3306
 character-set-server    = utf8mb4
 collation-server        = utf8mb4_unicode_ci
+# A partir da 11.2 o cliente utf8mb4 usa utf8mb4_uca1400_ai_ci (character_set_collations); sem isto há
+# "Illegal mix of collations" entre a ligação e as vistas de sistema (ex.: mariadb-dump --system=users).
+character_set_collations = utf8mb4=utf8mb4_unicode_ci
 skip-name-resolve       = ON
 max_connections         = 200
 innodb_buffer_pool_size = 256M
@@ -554,8 +557,10 @@ if "$DOCKER" compose version >/dev/null 2>&1; then COMPOSE=("$DOCKER" compose)
 elif command -v docker-compose >/dev/null 2>&1; then COMPOSE=(docker-compose)
 else COMPOSE=(); warn "Docker Compose não encontrado: pode criar o projeto no Container Manager (Projeto → Criar)."; fi
 
+# Linhas coladas a seguir ao comando (ex.: "cd ... && bash create-db.sh") ficariam como respostas: descartar.
+while read -r -t 0.3 _ < /dev/tty 2>/dev/null; do :; done
 BASE_DIR="$(ask "Pasta da MariaDB" "$BASE_DIR")"
-case "$BASE_DIR" in /*) ;; *) die "use um caminho absoluto (ex.: /volume1/docker/mariadb)." ;; esac
+case "$BASE_DIR" in /*) ;; *) die "use um caminho absoluto (ex.: /volume1/docker/mariadb); recebido: '$BASE_DIR'. Se colou vários comandos de uma vez, corra o setup sozinho." ;; esac
 [ -d "$(dirname "$BASE_DIR")" ] || die "a pasta $(dirname "$BASE_DIR") não existe (crie a pasta partilhada 'docker' no DSM)."
 
 KEEP_ENV=0

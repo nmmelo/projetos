@@ -5,6 +5,9 @@ bind-address            = 0.0.0.0
 port                    = 3306
 character-set-server    = utf8mb4
 collation-server        = utf8mb4_unicode_ci
+# A partir da 11.2 o cliente utf8mb4 usa utf8mb4_uca1400_ai_ci (character_set_collations); sem isto há
+# "Illegal mix of collations" entre a ligação e as vistas de sistema (ex.: mariadb-dump --system=users).
+character_set_collations = utf8mb4=utf8mb4_unicode_ci
 skip-name-resolve       = ON
 max_connections         = 200
 innodb_buffer_pool_size = 256M

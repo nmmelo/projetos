@@ -214,6 +214,8 @@ o `mysql@localhost` para as cópias entre nós (SST) e cria o administrador do `
 
 | Sintoma | Causa provável e solução |
 |---|---|
+| `users.sql.gz` falha com `Illegal mix of collations (utf8mb4_unicode_ci…) and (utf8mb4_uca1400_ai_ci…)` | Na 11.4 a ligação utf8mb4 usa `uca1400` e as vistas de sistema `unicode_ci`. O `conf/custom.cnf` atual tem `character_set_collations = utf8mb4=utf8mb4_unicode_ci`; numa instalação anterior acrescentar a linha e reiniciar (ou `SET GLOBAL character_set_collations='utf8mb4=utf8mb4_unicode_ci'`) |
+| `use um caminho absoluto` com um caminho certo | Colou vários comandos de uma vez: as linhas seguintes ficaram como respostas do assistente. Correr o `bash setup.sh` sozinho (a versão atual descarta o que foi colado antes da 1.ª pergunta) |
 | `status.sh` mostra `non-Primary` em todos | O cluster perdeu o quórum (ex.: falha de energia): `bash scripts/recover.sh` |
 | Nó 2/3 em ciclo de reinícios a juntar-se | `docker logs galera2`: SST a falhar? Ver se `mysql@localhost` existe com `RELOAD, PROCESS, LOCK TABLES, BINLOG MONITOR` e espaço em disco |
 | `WSREP has not yet prepared node for application use` | Ligação direta a um nó que não está Synced; usar o HAProxy |

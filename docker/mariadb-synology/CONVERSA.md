@@ -95,3 +95,30 @@ root nos scripts passou a entrar mesmo como root (o `mariadb-admin ping` respond
 | `docker-compose.yml` | O hash passa ao init como `ROOT_PASSWORD_HASH`; `MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1` só para o root não ter password durante a 1.ª inicialização (até ao `00-root.sh`) |
 | `scripts/common.sh` | Base de dados já criada: com terminal, pede **uma vez** a password do root e acrescenta o socket (a password mantém-se) |
 | `mariadb-galera` | A mesma correção (o healthcheck e o agente do HAProxy também entram pelo socket) |
+
+---
+
+## "Use um caminho absoluto" com um caminho absoluto
+
+**Pergunta:**
+> Quando corro sudo -i / curl … / bash /tmp/setup.sh / cd /volume1/docker/mariadb/scripts && bash create-db.sh portal portal, diz que o caminho não é absoluto, mas é
+
+**Origem:** os comandos foram colados de uma vez; a linha `cd … && bash create-db.sh …` ficou à espera no terminal e
+foi lida como resposta à pergunta "Pasta da MariaDB".
+
+**Solução:** correr os comandos um a um. O setup passa a descartar o que foi colado antes da 1.ª pergunta e a mostrar o
+valor recebido no erro (também no `mariadb-galera`).
+
+---
+
+## Backup: `users.sql.gz` falha com "Illegal mix of collations"
+
+**Pergunta:** o `backup.sh` fez o `portal.sql.gz` mas falhou no `users.sql.gz` com
+`Illegal mix of collations (utf8mb4_unicode_ci,COERCIBLE) and (utf8mb4_uca1400_ai_ci,COERCIBLE)`.
+
+**Origem:** o `custom.cnf` define `collation-server = utf8mb4_unicode_ci` (com que foram criadas as vistas de sistema,
+como `mysql.user`), mas na 11.2+ uma ligação utf8mb4 usa `utf8mb4_uca1400_ai_ci` (`character_set_collations`); a
+consulta do `mariadb-dump --system=users` compara textos das duas.
+
+**Solução:** `character_set_collations = utf8mb4=utf8mb4_unicode_ci` no `custom.cnf` (também no `mariadb-galera`); numa
+instalação já feita, `SET GLOBAL` imediato e a linha no ficheiro para ficar após reiniciar.
