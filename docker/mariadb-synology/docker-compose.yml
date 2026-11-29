@@ -1,5 +1,5 @@
 # MariaDB — gerado pelo setup.sh. As variáveis vêm do .env (na mesma pasta).
-# Pastas relativas a esta pasta (ex.: /volume1/docker/mariadb/data).
+# Pastas relativas à pasta do projeto (onde está este ficheiro).
 services:
   mariadb:
     image: mariadb:${MARIADB_VERSION:-11.4}

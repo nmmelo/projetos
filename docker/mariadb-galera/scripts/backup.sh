@@ -1,7 +1,7 @@
 #!/bin/bash
 # =============================================================================
 # Backup do cluster — para o Agendador de tarefas do DSM (utilizador root).
-#   bash /volume1/docker/mariadb-galera/scripts/backup.sh [--db NOME] [--keep DIAS] [--node N] [--dry-run]
+#   bash <pasta>/scripts/backup.sh [--db NOME] [--keep DIAS] [--node N] [--dry-run]
 #
 # Corre num nó de leitura (galera3, depois galera2, por fim galera1 — o primeiro que estiver Synced) e cria
 # backup/AAAA-MM-DD_HHMM/ com:

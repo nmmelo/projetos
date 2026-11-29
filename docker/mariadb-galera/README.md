@@ -65,11 +65,15 @@ bash /tmp/setup-galera.sh
 
 > `<utilizador>` é o dono do repositório no GitHub. Leia o script antes de o correr como root.
 
+**Pasta de instalação:** não há caminho fixo. Na 1.ª execução o setup pergunta onde fica o cluster e guarda a resposta em
+`~/.config/mariadb-galera.conf` (do root) e como `INSTALL_DIR` no `.env`; depois propõe-na (Enter para manter). Neste
+README, `<pasta>` é essa pasta e `<pasta-mariadb>` a do `mariadb-synology` (se o setup a encontrar, mostra-a ao importar).
+
 O assistente pergunta:
 
 | Pergunta | Omissão | Notas |
 |---|---|---|
-| Pasta do cluster | `/volume1/docker/mariadb-galera` | A pasta-mãe tem de existir |
+| Pasta do cluster | 1.ª vez: nenhuma (obrigatória); depois a guardada | Caminho absoluto; a pasta-mãe tem de existir |
 | Versão da MariaDB | `11.4` | Imagem `mariadb:<versão>` (a mesma nos três nós) |
 | Nome do cluster | `galera` | Também prefixo dos containers: `galera1..3`, `galera-haproxy` |
 | Fuso horário | `Europe/Lisbon` | |
@@ -83,14 +87,14 @@ O assistente pergunta:
 | Rede dos utilizadores das aplicações | a do administrador | Usada pelo `create-db.sh` |
 | Utilizador e password da página de estado | — | Password guardada em hash SHA-512 (`openssl passwd -6`) |
 | Dias a guardar os backups | `14` | |
-| Importar uma pasta `data/` existente | vazio | Ex.: `/volume1/docker/mariadb/data` (ver [Migrar do mariadb-synology](#migrar-do-mariadb-synology)) |
+| Importar uma pasta `data/` existente | vazio | Ex.: `<pasta-mariadb>/data` (ver [Migrar do mariadb-synology](#migrar-do-mariadb-synology)) |
 
 Depois arranca **um nó de cada vez**: `galera1` (cria o cluster), espera por **Synced**, `galera2` e `galera3`
 (recebem uma cópia completa), o HAProxy e mostra o `status.sh`.
 
 | Opção | Efeito |
 |---|---|
-| `--dir /volume2/docker/mariadb-galera` | Outra pasta |
+| `--dir /caminho/para/mariadb-galera` | Propõe esta pasta em vez da guardada |
 | `--no-start` | Prepara sem arrancar |
 | `--export DIR` | Só escreve os ficheiros do projeto (sem `.env` e sem perguntas) — foi assim que se geraram os desta pasta |
 
@@ -102,7 +106,7 @@ existentes arranca tudo com `docker compose up -d` e os nós entendem-se sozinho
 ## Estrutura criada
 
 ```
-/volume1/docker/mariadb-galera/
+<pasta>/
 ├── docker-compose.yml       # galera1..3 + haproxy, rede interna com IPs fixos
 ├── .env                     # versão, rede, portas, hashes (chmod 600, nunca no Git)
 ├── .env.example
@@ -168,7 +172,7 @@ Backup no DSM → Painel de controlo → Agendador de tarefas → Criar → Tare
 |---|---|
 | Utilizador | `root` |
 | Agenda | Diária (ex.: 03:30) |
-| Script | `bash /volume1/docker/mariadb-galera/scripts/backup.sh` |
+| Script | `bash <pasta>/scripts/backup.sh` |
 | Notificação | Enviar detalhes por email só quando o script terminar de forma anormal |
 
 ---
@@ -190,9 +194,9 @@ Backup no DSM → Painel de controlo → Agendador de tarefas → Criar → Tare
 
 | Passo | Comando |
 |---|---|
-| 1. Backup da origem | `bash /volume1/docker/mariadb/scripts/backup.sh` |
+| 1. Backup da origem | `bash <pasta-mariadb>/scripts/backup.sh` |
 | 2. Ver se as tabelas servem para Galera | depois de importar: `status.sh --schema` (converter: `ALTER TABLE t ENGINE=InnoDB`, acrescentar chave primária) |
-| 3a. Importar os ficheiros (rápido) | Parar a origem (`docker stop mariadb`), escolher outra porta de escrita **ou** a mesma 3306 com a origem parada, e no setup indicar `/volume1/docker/mariadb/data` — é copiada para `node1/data` (a origem fica intacta). A versão tem de ser a mesma |
+| 3a. Importar os ficheiros (rápido) | Parar a origem (`docker stop mariadb`), escolher outra porta de escrita **ou** a mesma 3306 com a origem parada, e no setup indicar `<pasta-mariadb>/data` — é copiada para `node1/data` (a origem fica intacta). A versão tem de ser a mesma |
 | 3b. Ou repor os backups | Setup com cluster vazio e depois `restore.sh .../users.sql.gz` e `restore.sh .../<bd>.sql.gz` |
 | 4. Apontar as aplicações | Mesmo IP, porta de escrita |
 

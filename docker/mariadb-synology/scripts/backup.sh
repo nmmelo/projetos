@@ -1,7 +1,7 @@
 #!/bin/bash
 # =============================================================================
 # Backup da MariaDB — para o Agendador de tarefas do DSM (utilizador root).
-#   bash /volume1/docker/mariadb/scripts/backup.sh [--db NOME] [--keep DIAS] [--dry-run]
+#   bash <pasta>/scripts/backup.sh [--db NOME] [--keep DIAS] [--dry-run]
 #
 # Cria backup/AAAA-MM-DD_HHMM/ com:
 #   <base>.sql.gz   cada base de dados (mariadb-dump --single-transaction, rotinas, eventos e triggers)

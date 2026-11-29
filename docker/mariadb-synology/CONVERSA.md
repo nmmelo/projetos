@@ -122,3 +122,21 @@ consulta do `mariadb-dump --system=users` compara textos das duas.
 
 **Solução:** `character_set_collations = utf8mb4=utf8mb4_unicode_ci` no `custom.cnf` (também no `mariadb-galera`); numa
 instalação já feita, `SET GLOBAL` imediato e a linha no ficheiro para ficar após reiniciar.
+
+---
+
+## Sem `/volume1/docker` fixo
+
+**Pedido:**
+> O mariadb synology e galera não devem ter /volume1/docker, deve ser perguntado na primeira vez onde será colocado o
+> container, depois guarda essa informação no .env ou outro ficheiro com todas as configurações.
+
+**Solução (também no `mariadb-galera`):**
+
+| Onde | O quê |
+|---|---|
+| 1.ª execução | Pergunta a pasta, sem valor por omissão (caminho absoluto, sem espaços, pasta-mãe existente) |
+| `~/.config/mariadb-synology.conf` (`mariadb-galera.conf`) | `BASE_DIR=<pasta>`, chmod 600; nas execuções seguintes é proposta (Enter para manter) |
+| `<pasta>/.env` | `INSTALL_DIR=<pasta>` junto das outras configurações (versão, porta, hashes, retenção) |
+| `--dir` | Propõe outra pasta |
+| Documentação | Os caminhos passam a `<pasta>` |

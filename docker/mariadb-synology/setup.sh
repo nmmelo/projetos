@@ -2,7 +2,7 @@
 # =============================================================================
 # MariaDB para Synology (Container Manager) — setup
 #
-# Prepara tudo numa pasta (por omissão /volume1/docker/mariadb):
+# Prepara tudo numa pasta escolhida na 1.ª execução (fica guardada em ~/.config/mariadb-synology.conf e no .env):
 #   docker-compose.yml   serviço MariaDB com reinício automático e acesso remoto
 #   .env                 versão, porta, fuso horário e as passwords só em hash
 #   conf/custom.cnf      configuração (montada em /etc/mysql/conf.d)
@@ -16,7 +16,7 @@
 #
 # Uso (como root: sudo -i):
 #   bash setup.sh                 assistente (pergunta tudo) e arranca o container
-#   bash setup.sh --dir /volume2/docker/mariadb
+#   bash setup.sh --dir /caminho/para/mariadb   (propõe esta pasta em vez da guardada)
 #   bash setup.sh --no-start      prepara sem arrancar
 #   bash setup.sh --export DIR    só escreve os ficheiros do projeto (sem .env), sem perguntas
 #
@@ -25,7 +25,9 @@
 set -euo pipefail
 
 SETUP_VERSION="1.0"
-BASE_DIR="/volume1/docker/mariadb"
+BASE_DIR=""
+# Onde fica guardada a pasta escolhida (as outras configurações ficam no .env dessa pasta).
+SETUP_CONF="${MARIADB_SYNOLOGY_CONF:-${HOME:-/root}/.config/mariadb-synology.conf}"
 START=1
 EXPORT_DIR=""
 
@@ -42,7 +44,7 @@ usage() { sed -n '16,20p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; }
 write_compose() {
 cat <<'EOF'
 # MariaDB — gerado pelo setup.sh. As variáveis vêm do .env (na mesma pasta).
-# Pastas relativas a esta pasta (ex.: /volume1/docker/mariadb/data).
+# Pastas relativas à pasta do projeto (onde está este ficheiro).
 services:
   mariadb:
     image: mariadb:${MARIADB_VERSION:-11.4}
@@ -215,7 +217,7 @@ cat <<'EOF'
 #!/bin/bash
 # =============================================================================
 # Backup da MariaDB — para o Agendador de tarefas do DSM (utilizador root).
-#   bash /volume1/docker/mariadb/scripts/backup.sh [--db NOME] [--keep DIAS] [--dry-run]
+#   bash <pasta>/scripts/backup.sh [--db NOME] [--keep DIAS] [--dry-run]
 #
 # Cria backup/AAAA-MM-DD_HHMM/ com:
 #   <base>.sql.gz   cada base de dados (mariadb-dump --single-transaction, rotinas, eventos e triggers)
@@ -464,7 +466,7 @@ ask() { # ask <pergunta> <omissão> → resposta
   read -r -p "  $1${2:+ [$2]}: " answer < /dev/tty || true
   printf '%s' "${answer:-$2}"
 }
-ask_required() { local v=""; while [ -z "$v" ]; do v="$(ask "$1" "")"; done; printf '%s' "$v"; }
+ask_required() { local v="" i; for i in 1 2 3 4 5; do v="$(ask "$1" "")"; [ -n "$v" ] && { printf '%s' "$v"; return; }; done; die "sem resposta para: $1"; }
 ask_password() { # ask_password <para quem> → password
   local p1 p2
   while :; do
@@ -559,9 +561,24 @@ else COMPOSE=(); warn "Docker Compose não encontrado: pode criar o projeto no C
 
 # Linhas coladas a seguir ao comando (ex.: "cd ... && bash create-db.sh") ficariam como respostas: descartar.
 while read -r -t 0.3 _ < /dev/tty 2>/dev/null; do :; done
-BASE_DIR="$(ask "Pasta da MariaDB" "$BASE_DIR")"
-case "$BASE_DIR" in /*) ;; *) die "use um caminho absoluto (ex.: /volume1/docker/mariadb); recebido: '$BASE_DIR'. Se colou vários comandos de uma vez, corra o setup sozinho." ;; esac
-[ -d "$(dirname "$BASE_DIR")" ] || die "a pasta $(dirname "$BASE_DIR") não existe (crie a pasta partilhada 'docker' no DSM)."
+# Pasta: --dir, senão a guardada na execução anterior; na 1.ª vez não há valor por omissão.
+SAVED_DIR=""
+if [ -f "$SETUP_CONF" ]; then
+  SAVED_DIR="$(grep -E '^BASE_DIR=' "$SETUP_CONF" | head -n1 | cut -d= -f2-)"
+fi
+if [ -n "$BASE_DIR" ]; then
+  BASE_DIR="$(ask "Pasta da MariaDB" "$BASE_DIR")"
+elif [ -n "$SAVED_DIR" ]; then
+  info "Instalação anterior: $SAVED_DIR (guardada em $SETUP_CONF)"
+  BASE_DIR="$(ask "Pasta da MariaDB" "$SAVED_DIR")"
+else
+  echo "  Onde ficam os ficheiros do container (compose, .env, dados e backups)? Caminho absoluto; a pasta-mãe tem de existir."
+  BASE_DIR="$(ask_required "Pasta da MariaDB")"
+fi
+BASE_DIR="${BASE_DIR%/}"
+case "$BASE_DIR" in /?*) ;; *) die "use um caminho absoluto (ex.: /caminho/para/mariadb); recebido: '$BASE_DIR'. Se colou vários comandos de uma vez, corra o setup sozinho." ;; esac
+[[ "$BASE_DIR" =~ ^[A-Za-z0-9/._@+-]+$ ]] || die "use só letras, números e / . _ - @ + no caminho (sem espaços): '$BASE_DIR'."
+[ -d "$(dirname "$BASE_DIR")" ] || die "a pasta $(dirname "$BASE_DIR") não existe: crie-a primeiro (ou escolha outra)."
 
 KEEP_ENV=0
 if [ -f "$BASE_DIR/.env" ]; then
@@ -642,6 +659,18 @@ EOF
   unset ROOT_PW ADMIN_PW
 fi
 [ -f "${BASH_SOURCE[0]}" ] && cp -f "${BASH_SOURCE[0]}" "$BASE_DIR/scripts/setup.sh" 2>/dev/null && chmod 750 "$BASE_DIR/scripts/setup.sh" || true
+# Guarda a pasta: no .env (INSTALL_DIR) e em $SETUP_CONF, para a próxima execução do setup a propor.
+if grep -q '^INSTALL_DIR=' "$BASE_DIR/.env" 2>/dev/null; then
+  sed -i "s#^INSTALL_DIR=.*#INSTALL_DIR=$BASE_DIR#" "$BASE_DIR/.env"
+elif [ -f "$BASE_DIR/.env" ]; then
+  printf 'INSTALL_DIR=%s\n' "$BASE_DIR" >> "$BASE_DIR/.env"
+fi
+if mkdir -p "$(dirname "$SETUP_CONF")" 2>/dev/null \
+  && printf '# Setup %s — gerado em %s. As outras configurações estão em %s/.env\nBASE_DIR=%s\n' "$(basename "$SETUP_CONF" .conf)" "$(date '+%F %T')" "$BASE_DIR" "$BASE_DIR" > "$SETUP_CONF"; then
+  chmod 600 "$SETUP_CONF"
+else
+  warn "Não foi possível guardar a pasta em $SETUP_CONF (na próxima execução, indique-a outra vez)."
+fi
 ok "Ficheiros prontos em $BASE_DIR"
 
 if [ "$START" -eq 1 ] && [ "${#COMPOSE[@]}" -gt 0 ]; then

@@ -2,7 +2,7 @@
 
 MariaDB em Docker num Synology (Container Manager, DSM 7), preparada por um único script, `setup.sh`:
 
-- dados e configuração em `/volume1/docker/mariadb/` (fora do container: se o container desaparecer, os dados ficam);
+- dados e configuração numa pasta à escolha (perguntada na 1.ª vez e guardada) (fora do container: se o container desaparecer, os dados ficam);
 - reinício automático (`restart: always`);
 - acesso remoto (porta 3306) com um utilizador administrador restrito a uma rede;
 - root só dentro do container; passwords guardadas no `.env` **só em hash**;
@@ -23,11 +23,16 @@ bash /tmp/setup.sh
 
 > `<utilizador>` é o dono do repositório no GitHub. Leia o script antes de o correr como root.
 
+**Pasta de instalação:** não há caminho fixo. Na 1.ª execução o setup pergunta onde ficam os ficheiros do container
+(compose, `.env`, `data/`, `backup/`) e guarda a resposta em `~/.config/mariadb-synology.conf` (do root) e como
+`INSTALL_DIR` no `.env`. Nas execuções seguintes propõe essa pasta (Enter para manter); `--dir` propõe outra. Neste README,
+`<pasta>` é essa pasta.
+
 O assistente pergunta:
 
 | Pergunta | Omissão | Notas |
 |---|---|---|
-| Pasta da MariaDB | `/volume1/docker/mariadb` | A pasta partilhada `docker` tem de existir (o Container Manager cria-a) |
+| Pasta da MariaDB | 1.ª vez: nenhuma (obrigatória); depois a guardada | Caminho absoluto; a pasta-mãe tem de existir |
 | Versão da MariaDB | `11.4` | Imagem `mariadb:<versão>` |
 | Porta no NAS | `3306` | |
 | Fuso horário | `Europe/Lisbon` | |
@@ -43,7 +48,7 @@ próximos passos.
 
 | Opção | Efeito |
 |---|---|
-| `--dir /volume2/docker/mariadb` | Outra pasta |
+| `--dir /caminho/para/mariadb` | Outra pasta |
 | `--no-start` | Prepara sem arrancar (para criar o projeto no Container Manager à mão) |
 | `--export DIR` | Só escreve os ficheiros do projeto (sem `.env` e sem perguntas) — foi assim que se geraram os desta pasta |
 
@@ -54,7 +59,7 @@ Correr o setup outra vez é seguro: pergunta se mantém o `.env` e não toca em 
 ## Estrutura criada
 
 ```
-/volume1/docker/mariadb/
+<pasta>/
 ├── docker-compose.yml     # serviço MariaDB
 ├── .env                   # versão, porta, hashes das passwords (chmod 600, nunca no Git)
 ├── .env.example           # modelo do .env
@@ -101,7 +106,7 @@ lentas (> 2 s) em `data/slow.log`. Depois de alterar: `docker restart mariadb`.
 ## Se `data/` já tiver dados
 
 Por exemplo, a pasta de dados de um container que desapareceu (a que estava montada em `/var/lib/mysql`). Pare o
-container antigo (se ainda existir), copie a pasta **inteira** para `/volume1/docker/mariadb/data/` e corra o setup.
+container antigo (se ainda existir), copie a pasta **inteira** para `<pasta>/data/` e corra o setup.
 
 | O quê | Com `data/` vazia | Com `data/` já preenchida |
 |---|---|---|
@@ -127,8 +132,8 @@ Notas:
 ## Criar uma base de dados e o utilizador
 
 ```bash
-bash /volume1/docker/mariadb/scripts/create-db.sh <base_de_dados> <utilizador> [host] [--readonly] [--random]
-bash /volume1/docker/mariadb/scripts/create-db.sh --list
+bash <pasta>/scripts/create-db.sh <base_de_dados> <utilizador> [host] [--readonly] [--random]
+bash <pasta>/scripts/create-db.sh --list
 ```
 
 | Argumento | Descrição |
@@ -146,7 +151,7 @@ bash /volume1/docker/mariadb/scripts/create-db.sh --list
 Exemplo, base de dados de uma aplicação acessível da rede local:
 
 ```bash
-bash /volume1/docker/mariadb/scripts/create-db.sh portal portal_app 192.0.2.%
+bash <pasta>/scripts/create-db.sh portal portal_app 192.0.2.%
 ```
 
 ---
@@ -159,7 +164,7 @@ Painel de controlo → **Agendador de tarefas** → Criar → Tarefa agendada �
 |---|---|
 | Utilizador | `root` |
 | Agenda | Diária, ex.: 03:30 |
-| Comando | `bash /volume1/docker/mariadb/scripts/backup.sh` |
+| Comando | `bash <pasta>/scripts/backup.sh` |
 | Notificação | Enviar detalhes por email → só quando o script terminar de forma anormal |
 
 O que faz:
@@ -191,8 +196,8 @@ password em claro em nenhum ficheiro.
 ## Repor uma cópia
 
 ```bash
-bash /volume1/docker/mariadb/scripts/restore.sh /volume1/docker/mariadb/backup/2026-11-29_0330/portal.sql.gz
-bash /volume1/docker/mariadb/scripts/restore.sh /volume1/docker/mariadb/backup/2026-11-29_0330/users.sql.gz
+bash <pasta>/scripts/restore.sh <pasta>/backup/2026-11-29_0330/portal.sql.gz
+bash <pasta>/scripts/restore.sh <pasta>/backup/2026-11-29_0330/users.sql.gz
 ```
 
 Valida o `.gz` e a soma do `SHA256SUMS` e pede para escrever o nome da base de dados antes de repor (substitui as
@@ -203,7 +208,7 @@ tabelas dessa base de dados).
 ## Container Manager (sem SSH para o compose)
 
 Com `--no-start`, crie o projeto no DSM: Container Manager → **Projeto** → Criar → Caminho
-`/volume1/docker/mariadb` → "Usar o docker-compose.yml existente". O `.env` da pasta é lido automaticamente.
+`<pasta>` → "Usar o docker-compose.yml existente". O `.env` da pasta é lido automaticamente.
 
 ---
 
@@ -225,7 +230,7 @@ Com `--no-start`, crie o projeto no DSM: Container Manager → **Projeto** → C
 Alterar `MARIADB_VERSION` no `.env` e:
 
 ```bash
-cd /volume1/docker/mariadb && docker compose pull && docker compose up -d
+cd <pasta> && docker compose pull && docker compose up -d
 ```
 
 `MARIADB_AUTO_UPGRADE=1` atualiza as tabelas de sistema. Faça um backup antes. Não desça de versão sobre os mesmos
