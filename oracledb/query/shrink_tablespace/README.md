@@ -2,6 +2,8 @@
 
 Script SQL*Plus para **Oracle Database** que verifica se um tablespace, ou **todos**, pode ser reduzido (resize dos datafiles). Quando o ganho direto não chega, **reorganiza** os segmentos que estão no fim dos datafiles e volta a tentar o resize.
 
+Opcionalmente (`p_lob = S`), analisa os **segmentos LOB** (`BLOB`/`CLOB`/`NCLOB`) do tablespace: compara o tamanho do segmento com os dados reais da coluna, mostra quantas linhas estão a `NULL` e o espaço que vai libertar, e faz `SHRINK SPACE` do LOB.
+
 ---
 
 ## Requisitos
@@ -26,7 +28,7 @@ Script SQL*Plus para **Oracle Database** que verifica se um tablespace, ou **tod
 
 Com `TODOS`, alguns tablespaces são **ignorados** (aparecem no resumo global com o motivo):
 - os que não estão ONLINE (READ ONLY ou OFFLINE);
-- os que têm **menos espaço livre do que o ganho mínimo** (`p_min_ganho`). O ganho nunca pode ser maior do que o espaço livre, e assim evita-se o cálculo do HWM, que pode ser demorado. Para os incluir, baixe o ganho mínimo.
+- os que têm **menos espaço livre do que o ganho mínimo** (`p_min_ganho`). O ganho nunca pode ser maior do que o espaço livre, e assim evita-se o cálculo do HWM, que pode ser demorado. Para os incluir, baixe o ganho mínimo. Com `p_lob = S`, um tablespace com pouco espaço livre **não** é ignorado se tiver segmentos LOB ≥ ao ganho mínimo, porque o espaço vazio pode estar dentro dos LOB.
 
 Um erro num tablespace não interrompe os restantes. No fim aparece um **RESUMO GLOBAL** com uma linha por tablespace: tamanho antes e depois, ganho, se houve reorganização, erros e estado.
 
@@ -38,6 +40,8 @@ Um erro num tablespace não interrompe os restantes. No fim aparece um **RESUMO 
 | 2. Diagnóstico | Mostra, por datafile, o tamanho, o espaço ocupado, o HWM, o espaço recuperável já e o recuperável depois de reorganizar |
 | 3. Recyclebin | Avisa se há objetos `BIN$` e faz o purge se for pedido |
 | 2b. HWM | Calcula o HWM de cada datafile (via `X$KTFBUE` ou `DBA_EXTENTS`) e o alvo (ocupado + margem) |
+| 2c. LOBs (`p_lob = S`) | Analisa os segmentos LOB e, se o ganho for ≥ ao mínimo, faz `SHRINK SPACE` (ver [Segmentos LOB](#segmentos-lob-blob--clob)) |
+| 2d. HWM após LOBs | Em EXECUTAR, depois do shrink dos LOB, recalcula o ocupado, o HWM e os ganhos |
 | 4. Shrink direto | Limpa os segmentos `TEMPORARY` órfãos, se os houver, e faz `ALTER DATABASE DATAFILE ... RESIZE` até ao HWM atual |
 | 5. Reorganização | Só corre se o ganho extra for ≥ ao mínimo definido. Move os segmentos que estão acima do alvo em cada datafile |
 | 5b. 2.ª passagem | Se depois do MOVE o HWM continuar acima do alvo, volta a mover os segmentos que ficaram no fim do ficheiro |
@@ -73,6 +77,65 @@ Sem `ONLINE`, os comandos levam `UPDATE INDEXES` para os índices continuarem v�
 
 ---
 
+## Segmentos LOB (BLOB / CLOB)
+
+Com `p_lob = S`, nos dois modos, o script analisa os segmentos `LOBSEGMENT` do tablespace (LOBs não particionados, de colunas `BLOB`, `CLOB` ou `NCLOB`, fora de SYS/SYSTEM e com tamanho ≥ ao ganho mínimo).
+
+### Análise (ANALISE e EXECUTAR)
+
+Para cada LOB é feita a contagem na tabela:
+
+```sql
+SELECT COUNT(*)                                       AS total_linhas,
+       COUNT(CASE WHEN <coluna> IS NOT NULL THEN 1 END) AS linhas_nao_nulas,
+       NVL(SUM(DBMS_LOB.GETLENGTH(<coluna>)), 0)      AS dados_reais
+FROM   <owner>.<tabela>;
+```
+
+| Coluna do output | Significado |
+|---|---|
+| `TIPO` / `ARMAZ.` | `BLOB`, `CLOB` ou `NCLOB` / `BF` = BasicFile, `SF` = SecureFile |
+| `SEG_MB` | Tamanho atual do segmento LOB |
+| `LINHAS` / `NAO_NULL` | Total de linhas e linhas com a coluna preenchida |
+| `DADOS_MB` | Dados reais da coluna. Em `CLOB` com charset multibyte (AL32UTF8) e em `NCLOB` conta 2 bytes por carácter |
+| `LIBERT_MB` | Estimativa do que o shrink liberta: `SEG_MB - DADOS_MB` |
+| `ESTADO` | `COLUNA VAZIA (tudo NULL)`, `a compactar` ou `ganho abaixo do minimo` |
+
+Só são compactados os LOBs com `LIBERT_MB` ≥ `p_min_ganho`. Em ANALISE, o espaço libertável dos LOB entra na estimativa de ganho do tablespace.
+
+### Comandos
+
+| Situação | Comando |
+|---|---|
+| BasicFile em tablespace ASSM, ou SecureFile em 21c+ | `ALTER TABLE ... ENABLE ROW MOVEMENT;` + `ALTER TABLE ... MODIFY LOB (col) (SHRINK SPACE);` (online, não invalida índices). Se a tabela tinha `ROW MOVEMENT` desativado, é reposto no fim |
+| `ORA-10631` (índice baseado em funções) ou `ORA-10635` no SHRINK | Alternativa: `ALTER TABLE ... MOVE [ONLINE] LOB(col) STORE AS (TABLESPACE ...)` e reconstrução dos índices `UNUSABLE` da tabela |
+| Tablespace sem ASSM, ou SecureFile antes do 21c | `MOVE LOB` diretamente |
+
+### Validação (EXECUTAR)
+
+Depois de cada LOB, o script mostra o tamanho antes e depois do segmento, o espaço libertado e quantos índices da tabela não estão `VALID`. A seguir recalcula o HWM dos datafiles (secção 2d), para o resize aproveitar o espaço libertado.
+
+Para confirmar à mão:
+
+```sql
+SELECT segment_name, ROUND(bytes / 1024 / 1024, 2) AS tamanho_mb
+FROM   dba_segments
+WHERE  owner = '<OWNER>' AND segment_name = '<SYS_LOB...$$>';
+
+SELECT table_name, index_name, status
+FROM   dba_indexes
+WHERE  table_owner = '<OWNER>' AND table_name = '<TABELA>';
+```
+
+### Cuidados
+
+- A contagem faz um **full scan** de cada tabela e lê o tamanho de cada LOB: em tabelas grandes pode demorar. O progresso aparece em `V$SESSION.ACTION` (`2c LOB n TABELA`).
+- `DADOS_MB` é uma estimativa: LOBs pequenos guardados *inline* (na linha da tabela) não ocupam o segmento LOB, e o BasicFile guarda versões antigas (`PCTVERSION`/`RETENTION`).
+- O `SHRINK SPACE` liberta os extents **dentro** do tablespace. O espaço só volta ao disco com o resize dos datafiles (passos 4, 5 e 7).
+- LOBs particionados não entram nesta análise: são tratados na reorganização (passo 5).
+
+---
+
 ## Parâmetros
 
 | Parâmetro | Default | Descrição |
@@ -84,6 +147,7 @@ Sem `ONLINE`, os comandos levam `UPDATE INDEXES` para os índices continuarem v�
 | `p_min_ganho` | `100` | Ganho mínimo (MB) para avançar com a reorganização |
 | `p_margem` | `10` | Espaço livre (%) que fica em cada datafile |
 | `p_purge` | `N` | Faz `PURGE TABLESPACE` da recyclebin |
+| `p_lob` | `N` | `S` analisa e compacta os segmentos LOB (`BLOB`/`CLOB`/`NCLOB`) do tablespace |
 
 ---
 
@@ -109,6 +173,7 @@ Em ANALISE o script **não altera nada**: só faz SELECTs e mostra os comandos q
 | 3. Diagnóstico | Ganho direto e ganho estimado depois de reorganizar |
 | 4. Shrink direto | Comandos `RESIZE` que seriam executados |
 | 5. Reorganização | Segmentos que bloqueiam o shrink e os comandos que seriam aplicados |
+| 2c. Segmentos LOB | Linhas, linhas não nulas, dados reais e espaço libertável de cada LOB, e os comandos de shrink |
 | 7. Shrink final | `RESIZE` estimados depois da reorganização |
 | `-- MANUAL` | Objetos que o script não trata sozinho |
 
@@ -128,6 +193,7 @@ DEFINE p_online    = S
 DEFINE p_min_ganho = 100
 DEFINE p_margem    = 10
 DEFINE p_purge     = N
+DEFINE p_lob       = N
 @shrink_tablespace.sql
 ```
 

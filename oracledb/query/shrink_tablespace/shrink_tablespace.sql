@@ -5,6 +5,9 @@
 --    podem ser reduzidos (resize ate ao HWM)
 -- 2) Se o ganho direto for insuficiente, reorganiza os segmentos que estao no fim
 --    dos datafiles (MOVE / REBUILD), reconstroi indices UNUSABLE e volta a fazer resize
+-- 3) Opcional (p_lob = S): analisa os segmentos LOB (BLOB/CLOB/NCLOB) do tablespace,
+--    compara o tamanho do segmento com os dados reais da coluna (linhas NULL incluidas)
+--    e faz SHRINK SPACE (ou MOVE LOB quando o SHRINK nao e suportado)
 --
 -- Requisitos : Oracle 12.2+ (operacoes ONLINE requerem Enterprise Edition)
 --              Utilizador DBA (DBA_* views, ALTER DATABASE, ALTER ANY TABLE/INDEX)
@@ -48,6 +51,7 @@ ACCEPT p_online    CHAR   DEFAULT 'S'       PROMPT 'Operacoes ONLINE (EE 12.2+) 
 ACCEPT p_min_ganho NUMBER DEFAULT 100       PROMPT 'Ganho minimo (MB) que justifica reorganizar [100] ....: '
 ACCEPT p_margem    NUMBER DEFAULT 10        PROMPT 'Margem livre a manter por datafile (%) [10] ..........: '
 ACCEPT p_purge     CHAR   DEFAULT 'N'       PROMPT 'PURGE da recyclebin do tablespace S|N [N] ............: '
+ACCEPT p_lob       CHAR   DEFAULT 'N'       PROMPT 'Analisar/compactar LOBs BLOB/CLOB S|N [N] ...........: '
 
 SPOOL shrink_tablespace_&p_ts..log
 SET SERVEROUTPUT ON SIZE UNLIMITED
@@ -55,6 +59,7 @@ SET SERVEROUTPUT ON SIZE UNLIMITED
 PROMPT
 PROMPT >>> MODO: &p_modo   (ANALISE = so mostra comandos | EXECUTAR = faz o shrink)
 PROMPT >>> ONLINE: &p_online
+PROMPT >>> LOBs (BLOB/CLOB): &p_lob
 PROMPT >>> TABLESPACE: &p_ts   (TODOS = todos exceto SYSTEM, SYSAUX, UNDO e TEMP)
 
 COLUMN tablespace_name FORMAT a25
@@ -102,7 +107,8 @@ DECLARE
   c_exec    CONSTANT BOOLEAN       := UPPER(TRIM('&p_modo'))   = 'EXECUTAR';
   c_online  CONSTANT BOOLEAN       := UPPER(TRIM('&p_online')) = 'S';
   c_purge   CONSTANT BOOLEAN       := UPPER(TRIM('&p_purge'))  = 'S';
-  c_min     CONSTANT NUMBER        := &p_min_ganho;
+  c_lob     CONSTANT BOOLEAN       := UPPER(TRIM('&p_lob'))    = 'S';
+  c_min    CONSTANT NUMBER        := &p_min_ganho;
   c_margem  CONSTANT NUMBER        := &p_margem / 100;
   c_hdr     CONSTANT NUMBER        := 128;  -- blocos reservados no inicio de cada datafile
   c_passes  CONSTANT PLS_INTEGER   := 2;    -- passagens de reorganizacao (a 2.a corrige segmentos que o MOVE pos no fim)
@@ -124,6 +130,11 @@ DECLARE
   v_tsn       NUMBER;                 -- ts# do tablespace
   v_con       NUMBER := TO_NUMBER(SYS_CONTEXT('USERENV', 'CON_ID'));
   g_fast      BOOLEAN := FALSE;       -- TRUE = le SYS.X$KTFBUE (rapido); FALSE = DBA_EXTENTS
+  v_lob_n     PLS_INTEGER := 0;       -- segmentos LOB analisados
+  v_lob_c     PLS_INTEGER := 0;       -- segmentos LOB a compactar (ganho >= minimo)
+  v_lob_ok    PLS_INTEGER := 0;       -- segmentos LOB compactados com sucesso (EXECUTAR)
+  v_lob_est   NUMBER := 0;            -- bytes libertaveis nos LOB (estimativa)
+  v_lob_real  NUMBER := 0;            -- bytes libertados nos LOB (EXECUTAR)
 
   TYPE t_num   IS TABLE OF NUMBER        INDEX BY PLS_INTEGER;
   TYPE t_txt   IS TABLE OF VARCHAR2(600) INDEX BY PLS_INTEGER;
@@ -188,6 +199,7 @@ DECLARE
   g_tot_ok  PLS_INTEGER := 0;
   g_tot_err PLS_INTEGER := 0;
   v_livre   NUMBER;
+  v_lobseg  NUMBER := 0;   -- segmentos LOB grandes no tablespace (TODOS + p_lob = S)
 
   PROCEDURE add_res(ts VARCHAR2, antes NUMBER, depois NUMBER, ganho NUMBER,
                     reorg VARCHAR2, erros NUMBER, estado VARCHAR2) IS
@@ -573,12 +585,219 @@ DECLARE
     p('');
   END;
 
+  -- Datafiles do tablespace: tamanho, ocupado (DBA_FREE_SPACE, rapido) e alvo
+  PROCEDURE load_files IS
+  BEGIN
+    g_tgt.DELETE; g_used.DELETE; g_bytes.DELETE; g_name.DELETE;
+    FOR f IN (SELECT d.file_id, d.file_name, d.bytes,
+                     GREATEST(d.blocks - c_hdr - NVL(fs.free_blk, 0), 0) used
+                FROM dba_data_files d
+                LEFT JOIN (SELECT file_id, SUM(blocks) free_blk
+                             FROM dba_free_space WHERE tablespace_name = g_ts
+                            GROUP BY file_id) fs ON fs.file_id = d.file_id
+               WHERE d.tablespace_name = g_ts) LOOP
+      g_tgt(f.file_id)   := c_hdr + CEIL(f.used * (1 + c_margem));
+      g_used(f.file_id)  := f.used;
+      g_bytes(f.file_id) := f.bytes;
+      g_name(f.file_id)  := f.file_name;
+    END LOOP;
+  END;
+
+  -- Mostra o HWM por datafile e calcula o ganho direto e o potencial
+  PROCEDURE calc_ganhos(p_titulo VARCHAR2) IS
+    i PLS_INTEGER := g_bytes.FIRST;
+  BEGIN
+    v_direto := 0; v_potencial := 0;
+    p('===== ' || p_titulo || ' (metodo: ' ||
+      CASE WHEN g_fast THEN 'X$KTFBUE' ELSE 'DBA_EXTENTS' END || ') =====');
+    p(LPAD('FILE_ID', 8) || '  ' || RPAD('FICHEIRO', 60) || LPAD('TAMANHO_MB', 12) ||
+      LPAD('OCUPADO_MB', 12) || LPAD('HWM_MB', 10) || LPAD('RECUP_JA_MB', 13) || LPAD('ALVO_MB', 10));
+    p(RPAD('-', 127, '-'));
+    WHILE i IS NOT NULL LOOP
+      v_direto    := v_direto    + GREATEST(g_bytes(i) - (g_hwm(i) + 1) * v_bs, 0);
+      v_potencial := v_potencial + GREATEST(g_bytes(i) - (LEAST(g_tgt(i), g_hwm(i)) + 1) * v_bs, 0);
+      p(LPAD(i, 8) || '  ' || RPAD(SUBSTR(g_name(i), -60), 60) ||
+        LPAD(ROUND(g_bytes(i) / 1048576), 12) ||
+        LPAD(ROUND((g_used(i) + c_hdr) * v_bs / 1048576), 12) ||
+        LPAD(ROUND(g_hwm(i) * v_bs / 1048576), 10) ||
+        LPAD(ROUND(GREATEST(g_bytes(i) - (g_hwm(i) + 1) * v_bs, 0) / 1048576), 13) ||
+        LPAD(ROUND((LEAST(g_tgt(i), g_hwm(i)) + 1) * v_bs / 1048576), 10));
+      i := g_bytes.NEXT(i);
+    END LOOP;
+  END;
+
+  -- Reconstroi os indices UNUSABLE de uma tabela (apos um MOVE LOB)
+  PROCEDURE rebuild_unusable(o VARCHAR2, t VARCHAR2) IS
+  BEGIN
+    FOR i IN (SELECT owner, index_name, NULL part
+                FROM dba_indexes
+               WHERE table_owner = o AND table_name = t AND status = 'UNUSABLE'
+              UNION ALL
+              SELECT p.index_owner, p.index_name, p.partition_name
+                FROM dba_ind_partitions p
+                JOIN dba_indexes x ON x.owner = p.index_owner AND x.index_name = p.index_name
+               WHERE x.table_owner = o AND x.table_name = t AND p.status = 'UNUSABLE') LOOP
+      run('ALTER INDEX ' || q(i.owner) || '.' || q(i.index_name) || ' REBUILD' ||
+          CASE WHEN i.part IS NOT NULL THEN ' PARTITION ' || q(i.part) END ||
+          CASE WHEN c_online THEN ' ONLINE' END);
+    END LOOP;
+  END;
+
+  -- ---------------------------------------------------------------------------
+  -- Segmentos LOB (BLOB/CLOB/NCLOB) nao particionados do tablespace:
+  --   1) conta linhas, linhas NAO NULL e dados reais da coluna (DBMS_LOB.GETLENGTH)
+  --   2) estima o espaco libertavel (tamanho do segmento - dados reais)
+  --   3) se o ganho >= minimo: ENABLE ROW MOVEMENT + MODIFY LOB (col) (SHRINK SPACE)
+  --      (BasicFile em ASSM, ou SecureFile em 21c+). Caso contrario, ou com ORA-10631/
+  --      ORA-10635, usa MOVE LOB e reconstroi os indices UNUSABLE da tabela.
+  --   4) em EXECUTAR mostra o novo tamanho do segmento e o estado dos indices
+  PROCEDURE tratar_lobs IS
+    v_cs    VARCHAR2(64);
+    v_ssm   dba_tablespaces.segment_space_management%TYPE;
+    v_tab   VARCHAR2(300);
+    v_col   VARCHAR2(300);
+    v_tot   NUMBER;
+    v_nn    NUMBER;
+    v_len   NUMBER;
+    v_real  NUMBER;
+    v_lib   NUMBER;
+    v_novo  NUMBER;
+    v_inv   NUMBER;
+    v_rm    VARCHAR2(8);
+    v_move  VARCHAR2(1000);
+    v_shr   BOOLEAN;
+    v_lido  BOOLEAN;
+    rc      PLS_INTEGER;
+  BEGIN
+    SELECT value INTO v_cs FROM nls_database_parameters WHERE parameter = 'NLS_CHARACTERSET';
+    SELECT segment_space_management INTO v_ssm FROM dba_tablespaces WHERE tablespace_name = g_ts;
+
+    p('===== 2c. Segmentos LOB (BLOB/CLOB/NCLOB) com >= ' || GREATEST(c_min, 1) || ' MB =====');
+    p(RPAD('OWNER.TABELA.COLUNA', 58) || RPAD('TIPO', 6) || RPAD('ARMAZ.', 6) ||
+      LPAD('SEG_MB', 10) || LPAD('LINHAS', 12) || LPAD('NAO_NULL', 12) ||
+      LPAD('DADOS_MB', 10) || LPAD('LIBERT_MB', 11) || '  ESTADO');
+    p(RPAD('-', 135, '-'));
+
+    FOR r IN (SELECT l.owner, l.table_name, l.column_name, l.segment_name, l.securefile,
+                     c.data_type, s.bytes
+                FROM dba_lobs l
+                JOIN dba_segments s ON s.owner = l.owner AND s.segment_name = l.segment_name
+                                   AND s.segment_type = 'LOBSEGMENT'
+                JOIN dba_tab_columns c ON c.owner = l.owner AND c.table_name = l.table_name
+                                      AND c.column_name = l.column_name
+               WHERE s.tablespace_name = g_ts
+                 AND c.data_type IN ('BLOB', 'CLOB', 'NCLOB')
+                 AND l.owner NOT IN ('SYS', 'SYSTEM')
+                 AND l.table_name NOT LIKE 'BIN$%'
+                 AND s.bytes >= GREATEST(c_min, 1) * 1048576
+               ORDER BY s.bytes DESC) LOOP
+      v_lob_n := v_lob_n + 1;
+      v_tab := q(r.owner) || '.' || q(r.table_name);
+      v_col := q(r.column_name);
+      passo(g_ts || ' 2c LOB ' || v_lob_n || ' ' || r.table_name);
+
+      -- 1) dados reais (full scan da tabela)
+      v_lido := TRUE;
+      BEGIN
+        EXECUTE IMMEDIATE
+          'SELECT COUNT(*), COUNT(CASE WHEN ' || v_col || ' IS NOT NULL THEN 1 END), ' ||
+          'NVL(SUM(DBMS_LOB.GETLENGTH(' || v_col || ')), 0) FROM ' || v_tab
+          INTO v_tot, v_nn, v_len;
+      EXCEPTION WHEN OTHERS THEN
+        v_lido := FALSE;
+        v_manual := v_manual + 1;
+        p('-- MANUAL: LOB ' || r.owner || '.' || r.table_name || '.' || r.column_name ||
+          ' -> erro ao ler os dados: ' || SQLERRM);
+      END;
+
+      IF v_lido THEN
+        -- GETLENGTH devolve caracteres nos CLOB/NCLOB: em charset multibyte sao 2 bytes (UCS-2)
+        v_real := v_len * CASE WHEN r.data_type = 'NCLOB' THEN 2
+                               WHEN r.data_type = 'CLOB'
+                                AND v_cs IN ('AL32UTF8', 'UTF8', 'UTFE') THEN 2
+                               ELSE 1 END;
+        v_lib := GREATEST(r.bytes - v_real, 0);
+
+        p(RPAD(SUBSTR(r.owner || '.' || r.table_name || '.' || r.column_name, 1, 57), 58) ||
+          RPAD(r.data_type, 6) || RPAD(CASE WHEN r.securefile = 'YES' THEN 'SF' ELSE 'BF' END, 6) ||
+          LPAD(ROUND(r.bytes / 1048576, 1), 10) || LPAD(v_tot, 12) || LPAD(v_nn, 12) ||
+          LPAD(ROUND(v_real / 1048576, 1), 10) || LPAD(ROUND(v_lib / 1048576, 1), 11) || '  ' ||
+          CASE WHEN v_nn = 0 THEN 'COLUNA VAZIA (tudo NULL)'
+               WHEN v_lib / 1048576 < c_min THEN 'ganho abaixo do minimo'
+               ELSE 'a compactar' END);
+        p('   -- segmento ' || r.segment_name);
+
+        IF v_lib / 1048576 >= c_min THEN
+          v_lob_c   := v_lob_c + 1;
+          v_lob_est := v_lob_est + v_lib;
+
+          -- SHRINK SPACE: BasicFile so em ASSM; SecureFile so a partir do 21c
+          v_shr := v_ssm = 'AUTO' AND (r.securefile = 'NO' OR DBMS_DB_VERSION.VERSION >= 21);
+          v_move := 'ALTER TABLE ' || v_tab || ' MOVE' || CASE WHEN c_online THEN ' ONLINE' END ||
+                    ' LOB(' || v_col || ') STORE AS (TABLESPACE ' || q(g_ts) || ')' ||
+                    CASE WHEN NOT c_online THEN ' UPDATE INDEXES' END;
+
+          IF v_shr THEN
+            SELECT row_movement INTO v_rm FROM dba_tables
+             WHERE owner = r.owner AND table_name = r.table_name;
+            IF v_rm <> 'ENABLED' THEN
+              run('ALTER TABLE ' || v_tab || ' ENABLE ROW MOVEMENT');
+            END IF;
+            rc := run_rc('ALTER TABLE ' || v_tab || ' MODIFY LOB (' || v_col || ') (SHRINK SPACE)', FALSE);
+            IF NOT c_exec THEN
+              p('   -- se der ORA-10631/ORA-10635, em EXECUTAR usa: ' || v_move || ';');
+            ELSIF rc IN (-10631, -10635) THEN
+              p('   -- SHRINK nao suportado neste segmento: alternativa MOVE LOB');
+              rc := run_rc(v_move);
+            ELSIF rc <> 0 THEN
+              v_err := v_err + 1;
+            END IF;
+            IF v_rm <> 'ENABLED' THEN
+              run('ALTER TABLE ' || v_tab || ' DISABLE ROW MOVEMENT');   -- repor o estado original
+            END IF;
+          ELSE
+            p('   -- SHRINK SPACE nao suportado (' ||
+              CASE WHEN v_ssm <> 'AUTO' THEN 'tablespace sem ASSM' ELSE 'SecureFile antes do 21c' END ||
+              '): MOVE LOB');
+            rc := run_rc(v_move);
+          END IF;
+
+          -- 4) validacao (EXECUTAR): novo tamanho e indices da tabela
+          IF c_exec AND rc = 0 THEN
+            v_lob_ok := v_lob_ok + 1;
+            rebuild_unusable(r.owner, r.table_name);
+            SELECT NVL(SUM(bytes), 0) INTO v_novo FROM dba_segments
+             WHERE owner = r.owner AND segment_name = r.segment_name;
+            v_lob_real := v_lob_real + GREATEST(r.bytes - v_novo, 0);
+            SELECT COUNT(*) INTO v_inv FROM dba_indexes
+             WHERE table_owner = r.owner AND table_name = r.table_name
+               AND status NOT IN ('VALID', 'N/A');
+            p('   -- OK: ' || ROUND(r.bytes / 1048576, 1) || ' MB -> ' ||
+              ROUND(v_novo / 1048576, 1) || ' MB (libertados ' ||
+              ROUND(GREATEST(r.bytes - v_novo, 0) / 1048576, 1) || ' MB); indices nao VALID: ' || v_inv);
+          END IF;
+        END IF;
+      END IF;
+    END LOOP;
+
+    IF v_lob_n = 0 THEN
+      p('-- Nenhum segmento LOB (BLOB/CLOB/NCLOB, nao particionado) com >= ' ||
+        GREATEST(c_min, 1) || ' MB neste tablespace.');
+    ELSE
+      p('-- ' || v_lob_n || ' LOB(s) analisado(s), ' || v_lob_c || ' a compactar; libertavel (estim.): ' ||
+        ROUND(v_lob_est / 1048576) || ' MB' ||
+        CASE WHEN c_exec THEN '; libertado: ' || ROUND(v_lob_real / 1048576) || ' MB' END);
+    END IF;
+    p('');
+  END;
+
 -- Processa um tablespace (g_ts)
 PROCEDURE processa IS
 BEGIN
   -- ---------- Reiniciar estado ----------
   v_direto := 0; v_potencial := 0; v_rb := 0; v_ok := 0; v_err := 0; v_manual := 0;
   v_reorg := FALSE; g_fast := FALSE; v_ini := NULL; v_fim := NULL; v_tmp_left := 0;
+  v_lob_n := 0; v_lob_c := 0; v_lob_ok := 0; v_lob_est := 0; v_lob_real := 0;
   g_tgt.DELETE; g_hwm.DELETE; g_used.DELETE; g_bytes.DELETE; g_name.DELETE;
   g_seg := t_seg();
 
@@ -619,45 +838,32 @@ BEGIN
   END;
 
   -- ---------- Datafiles: tamanho e ocupado (DBA_FREE_SPACE, rapido) ----------
-  FOR f IN (SELECT d.file_id, d.file_name, d.bytes,
-                   GREATEST(d.blocks - c_hdr - NVL(fs.free_blk, 0), 0) used
-              FROM dba_data_files d
-              LEFT JOIN (SELECT file_id, SUM(blocks) free_blk
-                           FROM dba_free_space WHERE tablespace_name = g_ts
-                          GROUP BY file_id) fs ON fs.file_id = d.file_id
-             WHERE d.tablespace_name = g_ts) LOOP
-    g_tgt(f.file_id)   := c_hdr + CEIL(f.used * (1 + c_margem));
-    g_used(f.file_id)  := f.used;
-    g_bytes(f.file_id) := f.bytes;
-    g_name(f.file_id)  := f.file_name;
-  END LOOP;
+  load_files;
 
   -- ---------- HWM e ganhos ----------
   v_t0 := DBMS_UTILITY.GET_TIME;
   passo(g_ts || ' 2 calculo HWM');
   load_hwm;
-
-  p('===== 2b. HWM por datafile (metodo: ' ||
-    CASE WHEN g_fast THEN 'X$KTFBUE' ELSE 'DBA_EXTENTS' END || ') =====');
-  p(LPAD('FILE_ID', 8) || '  ' || RPAD('FICHEIRO', 60) || LPAD('TAMANHO_MB', 12) ||
-    LPAD('OCUPADO_MB', 12) || LPAD('HWM_MB', 10) || LPAD('RECUP_JA_MB', 13) || LPAD('ALVO_MB', 10));
-  p(RPAD('-', 127, '-'));
-  DECLARE i PLS_INTEGER := g_bytes.FIRST;
-  BEGIN
-    WHILE i IS NOT NULL LOOP
-      v_direto    := v_direto    + GREATEST(g_bytes(i) - (g_hwm(i) + 1) * v_bs, 0);
-      v_potencial := v_potencial + GREATEST(g_bytes(i) - (LEAST(g_tgt(i), g_hwm(i)) + 1) * v_bs, 0);
-      p(LPAD(i, 8) || '  ' || RPAD(SUBSTR(g_name(i), -60), 60) ||
-        LPAD(ROUND(g_bytes(i) / 1048576), 12) ||
-        LPAD(ROUND((g_used(i) + c_hdr) * v_bs / 1048576), 12) ||
-        LPAD(ROUND(g_hwm(i) * v_bs / 1048576), 10) ||
-        LPAD(ROUND(GREATEST(g_bytes(i) - (g_hwm(i) + 1) * v_bs, 0) / 1048576), 13) ||
-        LPAD(ROUND((LEAST(g_tgt(i), g_hwm(i)) + 1) * v_bs / 1048576), 10));
-      i := g_bytes.NEXT(i);
-    END LOOP;
-  END;
+  calc_ganhos('2b. HWM por datafile');
   p('-- calculado em ' || ROUND((DBMS_UTILITY.GET_TIME - v_t0) / 100) || ' s');
   p('');
+
+  -- ---------- LOBs (opcional) ----------
+  IF c_lob THEN
+    passo(g_ts || ' 2c LOBs');
+    tratar_lobs;
+    IF c_exec AND v_lob_ok > 0 THEN
+      -- o SHRINK/MOVE dos LOB libertou extents: recalcular ocupado, HWM e ganhos
+      limpar_temp;
+      load_files;
+      load_hwm;
+      calc_ganhos('2d. HWM por datafile apos SHRINK dos LOB');
+      p('');
+    ELSIF NOT c_exec AND v_lob_est > 0 THEN
+      -- estimativa: o espaco libertado nos LOB passa a contar como recuperavel apos reorganizacao
+      v_potencial := LEAST(v_potencial + v_lob_est, v_ini);
+    END IF;
+  END IF;
 
   passo(g_ts || ' 3 recyclebin');
   SELECT COUNT(*) INTO v_rb FROM dba_recyclebin WHERE ts_name = g_ts;
@@ -668,7 +874,13 @@ BEGIN
   p(RPAD('Tamanho atual', 42) || ': ' || ROUND(v_ini / 1048576) || ' MB');
   p(RPAD('Recuperavel ja (resize ate HWM)', 42) || ': ' || ROUND(v_direto / 1048576) || ' MB');
   p(RPAD('Recuperavel apos reorganizacao (estim.)', 42) || ': ' || ROUND(v_potencial / 1048576) ||
-    ' MB (margem ' || &p_margem || '%)');
+    ' MB (margem ' || &p_margem || '%)' ||
+    CASE WHEN c_lob AND NOT c_exec AND v_lob_est > 0 THEN ', inclui LOBs' END);
+  IF c_lob THEN
+    p(RPAD('LOBs analisados / a compactar', 42) || ': ' || v_lob_n || ' / ' || v_lob_c);
+    p(RPAD('Libertavel nos LOB (estim.)', 42) || ': ' || ROUND(v_lob_est / 1048576) || ' MB' ||
+      CASE WHEN c_exec THEN ' (libertado: ' || ROUND(v_lob_real / 1048576) || ' MB)' END);
+  END IF;
   p(RPAD('Objetos na recyclebin', 42) || ': ' || v_rb);
   p('');
 
@@ -789,6 +1001,12 @@ BEGIN
     p(RPAD('Ganho estimado', 42) || ': ' ||
       ROUND(CASE WHEN v_reorg THEN v_potencial ELSE v_direto END / 1048576) || ' MB');
   END IF;
+  IF c_lob THEN
+    p(RPAD('LOBs compactados / a compactar', 42) || ': ' ||
+      CASE WHEN c_exec THEN TO_CHAR(v_lob_ok) ELSE '-' END || ' / ' || v_lob_c ||
+      ' (' || CASE WHEN c_exec THEN ROUND(v_lob_real / 1048576) || ' MB libertados nos segmentos'
+                   ELSE ROUND(v_lob_est / 1048576) || ' MB libertaveis, estim.' END || ')');
+  END IF;
   p(RPAD('Segmentos para tratar manualmente', 42) || ': ' || v_manual);
   IF v_tmp_left > 0 THEN
     p(RPAD('Segmentos TEMPORARY por limpar', 42) || ': ' || v_tmp_left);
@@ -806,7 +1024,11 @@ BEGIN
           CASE WHEN v_reorg THEN 'SIM' ELSE 'NAO' END, v_err,
           CASE WHEN v_err > 0 THEN 'COM ERROS (ver log)'
                WHEN v_manual > 0 THEN 'OK, ' || v_manual || ' segmento(s) manuais'
-               ELSE 'OK' END);
+               ELSE 'OK' END ||
+          CASE WHEN c_lob AND v_lob_c > 0 THEN
+                 ', LOBs ' || CASE WHEN c_exec THEN v_lob_ok || '/' END || v_lob_c ||
+                 ' (' || ROUND(CASE WHEN c_exec THEN v_lob_real ELSE v_lob_est END / 1048576) || ' MB)'
+          END);
 END processa;
 
 -- =============================================================================
@@ -824,14 +1046,21 @@ BEGIN
                     AND t.tablespace_name NOT IN ('SYSTEM', 'SYSAUX')
                   ORDER BY t.tablespace_name) LOOP
       -- espaco livre calculado um tablespace de cada vez (progresso visivel em V$SESSION)
+      v_lobseg := 0;
       IF r_ts.status = 'ONLINE' THEN
         passo(r_ts.tablespace_name || ' 0 espaco livre');
         SELECT ROUND(NVL(SUM(bytes), 0) / 1048576) INTO v_livre
           FROM dba_free_space WHERE tablespace_name = r_ts.tablespace_name;
+        -- com p_lob = S, um tablespace cheio pode ter espaco livre DENTRO dos LOB: nao ignorar
+        IF c_lob AND v_livre < c_min THEN
+          SELECT COUNT(*) INTO v_lobseg FROM dba_segments
+           WHERE tablespace_name = r_ts.tablespace_name AND segment_type = 'LOBSEGMENT'
+             AND bytes >= GREATEST(c_min, 1) * 1048576;
+        END IF;
       END IF;
       IF r_ts.status <> 'ONLINE' THEN
         add_res(r_ts.tablespace_name, NULL, NULL, NULL, '-', 0, 'IGNORADO: estado ' || r_ts.status);
-      ELSIF v_livre < c_min THEN
+      ELSIF v_livre < c_min AND v_lobseg = 0 THEN
         add_res(r_ts.tablespace_name, NULL, NULL, NULL, '-', 0,
                 'IGNORADO: livre ' || v_livre || ' MB < minimo ' || c_min || ' MB');
       ELSE

@@ -1,6 +1,6 @@
 # Conversa: shrink de tablespaces Oracle
 
-Chat de 3 a 6 de novembro de 2026. As perguntas estão como foram escritas; as respostas
+Chats de 3 a 6 de novembro e de 2 de dezembro de 2026. As perguntas estão como foram escritas; as respostas
 estão resumidas, mas mantêm os comandos e as conclusões. O script final e o README estão nesta pasta.
 O portal web que executa este script está em [`docker/portal-oracle`](../../../docker/portal-oracle).
 
@@ -114,3 +114,25 @@ Ver se o purge está ativo:
 SELECT enabled, state, last_start_date, next_run_date, failure_count
 FROM   dba_scheduler_jobs WHERE owner = 'SYS' AND job_name = 'PURGE_LOG';
 ```
+
+---
+
+## 7. Segmentos LOB com colunas vazias
+
+**Pergunta:**
+> quero adicionar mais uma opção ao verificar o tablespace nos dois modos, podemos também ver tablespace do tipo lob que tenham colunas do tipo blob o clob, nesse caso podemos validar que a coluna desse tipo está com null, podemos analisar o espaço que vai libertar antes de fazer o shrink
+
+Caso de partida: dois LOBs BasicFile no `TS_SIMPLEX_LOB` (4,07 GB + 1,56 GB) com a coluna `FICHEIRO` a `NULL`
+em todas as linhas. Passos manuais: contar linhas/não nulas/`DBMS_LOB.GETLENGTH`, `ENABLE ROW MOVEMENT`,
+`MODIFY LOB (ficheiro) (SHRINK SPACE)`, alternativa `MOVE LOB` em caso de `ORA-10631`, e validar o tamanho
+dos segmentos e os índices.
+
+**Resposta:** novo parâmetro `p_lob` (default `N`). Com `S`, a secção **2c** faz estes passos para cada LOB:
+
+| Passo | O que faz |
+|---|---|
+| Análise | Linhas, linhas não nulas, dados reais e espaço libertável; marca `COLUNA VAZIA (tudo NULL)` |
+| Shrink | `SHRINK SPACE` se o ganho for ≥ ao mínimo (BasicFile em ASSM ou SecureFile 21c+); `MOVE LOB` como alternativa |
+| Validação | Tamanho antes/depois, índices não `VALID` e recálculo do HWM dos datafiles (secção 2d) |
+
+Com `TODOS`, os tablespaces com pouco espaço livre deixam de ser ignorados quando têm LOBs grandes.
