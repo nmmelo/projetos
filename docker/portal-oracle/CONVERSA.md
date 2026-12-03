@@ -739,3 +739,10 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** Nova aba **Compact LOB** ao lado do Shrink. Corre o `compact_lob` do repositório como bloco PL/SQL (`sql/compact_lob_block.sql`), como execução do portal. A análise compara o segmento com os dados reais; a execução faz SHRINK SPACE ou MOVE LOB, reconstrói os índices, atualiza as estatísticas e faz o resize opcional. O resultado mostra o ganho por LOB. No Shrink, os tablespaces de LOBs (nome `_LOB` ou mais de metade em LOBs) ficam marcados e têm o botão **📦 Compactar LOBs**. Usa as permissões do shrink.
 
+## 74. Compact LOB: "ORA-00932: inconsistent datatypes: expected - got BLOB" na contagem
+
+**Pergunta:**
+> ===== 2. Analise (...) -- ERRO na contagem de <OWNER>.<TABELA>.<COLUNA>: ORA-00932: inconsistent datatypes: expected - got BLOB
+
+**Resposta:** O `COUNT(coluna)` não aceita colunas LOB. A contagem das linhas não nulas passa a `COUNT(CASE WHEN coluna IS NOT NULL THEN 1 END)`, no bloco do portal e no script `compact_lob` (1.0.1), que tinha o mesmo erro.
+

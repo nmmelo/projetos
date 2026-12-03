@@ -26,3 +26,12 @@ estatísticas, validação do espaço e resize do datafile).
 Extras: modo interativo (lista PDBs e tablespaces com LOBs), `-L` para listar, verificação de espaço antes do
 `MOVE`, passagem automática para `MOVE` se o `SHRINK` der `ORA-10631`/`ORA-10635`, desligar o `ONLINE` fora da
 Enterprise Edition e lock para não correr duas vezes sobre o mesmo alvo. Detalhes no [`README.md`](README.md).
+
+---
+
+**Pergunta (versão 1.0.1):**
+> -- ERRO na contagem de <OWNER>.<TABELA>.<COLUNA>: ORA-00932: inconsistent datatypes: expected - got BLOB
+
+**Resposta:** O `COUNT(coluna)` não aceita colunas LOB (ORA-00932). A contagem das linhas não nulas passa a
+`COUNT(CASE WHEN coluna IS NOT NULL THEN 1 END)`; o resto da análise (`DBMS_LOB.GETLENGTH`) mantém-se.
+

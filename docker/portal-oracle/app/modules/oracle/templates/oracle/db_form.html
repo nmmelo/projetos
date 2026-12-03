@@ -8,7 +8,7 @@
     <input type="hidden" name="csrf" value="{{ csrf_token }}">
 
     <label class="full">Nome (identificação no portal)
-      <input name="name" value="{{ db.name or '' }}" required maxlength="100" placeholder="ex.: PROD-FAPOSSYS"></label>
+      <input name="name" value="{{ db.name or '' }}" required maxlength="100" placeholder="ex.: PROD-ERP"></label>
 
     <label>Host <input name="host" value="{{ db.host or '' }}" required placeholder="oradb01.dominio.pt"></label>
     <label>Porta <input name="port" value="{{ db.port or 1521 }}" inputmode="numeric" required></label>

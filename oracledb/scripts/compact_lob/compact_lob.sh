@@ -23,7 +23,7 @@
 set -uo pipefail
 umask 027
 
-VERSION="1.0.0"
+VERSION="1.0.1"
 SCRIPT_NAME="$(basename -- "$0")"
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -530,7 +530,7 @@ for ((i = 0; i < N; i++)); do
     _c="$(qid "${L_COL[i]}")"
     _t0=$SECONDS
     _cnt="$(query 1 <<SQL
-SELECT ${_hint}'CNT|' || COUNT(*) || '|' || COUNT(t.${_c}) || '|' || NVL(SUM(DBMS_LOB.GETLENGTH(t.${_c})), 0)
+SELECT ${_hint}'CNT|' || COUNT(*) || '|' || COUNT(CASE WHEN t.${_c} IS NOT NULL THEN 1 END) || '|' || NVL(SUM(DBMS_LOB.GETLENGTH(t.${_c})), 0)
 FROM   ${_from} t;
 SQL
 )" || { L_EST[i]="ERRO na contagem"; log "      erro na contagem - LOB ignorado"; continue; }

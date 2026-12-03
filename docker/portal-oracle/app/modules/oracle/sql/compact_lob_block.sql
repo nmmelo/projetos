@@ -313,7 +313,7 @@ BEGIN
       v_sql VARCHAR2(4000);
     BEGIN
       v_sql := 'SELECT ' || CASE WHEN c_par > 0 THEN '/*+ PARALLEL(t ' || c_par || ') */ ' END ||
-               'COUNT(*), COUNT(t.' || qc(L(i).col) || '), NVL(SUM(DBMS_LOB.GETLENGTH(t.' || qc(L(i).col) || ')), 0) FROM ' ||
+               'COUNT(*), COUNT(CASE WHEN t.' || qc(L(i).col) || ' IS NOT NULL THEN 1 END), NVL(SUM(DBMS_LOB.GETLENGTH(t.' || qc(L(i).col) || ')), 0) FROM ' ||
                tab_ref(i) || CASE WHEN L(i).part IS NOT NULL THEN ' PARTITION (' || q(L(i).part) || ')' END || ' t';
       EXECUTE IMMEDIATE v_sql INTO L(i).linhas, L(i).nn, v_len;
       IF L(i).dtype = 'NCLOB' THEN v_f := 2; ELSIF L(i).dtype = 'CLOB' THEN v_f := v_fclob; END IF;
