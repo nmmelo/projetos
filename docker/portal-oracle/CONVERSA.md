@@ -774,3 +774,10 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** Se o utilizador já tem os verificadores 11G e 12C e a BD continua a usar o 10G, a causa é `SEC_CASE_SENSITIVE_LOGON=FALSE` (passwords sem distinção de maiúsculas): o servidor autentica só com o verificador 10G. Corrige-se com `ALTER SYSTEM SET sec_case_sensitive_logon = TRUE SCOPE = BOTH` (confirmando antes que as aplicações usam as passwords com as maiúsculas certas), ou com o modo thick do agente. A explicação do erro no portal passa a referir este caso.
 
+## 79. DPY-3015 continua (ligação feita pelo portal)
+
+**Pergunta:**
+> <BD>: falha na ligação — DPY-3015 (...) — a BD está a autenticar DBOPERATOR com o verificador de password 10G (...)
+
+**Resposta:** A mensagem vem da ligação direta do portal (modo thin; o portal não tem cliente Oracle), não do agente. Para resolver: na BD, `ALTER SYSTEM SET sec_case_sensitive_logon = TRUE SCOPE = BOTH` (dinâmico, sem reinício); ou associar a BD ao cliente (servidor da BD) com os pedidos pelo agente 1.8.6, que passa ao modo thick. O erro passa a dizer se a ligação foi feita pelo portal e porque não foi pelo agente (BD sem cliente associado, ou o motivo do agente indisponível).
+

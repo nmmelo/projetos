@@ -51,7 +51,17 @@ def connect(cfg: dict, password: str, direto: bool = False) -> oracledb.Connecti
     except oracledb.Error as exc:
         dica = agente_rpc.dica_oracle(str(exc), cfg.get("username", ""))
         if dica:
-            raise ErroLigacao(str(exc).splitlines()[0] + dica) from None
+            if cfg.get("cliente_id"):
+                try:
+                    _a, motivo = agente_rpc.alvo(cfg)
+                except Exception as e2:  # noqa: BLE001
+                    motivo = str(e2)
+                via = (f" [Esta ligação foi feita pelo portal, não pelo agente do cliente"
+                       f"{': ' + motivo if motivo else ''}.]")
+            else:
+                via = (" [Esta base de dados não está associada a um cliente: em Oracle → Definições → editar, escolha o "
+                       "cliente (servidor da BD) e 'Pedidos feitos por: agente', para usar o modo thick do agente.]")
+            raise ErroLigacao(str(exc).splitlines()[0] + dica + via) from None
         raise
     if cfg.get("pdb"):
         pdb = valid_ident(cfg["pdb"], "PDB")
