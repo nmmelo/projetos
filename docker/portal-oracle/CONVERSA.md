@@ -767,3 +767,10 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** O utilizador da base de dados só tem o verificador de password 10G (0x939), que o modo thin não aceita. Duas soluções: na BD, `SQLNET.ALLOWED_LOGON_VERSION_SERVER=11` (ou 12) no sqlnet.ora e `ALTER USER ... IDENTIFIED BY` com a mesma password (cria os verificadores 11G/12C), confirmado em `DBA_USERS.PASSWORD_VERSIONS`; ou o modo thick no agente do cliente. O agente 1.8.6, ao receber DPY-3015, liga o modo thick com o ORACLE_HOME do servidor (`ORACLE_LIB=auto`, lido do /etc/oratab) e reinicia com o `LD_LIBRARY_PATH` certo (no Linux tem de estar definido antes de o Python arrancar). O portal acrescenta a explicação e a solução ao erro (`bd.ErroLigacao`, `agente_rpc.dica_oracle`).
 
+## 78. DPY-3015 com PASSWORD_VERSIONS "10G 11G 12C"
+
+**Pergunta:**
+> DBOPERATOR	10G 11G 12C
+
+**Resposta:** Se o utilizador já tem os verificadores 11G e 12C e a BD continua a usar o 10G, a causa é `SEC_CASE_SENSITIVE_LOGON=FALSE` (passwords sem distinção de maiúsculas): o servidor autentica só com o verificador 10G. Corrige-se com `ALTER SYSTEM SET sec_case_sensitive_logon = TRUE SCOPE = BOTH` (confirmando antes que as aplicações usam as passwords com as maiúsculas certas), ou com o modo thick do agente. A explicação do erro no portal passa a referir este caso.
+

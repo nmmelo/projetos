@@ -176,8 +176,10 @@ def dica_oracle(msg: str, utilizador: str = "") -> str:
     """Explicacao e solucao para erros de ligacao conhecidos do python-oracledb (vazio se nao houver)."""
     if "DPY-3015" in msg and "modo thick" not in msg:
         u = (utilizador or "<utilizador>").upper()
-        return (f" — o utilizador {u} só tem o verificador de password 10G (0x939), que o python-oracledb no modo thin não "
-                "aceita. Na base de dados: no sqlnet.ora do servidor SQLNET.ALLOWED_LOGON_VERSION_SERVER=11 (ou 12), depois "
+        return (f" — a BD está a autenticar {u} com o verificador de password 10G (0x939), que o python-oracledb no modo thin não "
+                "aceita. Se DBA_USERS.PASSWORD_VERSIONS já tem 11G/12C, a causa é SEC_CASE_SENSITIVE_LOGON=FALSE "
+                "(SHOW PARAMETER sec_case_sensitive_logon; ALTER SYSTEM SET sec_case_sensitive_logon = TRUE SCOPE = BOTH — "
+                "as passwords passam a distinguir maiúsculas). Senão: no sqlnet.ora do servidor SQLNET.ALLOWED_LOGON_VERSION_SERVER=11 (ou 12), depois "
                 f"ALTER USER {u} IDENTIFIED BY \"<a mesma password>\" para criar os verificadores 11G/12C "
                 f"(confirme: SELECT password_versions FROM dba_users WHERE username = '{u}'). Alternativa sem mexer na BD: "
                 "ligar pelo agente do cliente em modo thick (usa as bibliotecas do ORACLE_HOME do servidor): "
