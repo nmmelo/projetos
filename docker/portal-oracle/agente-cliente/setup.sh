@@ -3,7 +3,7 @@
 #
 #   sudo bash setup.sh --portal https://<portal> --id <ID> --token <TOKEN> [--utilizador <utilizador_ssh>]
 #        [--intervalo 60] [--grupo "oracle postgres"] [--inseguro] [--ca /caminho/ca.pem] [--sem-ssh]
-#        [--oracle [--porta-rpc 8795] [--origens "IP1 IP2 REDE/24"] [--ipset NOME] [--oracle-lib DIR] [--abrir-firewall]]
+#        [--oracle [--porta-rpc 8795] [--origens "IP1 IP2 REDE/24"] [--ipset NOME] [--oracle-lib DIR|auto] [--abrir-firewall]]
 #   --abrir-firewall (firewalld): cria/usa o ipset (--ipset, por omissao "ipset-agente-portal", ficheiro /etc/firewalld/ipsets/ipset-agente-portal.xml) com as --origens e abre a
 #   porta so para ele em todas as zonas ativas. Mais IPs depois: firewall-cmd --permanent --ipset=NOME --add-entry=IP
 #   Com --abrir-firewall as --origens (IP do portal) sao tambem postas nos ipsets que ja dao acesso a este servidor

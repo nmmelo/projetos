@@ -23,6 +23,13 @@ def valid_ident(value: str, what: str) -> str:
 
 
 # ------------------------------------------------------------------ ligacao
+class ErroLigacao(getattr(oracledb, "DatabaseError", oracledb.Error)):
+    """Erro de ligacao com a explicacao/solucao (continua a ser um oracledb.Error para quem o apanha)."""
+
+    def __str__(self):
+        return str(self.args[0]) if self.args else ""
+
+
 def make_dsn(cfg: dict) -> str:
     if cfg.get("service_name"):
         return oracledb.makedsn(cfg["host"], int(cfg["port"]), service_name=cfg["service_name"])
@@ -39,7 +46,13 @@ def connect(cfg: dict, password: str, direto: bool = False) -> oracledb.Connecti
         if lig is not None:
             return lig
     mode = oracledb.AUTH_MODE_SYSDBA if cfg.get("role") == "SYSDBA" else oracledb.AUTH_MODE_DEFAULT
-    conn = oracledb.connect(user=cfg["username"], password=password, dsn=make_dsn(cfg), mode=mode)
+    try:
+        conn = oracledb.connect(user=cfg["username"], password=password, dsn=make_dsn(cfg), mode=mode)
+    except oracledb.Error as exc:
+        dica = agente_rpc.dica_oracle(str(exc), cfg.get("username", ""))
+        if dica:
+            raise ErroLigacao(str(exc).splitlines()[0] + dica) from None
+        raise
     if cfg.get("pdb"):
         pdb = valid_ident(cfg["pdb"], "PDB")
         with conn.cursor() as cur:

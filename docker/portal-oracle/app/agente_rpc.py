@@ -172,6 +172,19 @@ def _dica(e: Exception, a: dict) -> str:
     return ""
 
 
+def dica_oracle(msg: str, utilizador: str = "") -> str:
+    """Explicacao e solucao para erros de ligacao conhecidos do python-oracledb (vazio se nao houver)."""
+    if "DPY-3015" in msg and "modo thick" not in msg:
+        u = (utilizador or "<utilizador>").upper()
+        return (f" — o utilizador {u} só tem o verificador de password 10G (0x939), que o python-oracledb no modo thin não "
+                "aceita. Na base de dados: no sqlnet.ora do servidor SQLNET.ALLOWED_LOGON_VERSION_SERVER=11 (ou 12), depois "
+                f"ALTER USER {u} IDENTIFIED BY \"<a mesma password>\" para criar os verificadores 11G/12C "
+                f"(confirme: SELECT password_versions FROM dba_users WHERE username = '{u}'). Alternativa sem mexer na BD: "
+                "ligar pelo agente do cliente em modo thick (usa as bibliotecas do ORACLE_HOME do servidor): "
+                "agente 1.8.6+ passa sozinho ao modo thick, ou setup-agente.sh --oracle --oracle-lib auto.")
+    return ""
+
+
 # ============================================================ pedidos
 _desvio: dict = {}       # cliente_id -> segundos (relogio do agente - relogio do portal)
 _DESVIO_RE = re.compile(r"esta (\d+) s (adiantado|atrasado)")
@@ -247,7 +260,8 @@ def chamar(a: dict, caminho: str, dados: dict, timeout: float = 60) -> dict:
     if st == 200 and desvio(cid) and tentativa == 0 and abs(desvio(cid)) < 60:
         _guardar_desvio(cid, 0)
     if st == 409 or (st == 500 and d.get("oracle")):
-        raise ErroOracleRemoto(d.get("erro") or "erro do Oracle")
+        e = d.get("erro") or "erro do Oracle"
+        raise ErroOracleRemoto(e + dica_oracle(e, ((dados.get("db") or {}) if isinstance(dados, dict) else {}).get("username", "")))
     if st == 404:
         raise LookupError(d.get("erro") or "não encontrado")
     if st != 200:

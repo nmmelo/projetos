@@ -47,7 +47,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSAO = "1.8.5"
+VERSAO = "1.8.6"
 BASE = os.environ.get("AGENTE_DIR", "/opt/agente-portal")
 ENV = os.path.join(BASE, ".env")
 CHAVE = os.path.join(BASE, ".chave")
@@ -1373,9 +1373,78 @@ IDENT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_$#]{0,127}$")
 _ora = {"mod": None, "erro": "", "init": False}
 
 
+def oracle_homes() -> list:
+    """ORACLE_HOMEs deste servidor (/etc/oratab e ORACLE_HOME) com as bibliotecas do cliente (lib/libclntsh.so)."""
+    homes = []
+    try:
+        with open("/etc/oratab") as f:
+            for l in f:
+                l = l.strip()
+                if l and not l.startswith("#") and l.count(":") >= 1:
+                    homes.append(l.split(":")[1])
+    except OSError:
+        pass
+    if os.environ.get("ORACLE_HOME"):
+        homes.insert(0, os.environ["ORACLE_HOME"])
+    out = []
+    for h in homes:
+        if h and h not in out and os.path.exists(os.path.join(h, "lib", "libclntsh.so")):
+            out.append(h)
+    return out
+
+
+def oracle_lib(cfg: dict) -> str:
+    """Pasta das bibliotecas do modo thick: ORACLE_LIB=<pasta> ou ORACLE_LIB=auto (ORACLE_HOME do servidor)."""
+    v = (cfg.get("ORACLE_LIB") or "").strip()
+    if v.lower() == "auto":
+        h = oracle_homes()
+        return os.path.join(h[0], "lib") if h else ""
+    return v
+
+
+def preparar_thick(cfg: dict) -> None:
+    """No Linux as bibliotecas do cliente Oracle tem de estar no LD_LIBRARY_PATH ANTES de o Python arrancar:
+    se o modo thick estiver ligado e faltar, o agente volta a arrancar (os.execve) com o caminho certo."""
+    lib = oracle_lib(cfg)
+    if not lib or os.environ.get("AGENTE_THICK") == "1":
+        return
+    caminho = os.environ.get("LD_LIBRARY_PATH", "")
+    if lib in caminho.split(":"):
+        return
+    env = dict(os.environ, LD_LIBRARY_PATH=lib + (":" + caminho if caminho else ""), AGENTE_THICK="1",
+               ORACLE_HOME=os.path.dirname(lib.rstrip("/")) if lib.rstrip("/").endswith("/lib") else os.environ.get("ORACLE_HOME", ""))
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os.execve(sys.executable, [sys.executable] + sys.argv, env)
+
+
+def mudar_para_thick(motivo: str) -> str:
+    """DPY-3015 (verificador de password 10G, so no modo thick): liga o modo thick com o ORACLE_HOME do servidor
+    e reinicia o agente dentro de 2 s. Devolve a mensagem para o portal ('' se nao for possivel)."""
+    try:
+        cfg = ler_env(decifrado=False)
+    except OSError:
+        return ""
+    if cfg.get("ORACLE_LIB") or not oracle_homes():
+        return ""
+    cfg["ORACLE_LIB"] = "auto"
+    gravar_env(cfg)
+    log(f"{motivo}: modo thick ligado (ORACLE_LIB=auto, {oracle_homes()[0]}); a reiniciar o agente")
+
+    def _reinicia():
+        time.sleep(2)
+        sys.stdout.flush()
+        sys.stderr.flush()
+        env = {k: v for k, v in os.environ.items() if k != "AGENTE_THICK"}
+        os.execve(sys.executable, [sys.executable, os.path.abspath(__file__), "run"], env)
+    threading.Thread(target=_reinicia, daemon=True).start()
+    return (f" — o agente passou ao modo thick (bibliotecas de {oracle_homes()[0]}) e esta a reiniciar: "
+            "repita dentro de 15 s")
+
+
 def oracledb_mod():
     """O modulo python-oracledb (None se nao estiver instalado). Com ORACLE_LIB usa o modo thick
-    (preciso para bases 11g; a 12.1+ funciona no modo thin, sem cliente Oracle)."""
+    (preciso para bases 11g e para utilizadores so com o verificador de password 10G; a 12.1+ funciona no modo thin)."""
     if _ora["mod"] is None and not _ora["erro"]:
         try:
             import oracledb  # noqa: PLC0415
@@ -1386,7 +1455,7 @@ def oracledb_mod():
     if m is not None and not _ora["init"]:
         _ora["init"] = True
         try:
-            lib = ler_env().get("ORACLE_LIB", "")
+            lib = oracle_lib(ler_env())
         except OSError:
             lib = ""
         if lib:
@@ -1444,7 +1513,8 @@ def rpc_info(cfg: dict):
                 if not RPC.get("thread") else "a iniciar")
     return {"ativo": ativo, "erro": erro, "porta": porta, "servico": RPC["servico"], "sonda": sonda,
             "fp": tls_fp(), "oracledb": getattr(m, "__version__", "?") if m else None,
-            "modo": ("thick" if cfg.get("ORACLE_LIB") else "thin") if m else None,
+            "modo": (("thick" if m.is_thin_mode() is False else "thin") if hasattr(m, "is_thin_mode") else
+                     ("thick" if cfg.get("ORACLE_LIB") else "thin")) if m else None,
             "sessoes": len(SESSOES), "jobs": sum(1 for j in JOBS.values() if j["estado"] == "a correr"),
             "pedidos": RPC["pedidos"], "python": platform.python_version(),
             "origens": [x for x in re.split(r"[,\s]+", cfg.get("RPC_ORIGENS", "")) if x]}
@@ -1478,7 +1548,14 @@ def _ligar(db: dict):
     else:
         dsn = m.makedsn(db["host"], int(db["port"]), sid=db["sid"])
     modo = m.AUTH_MODE_SYSDBA if db.get("role") == "SYSDBA" else m.AUTH_MODE_DEFAULT
-    conn = m.connect(user=db["username"], password=db["password"], dsn=dsn, mode=modo)
+    try:
+        conn = m.connect(user=db["username"], password=db["password"], dsn=dsn, mode=modo)
+    except Exception as e:  # noqa: BLE001
+        if "DPY-3015" in str(e):
+            extra = mudar_para_thick("DPY-3015 (verificador de password 10G)")
+            if extra:
+                raise RuntimeError(str(e).splitlines()[0] + extra) from None
+        raise
     pdb = db.get("pdb")
     if pdb:
         if not IDENT_RE.match(pdb):
@@ -1776,6 +1853,7 @@ def log(msg):
 
 def cmd_run(_a):
     cfg = ler_env()
+    preparar_thick(cfg)                        # modo thick: LD_LIBRARY_PATH antes do arranque (re-exec)
     RPC["servico"] = True
     threading.Thread(target=servidor_socket, args=(cfg,), daemon=True).start()
     if cfg.get("ORACLE_RPC") == "1":
@@ -1996,7 +2074,7 @@ def main():
     c.add_argument("--gerir-firewall", action="store_true", help="permite alterar a firewall (firewalld/ufw) pelo portal")
     c.add_argument("--sem-gerir-firewall", action="store_true")
     c.add_argument("--origens", help="IPs ou redes (CIDR) do portal autorizados (vazio = qualquer, com assinatura)")
-    c.add_argument("--oracle-lib", help="pasta das bibliotecas do cliente Oracle (modo thick, bases 11g)")
+    c.add_argument("--oracle-lib", help="modo thick: pasta das bibliotecas do cliente Oracle, ou auto (ORACLE_HOME do servidor; bases 11g e verificador de password 10G)")
     c.set_defaults(f=cmd_configurar)
     n = sp.add_parser("notificar", help="envia uma notificacao ao portal: notificar <ID> [ok|aviso|erro|info] mensagem")
     n.add_argument("id"), n.add_argument("estado", nargs="?", default="info"), n.add_argument("mensagem", nargs="?", default="")

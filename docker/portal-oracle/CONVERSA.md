@@ -760,3 +760,10 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** Sem um Python ≥ 3.8 encontrado, o script tentava instalar python3.11/python39 com o dnf; com os repositórios inacessíveis o dnf fica minutos em tentativas, sem mostrar nada. Agora: mostra cada passo ("a procurar um Python…", "a tentar instalar…", "a descarregar…"). O dnf/yum/apt tem limites (timeout 15 s, 1 tentativa, no máximo 3 min) e desiste à primeira vez que não responde. O curl dos wheels, o venv e o pip também têm limites de tempo. Se o venv do serviço já existir com Python ≥ 3.8 (alteração anterior), nem chega a procurar.
 
+## 77. "DPY-3015: password verifier type 0x939 is not supported by python-oracledb in thin mode"
+
+**Pergunta:**
+> <BD>: falha na ligação — DPY-3015: password verifier type 0x939 is not supported by python-oracledb in thin mode
+
+**Resposta:** O utilizador da base de dados só tem o verificador de password 10G (0x939), que o modo thin não aceita. Duas soluções: na BD, `SQLNET.ALLOWED_LOGON_VERSION_SERVER=11` (ou 12) no sqlnet.ora e `ALTER USER ... IDENTIFIED BY` com a mesma password (cria os verificadores 11G/12C), confirmado em `DBA_USERS.PASSWORD_VERSIONS`; ou o modo thick no agente do cliente. O agente 1.8.6, ao receber DPY-3015, liga o modo thick com o ORACLE_HOME do servidor (`ORACLE_LIB=auto`, lido do /etc/oratab) e reinicia com o `LD_LIBRARY_PATH` certo (no Linux tem de estar definido antes de o Python arrancar). O portal acrescenta a explicação e a solução ao erro (`bd.ErroLigacao`, `agente_rpc.dica_oracle`).
+
