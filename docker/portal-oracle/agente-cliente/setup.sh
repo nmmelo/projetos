@@ -32,6 +32,7 @@ corr() { echo "  ${A}CORRIGIDO${N} $*"; }
 avs()  { echo "  ${A}AVISO${N}    $*"; }
 erro() { echo "  ${E}ERRO${N}     $*" >&2; exit 1; }
 tit()  { echo; echo "== $*"; }
+info() { echo "  ...      $*"; }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -196,7 +197,8 @@ done
 # arquitetura deste servidor (cpXY, abi3 ou py3-none-any) e faz pip --no-index. Devolve !=0 se o portal nao tiver.
 oracledb_do_portal() {
     local lista tag arq d n ok=0
-    lista=$(curl -fsS ${K[@]+"${K[@]}"} "$PORTAL/clientes/agente/wheels/" 2>/dev/null) || return 1
+    info "a procurar o python-oracledb no portal (wheels)"
+    lista=$(curl -fsS --connect-timeout 10 --max-time 60 ${K[@]+"${K[@]}"} "$PORTAL/clientes/agente/wheels/" 2>/dev/null) || return 1
     grep -q '^oracledb-' <<< "$lista" || return 1
     tag=$("$DIR/venv/bin/python" -c 'import sys; print("cp%d%d" % sys.version_info[:2])')
     arq=$(uname -m)
@@ -204,7 +206,8 @@ oracledb_do_portal() {
     while read -r n; do
         [[ $n == *.whl ]] || continue
         case $n in *-none-any.whl) ;; *"$arq"*) case $n in *"-$tag-"*|*-abi3-*) ;; *) continue ;; esac ;; *) continue ;; esac
-        curl -fsS ${K[@]+"${K[@]}"} "$PORTAL/clientes/agente/wheels/$n" -o "$d/$n" && ok=$((ok + 1))
+        info "a descarregar $n"
+        curl -fsS --connect-timeout 10 --max-time 600 ${K[@]+"${K[@]}"} "$PORTAL/clientes/agente/wheels/$n" -o "$d/$n" && ok=$((ok + 1))
     done <<< "$lista"
     if (( ok )) && ls "$d"/oracledb-* >/dev/null 2>&1 \
        && "$DIR/venv/bin/pip" install -q --disable-pip-version-check --no-index --find-links "$d" oracledb; then
@@ -310,6 +313,7 @@ if [[ $ORACLE == 1 ]]; then
     [[ $PORTA_RPC =~ ^[0-9]+$ ]] || erro "--porta-rpc invalida"
     command -v openssl >/dev/null || erro "falta o openssl (certificado do servico)"
     BASEPY=""
+    info "a procurar um Python >= 3.8 para o servico Oracle"
     py_ok() { "$1" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' 2>/dev/null; }
     # o venv do servico ja existe (reinstalacao/atualizacao): usa-o, mesmo que o python base tenha mudado
     if [[ -x $DIR/venv/bin/python ]] && py_ok "$DIR/venv/bin/python"; then
@@ -324,10 +328,20 @@ if [[ $ORACLE == 1 ]]; then
             fi
         done
         if [[ -z $BASEPY ]]; then
+            # sem repositorios acessiveis o dnf/apt pode ficar minutos a tentar: limites de tempo e no maximo 2 pacotes
             case $FAM in
-                debian) apt-get install -y -qq python3-venv >/dev/null 2>&1 && py_ok "$(command -v python3)" && BASEPY=$(command -v python3) ;;
-                redhat) for pk in python3.12 python3.11 python39 python38; do
-                            (dnf install -y -q "$pk" 2>/dev/null || yum install -y -q "$pk" 2>/dev/null) && break
+                debian) info "sem Python >= 3.8 com venv: a instalar o python3-venv (apt, ate 3 min)"
+                        timeout 180 apt-get install -y -qq -o Acquire::http::Timeout=15 -o Acquire::Retries=1 python3-venv >/dev/null 2>&1 \
+                            && py_ok "$(command -v python3)" && BASEPY=$(command -v python3) ;;
+                redhat) for pk in python3.11 python39; do
+                            info "sem Python >= 3.8: a tentar instalar $pk ($(command -v dnf >/dev/null && echo dnf || echo yum), ate 3 min; sem repositorios acessiveis falha)"
+                            if command -v dnf >/dev/null; then
+                                timeout 180 dnf install -y -q --setopt=timeout=15 --setopt=retries=1 --setopt=skip_if_unavailable=True "$pk" >/dev/null 2>&1; rc=$?
+                            else
+                                timeout 180 yum install -y -q --setopt=timeout=15 --setopt=retries=1 "$pk" >/dev/null 2>&1; rc=$?
+                            fi
+                            (( rc == 0 )) && { corr "$pk instalado"; break; }
+                            (( rc == 124 )) && { avs "o gestor de pacotes nao respondeu em 3 min (repositorios inacessiveis?)"; break; }
                         done
                         for p in python3.12 python3.11 python3.9 python3.8; do command -v $p >/dev/null && py_ok "$(command -v $p)" && { BASEPY=$(command -v $p); break; }; done ;;
             esac
@@ -338,13 +352,15 @@ if [[ $ORACLE == 1 ]]; then
         erro "precisa de Python 3.8 ou superior com venv (o python-oracledb nao suporta versoes anteriores). Encontrados: ${encontrados:-nenhum}. Instale um (OL/RHEL 8: dnf install python39 ou python3.11; OL/RHEL 9: dnf install python3.11) e corra de novo (ou instale sem --oracle: so o agente, sem o servico Oracle)"
     fi
     ok "python base: $BASEPY ($($BASEPY -V 2>&1))"
-    [[ -x $DIR/venv/bin/python ]] || { $BASEPY -m venv "$DIR/venv" || erro "falhou: $BASEPY -m venv $DIR/venv (Debian: apt install python3-venv)"; corr "venv criado em $DIR/venv"; }
+    [[ -x $DIR/venv/bin/python ]] || { info "a criar o venv em $DIR/venv"; timeout 300 $BASEPY -m venv "$DIR/venv" || erro "falhou: $BASEPY -m venv $DIR/venv (Debian: apt install python3-venv)"; corr "venv criado em $DIR/venv"; }
     PIPQ=("$DIR/venv/bin/pip" install -q --disable-pip-version-check)
     if [[ -n $WHEEL ]]; then
         # o(s) wheel(s) indicados; as dependencias (cryptography, cffi...) na mesma pasta
         "${PIPQ[@]}" --no-index --find-links "$(dirname "$WHEEL")" "$WHEEL" || erro "pip install $WHEEL falhou (faltam dependencias na mesma pasta? cryptography, cffi, pycparser)"
     elif ! oracledb_do_portal; then
-        "${PIPQ[@]}" --retries 1 --timeout 15 --upgrade oracledb 2>/tmp/agente-pip.err || {
+        info "a instalar o python-oracledb pela internet (pip, ate 5 min)"
+        timeout 300 "${PIPQ[@]}" --retries 1 --timeout 15 --upgrade oracledb 2>/tmp/agente-pip.err || {
+            [[ $? == 124 ]] && echo "timed out (5 min)" >> /tmp/agente-pip.err
             grep -qiE "unreachable|Failed to establish|Name or service|Temporary failure|timed out" /tmp/agente-pip.err \
                 && erro "sem acesso a internet para instalar o python-oracledb. No portal: Clientes > Ferramentas > Servico Oracle sem internet > Obter/Carregar wheels; depois corra de novo este comando."
             cat /tmp/agente-pip.err >&2; erro "pip install oracledb falhou"; }
