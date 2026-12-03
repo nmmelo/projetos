@@ -22,7 +22,7 @@
       <td><small>{{ 'imediatos' if c.versao and c.versao >= '1.5' else ('na sincronização' if pode else 'atualizar com o setup.sh') }}</small></td>
       <td><small>{% if a.ativo %}<span class="spin"></span> {{ 'à espera do agente' if a.ativo.estado == 'PENDENTE' else 'em curso' }} desde {{ a.ativo.criado[11:16] }}
           <a href="#" class="ver-cmd" data-cmd="{{ a.ativo.id }}" data-nome="{{ c.nome }}">ver</a> ·
-          <a href="#" class="canc-cmd" data-cmd="{{ a.ativo.id }}">cancelar</a>{% elif a.ult %}{{ a.ult.de }} → {{ a.ult.para }} ({{ (a.ult.quando or '')[:16]|replace('T', ' ') }}){% if a.ult.erro %} <span class="c-bad">falhou: {{ a.ult.erro }}</span>{% endif %}{% else %}—{% endif %}</small></td></tr>
+          <a href="#" class="canc-cmd" data-cmd="{{ a.ativo.id }}">cancelar</a>{% elif a.ult %}{{ a.ult.de }} → {{ a.ult.para }} ({{ a.ult.quando|quando }}){% if a.ult.erro %} <span class="c-bad">falhou: {{ a.ult.erro }}</span>{% endif %}{% else %}—{% endif %}</small></td></tr>
     {% else %}<tr><td colspan="6" class="muted">Sem clientes.</td></tr>{% endfor %}</tbody></table></div>
   {% if user.can('clientes.gerir') %}
   <div style="margin-top:10px;display:flex;gap:10px;align-items:center">

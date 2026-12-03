@@ -310,17 +310,33 @@ if [[ $ORACLE == 1 ]]; then
     [[ $PORTA_RPC =~ ^[0-9]+$ ]] || erro "--porta-rpc invalida"
     command -v openssl >/dev/null || erro "falta o openssl (certificado do servico)"
     BASEPY=""
-    for p in python3.13 python3.12 python3.11 python3.10 python3.9 python3.8 python3; do
-        command -v $p >/dev/null && $p -c 'import sys, venv; sys.exit(sys.version_info < (3, 8))' 2>/dev/null && { BASEPY=$(command -v $p); break; }
-    done
-    if [[ -z $BASEPY ]]; then
-        case $FAM in
-            debian) apt-get install -y -qq python3-venv >/dev/null && BASEPY=$(command -v python3) ;;
-            redhat) (dnf install -y -q python3.11 2>/dev/null || dnf install -y -q python39 2>/dev/null || yum install -y -q python38 2>/dev/null) || true
-                    for p in python3.11 python3.9 python3.8; do command -v $p >/dev/null && { BASEPY=$(command -v $p); break; }; done ;;
-        esac
+    py_ok() { "$1" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' 2>/dev/null; }
+    # o venv do servico ja existe (reinstalacao/atualizacao): usa-o, mesmo que o python base tenha mudado
+    if [[ -x $DIR/venv/bin/python ]] && py_ok "$DIR/venv/bin/python"; then
+        BASEPY="$DIR/venv/bin/python"
+        ok "venv do servico ja existe: $DIR/venv ($("$DIR/venv/bin/python" -V 2>&1))"
+    else
+        [[ -e $DIR/venv ]] && { mv "$DIR/venv" "$DIR/venv.antigo.$(date +%s)"; avs "venv antigo sem Python >= 3.8 guardado como $DIR/venv.antigo.*"; }
+        for p in python3.13 python3.12 python3.11 python3.10 python3.9 python3.8 python3 \
+                 /usr/bin/python3.12 /usr/bin/python3.11 /usr/bin/python3.9 /usr/local/bin/python3; do
+            if command -v "$p" >/dev/null && py_ok "$(command -v "$p")" && "$(command -v "$p")" -c 'import venv, ensurepip' 2>/dev/null; then
+                BASEPY=$(command -v "$p"); break
+            fi
+        done
+        if [[ -z $BASEPY ]]; then
+            case $FAM in
+                debian) apt-get install -y -qq python3-venv >/dev/null 2>&1 && py_ok "$(command -v python3)" && BASEPY=$(command -v python3) ;;
+                redhat) for pk in python3.12 python3.11 python39 python38; do
+                            (dnf install -y -q "$pk" 2>/dev/null || yum install -y -q "$pk" 2>/dev/null) && break
+                        done
+                        for p in python3.12 python3.11 python3.9 python3.8; do command -v $p >/dev/null && py_ok "$(command -v $p)" && { BASEPY=$(command -v $p); break; }; done ;;
+            esac
+        fi
     fi
-    [[ -n $BASEPY ]] || erro "precisa de Python 3.8 ou superior com venv (o python-oracledb nao suporta versoes anteriores)"
+    if [[ -z $BASEPY ]]; then
+        encontrados=$(for p in python3 python3.6 python3.8 python3.9 python3.11 python3.12; do command -v $p >/dev/null && printf '%s=%s ' "$p" "$($p -V 2>&1 | cut -d' ' -f2)"; done)
+        erro "precisa de Python 3.8 ou superior com venv (o python-oracledb nao suporta versoes anteriores). Encontrados: ${encontrados:-nenhum}. Instale um (OL/RHEL 8: dnf install python39 ou python3.11; OL/RHEL 9: dnf install python3.11) e corra de novo (ou instale sem --oracle: so o agente, sem o servico Oracle)"
+    fi
     ok "python base: $BASEPY ($($BASEPY -V 2>&1))"
     [[ -x $DIR/venv/bin/python ]] || { $BASEPY -m venv "$DIR/venv" || erro "falhou: $BASEPY -m venv $DIR/venv (Debian: apt install python3-venv)"; corr "venv criado em $DIR/venv"; }
     PIPQ=("$DIR/venv/bin/pip" install -q --disable-pip-version-check)

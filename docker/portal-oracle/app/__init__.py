@@ -48,6 +48,7 @@ def create_app(mark_interrupted: bool = True) -> Flask:
             return ""
     app.jinja_env.filters["ts_epoch"] = _ts_epoch
     app.jinja_env.filters["ts_iso"] = _ts_epoch
+    app.jinja_env.filters["quando"] = lambda v: __import__("app.clientes", fromlist=["x"]).quando_txt(v)[:16]
     app.jinja_env.tests["matching"] = lambda v, padrao: bool(_re.match(padrao, str(v or "")))
 
     store.get()                      # cria/atualiza o esquema

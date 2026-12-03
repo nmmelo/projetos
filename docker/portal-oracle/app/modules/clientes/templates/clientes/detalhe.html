@@ -46,7 +46,7 @@
   {% if desatualizado %}
   <p class="flash warn">Há uma versão nova do agente ({{ v_portal }}). <a href="{{ url_for('clientes.detalhe', cid=c.id, aba='agente') }}">Ver em Agente →</a></p>
   {% endif %}
-  {% if ua %}<p class="hint">Última atualização pelo portal: {{ ua.de }} → {{ ua.para }} em {{ (ua.quando or '')|replace('T', ' ') }}
+  {% if ua %}<p class="hint">Última atualização pelo portal: {{ ua.de }} → {{ ua.para }} em {{ ua.quando|quando }}
     {% if ua.erro %}<span class="c-bad">— falhou: {{ ua.erro }}</span>{% else %}<span class="c-ok">— OK</span>{% endif %}</p>{% endif %}
   <p class="hint">O intervalo muda-se no cliente: <code>agente-portal intervalo 120</code> (o portal mostra-o na sincronização seguinte).</p>
 </div>{% endcall %}
@@ -389,7 +389,7 @@
          ('Último contacto', c.ultimo_contacto), ('Intervalo de sincronização', (c.intervalo ~ ' s') if c.intervalo),
          ('Comandos do portal', 'imediatos (consulta a cada 5 s)' if c.versao and c.versao >= '1.5' else ('na sincronização (até ' ~ (c.intervalo or 60) ~ ' s)' if c.versao and c.versao >= '1.4' else 'não suportados: atualize com o setup.sh')),
          ('Serviço Oracle', ('ativo, porta ' ~ i.rpc.porta) if i and i.rpc and i.rpc.ativo else 'desligado'),
-         ('Última atualização pelo portal', (ua.de ~ ' → ' ~ ua.para ~ ' em ' ~ (ua.quando or '')|replace('T', ' ') ~ (' — falhou: ' ~ ua.erro if ua.erro else ' — OK')) if ua else '—')]) }}
+         ('Última atualização pelo portal', (ua.de ~ ' → ' ~ ua.para ~ ' em ' ~ ua.quando|quando ~ (' — falhou: ' ~ ua.erro if ua.erro else ' — OK')) if ua else '—')]) }}
   {% if user.can('clientes.gerir') %}
   <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
     <button type="button" class="btn primary small" id="btn-atualizar" data-url="{{ url_for('clientes.atualizar_agente', cid=c.id) }}">⇧ {{ 'Atualizar para ' ~ v_portal if desatualizado else 'Reinstalar a versão do portal' }}</button>

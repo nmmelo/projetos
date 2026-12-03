@@ -746,3 +746,10 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** O `COUNT(coluna)` não aceita colunas LOB. A contagem das linhas não nulas passa a `COUNT(CASE WHEN coluna IS NOT NULL THEN 1 END)`, no bloco do portal e no script `compact_lob` (1.0.1), que tinha o mesmo erro.
 
+## 75. setup.sh "precisa de Python 3.8 ou superior com venv" e Clientes → Ferramentas com erro 500
+
+**Pergunta:**
+> ERRO     precisa de Python 3.8 ou superior com venv, e agora vou a clientes, ferramentas e dá 500
+
+**Resposta:** Ferramentas (500): o agente, desde a 1.8.2, guarda a hora do último reinício como número (epoch) e a página esperava texto ("'float' object is not subscriptable"). O portal passa a aceitar os dois formatos (filtro `quando` e `clientes.quando_txt`, também na deteção de atualizações falhadas). O agente 1.8.5 volta a guardar a hora em texto. setup.sh com `--oracle`: se o venv do serviço já existir com Python ≥ 3.8, é reutilizado em vez de exigir um python3.8+ no PATH. Um venv estragado (ex. o Python que o criou foi removido por um upgrade) é guardado como `venv.antigo.*` e criado de novo. A procura inclui python3.12/3.11/3.9 e o erro diz quais Pythons encontrou e o que instalar.
+

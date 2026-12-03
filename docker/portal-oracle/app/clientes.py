@@ -27,6 +27,17 @@ AGENTE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file
 
 
 # ============================================================ utilitarios
+
+def quando_txt(v) -> str:
+    """'AAAA-MM-DD HH:MM:SS' a partir do 'quando' do agente: ISO (atualizacao) ou epoch em segundos (reinicio, 1.8.2-1.8.4)."""
+    if isinstance(v, (int, float)):
+        import datetime as _dt
+        try:
+            return _dt.datetime.fromtimestamp(v).strftime("%Y-%m-%d %H:%M:%S")
+        except (OverflowError, OSError, ValueError):
+            return ""
+    return str(v or "").replace("T", " ")[:19]
+
 def _novo_codigo(prefixo: str) -> str:
     return prefixo + secrets.token_hex(4).upper()
 
@@ -1080,7 +1091,7 @@ def _fechar_atualizacao(c: dict, info: dict) -> None:
     if alvo and _v(info.get("versao") or "0") >= _v(alvo):
         comando_linha(r["id"], f"o agente sincronizou com a versão {info.get('versao')}")
         comando_estado(r["id"], "OK")
-    elif ult.get("erro") and ult.get("para") == alvo and (ult.get("quando") or "").replace("T", " ") >= r["criado"]:
+    elif ult.get("erro") and ult.get("para") == alvo and quando_txt(ult.get("quando")) >= r["criado"]:
         comando_linha(r["id"], f"o agente reportou erro: {ult['erro']}")
         comando_estado(r["id"], "ERRO")
 
@@ -1120,7 +1131,7 @@ def sync(c: dict, info: dict, ip: str, link: str = "", extras: dict | None = Non
     if pedido_em:
         v, sha = agente_portal()
         ult = info.get("atualizacao") if isinstance(info.get("atualizacao"), dict) else {}
-        if ult.get("erro") and ult.get("para") == v and (ult.get("quando") or "").replace("T", " ") >= pedido_em:
+        if ult.get("erro") and ult.get("para") == v and quando_txt(ult.get("quando")) >= pedido_em:
             # falhou depois deste pedido: nao insiste (o erro fica visivel no cliente)
             store.save_settings({f"cliente_atualizar:{c['id']}": ""})
         elif v and _v(v) > _v(info.get("versao") or "0"):

@@ -47,7 +47,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSAO = "1.8.4"
+VERSAO = "1.8.5"
 BASE = os.environ.get("AGENTE_DIR", "/opt/agente-portal")
 ENV = os.path.join(BASE, ".env")
 CHAVE = os.path.join(BASE, ".chave")
@@ -1149,7 +1149,8 @@ def reiniciar_agente(cfg: dict, cmd_id) -> None:
         _cmd_post(cfg, cmd_id, [f"ha um upgrade do sistema a correr (pedido #{_upgrade['a_correr']}): tente depois"], "ERRO")
         return
     with open(ATUALIZACAO, "w") as f:
-        json.dump({"cmd": cmd_id, "de": VERSAO, "para": VERSAO, "reinicio": True, "quando": time.time()}, f)
+        json.dump({"cmd": cmd_id, "de": VERSAO, "para": VERSAO, "reinicio": True,
+                   "quando": datetime.datetime.now().isoformat(timespec="seconds")}, f)
     _cmd_post(cfg, cmd_id, [f"a reiniciar o agente {VERSAO} (PID {os.getpid()})..."])
     sys.stdout.flush()
     sys.stderr.flush()
