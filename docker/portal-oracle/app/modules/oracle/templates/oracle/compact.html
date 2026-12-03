@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}Oracle · Compact LOB{% endblock %}
+{% block content %}
+{% include "oracle/_tabs.html" %}
+<section class="card">
+  <h2>Compactação de LOBs (BLOB / CLOB / NCLOB)</h2>
+  <p class="hint">Compara o tamanho de cada segmento LOB com os dados reais (linhas, não nulas, <code>DBMS_LOB.GETLENGTH</code>) e estima o espaço libertável.
+    Em EXECUTAR compacta os LOBs com ganho ≥ mínimo: <b>SHRINK SPACE</b> (BasicFile em ASSM, ou SecureFile no 21c+) ou <b>MOVE LOB</b>
+    (SecureFile antes do 21c, sem ASSM, ou se o SHRINK falhar); depois reconstrói os índices UNUSABLE, atualiza as estatísticas e, se pedido, faz o resize dos datafiles.
+    A análise faz um full scan de cada tabela com LOBs acima do mínimo.</p>
+  {% if not dbs %}
+    <p class="muted">Não tem bases de dados atribuídas ao seu perfil.</p>
+  {% else %}
+  {% if pre %}<p class="flash ok">Parâmetros da análise <a href="{{ url_for('oracle.job_detail', job_id=request.args.get('de')) }}">#{{ request.args.get('de') }}</a>, em modo EXECUTAR: ajuste o que precisar e confirme.</p>{% endif %}
+  <form method="post" class="grid" id="clForm">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label class="full">Base de dados
+      <select name="db_id" id="db" required>
+        <option value="">— escolher —</option>
+        {% for d in dbs %}
+        <option value="{{ d.id }}" {{ 'selected' if sel_db == d.id }}>{{ d.name }} — {{ d.host }}{{ ' / ' ~ d.pdb if d.pdb }} ({{ d.role }})</option>
+        {% endfor %}
+      </select></label>
+
+    <label>Tablespace
+      <select name="tablespace" id="ts" disabled data-pre="{{ pre_ts }}">
+        <option value="">— só a tabela indicada —</option>
+        <option value="TODOS">TODOS (exceto SYSTEM e SYSAUX)</option>
+      </select>
+      <span class="hint" id="tsStatus">Escolha a base de dados para carregar a lista.</span></label>
+    <label>Tabela (opcional)
+      <input name="objeto" placeholder="OWNER.TABELA ou OWNER.TABELA.COLUNA" translate="no"
+             value="{{ (pre.owner ~ '.' ~ pre.tabela ~ ('.' ~ pre.coluna if pre.coluna else '')) if pre and pre.tabela else '' }}">
+      <span class="hint">Só os LOBs desta tabela (ou coluna). Com o tablespace, só os desse tablespace.</span></label>
+
+    <fieldset class="full">
+      <legend>Modo</legend>
+      <label class="inline"><input type="radio" name="modo" value="ANALISE" {{ 'checked' if (can_analise or can_exec) and not (pre and can_exec) }}>
+        <span>ANÁLISE — mostra o libertável e os comandos (nada é alterado)</span></label>
+      <label class="inline"><input type="radio" name="modo" value="EXECUTAR" {{ 'disabled' if not can_exec }} {{ 'checked' if can_exec and pre }}>
+        <span>EXECUTAR — compacta{% if not can_exec %} <em class="muted">(sem permissão)</em>{% endif %}</span></label>
+    </fieldset>
+
+    <label>Método
+      <select name="metodo">{% for k, r in [('AUTO', 'AUTO — SHRINK quando suportado, senão MOVE'), ('SHRINK', 'SHRINK SPACE'), ('MOVE', 'MOVE LOB')] %}
+        <option value="{{ k }}" {{ 'selected' if (pre.metodo or 'AUTO') == k }}>{{ r }}</option>{% endfor %}</select></label>
+    <label>Ganho mínimo por LOB (MB)
+      <input name="min_ganho" type="number" min="0" value="{{ pre.min_ganho if pre else 100 }}">
+      <span class="hint">LOBs com segmento ou libertável abaixo disto são ignorados (e os pequenos nem são contados).</span></label>
+    <label>Paralelismo da contagem
+      <input name="paralelo" type="number" min="0" max="32" value="{{ pre.paralelo if pre else 0 }}">
+      <span class="hint">0 = sem hint. 2–8 acelera o full scan de tabelas grandes (Enterprise Edition).</span></label>
+
+    <label class="inline"><input type="checkbox" name="online" value="S" {{ 'checked' if not pre or pre.online == 'S' }}> <span>Operações ONLINE (requer Enterprise Edition)</span></label>
+    <label class="inline"><input type="checkbox" name="stats" value="S" {{ 'checked' if not pre or pre.stats == 'S' }}> <span>Atualizar as estatísticas das tabelas no fim</span></label>
+    <label class="inline"><input type="checkbox" name="resize" value="S" {{ 'checked' if pre and pre.resize == 'S' }}> <span>Resize dos datafiles no fim (até ao HWM + 10 MB)</span></label>
+    <label class="inline"><input type="checkbox" name="forcar" value="S" {{ 'checked' if pre and pre.forcar == 'S' }}> <span>Fazer o MOVE mesmo que o espaço livre estimado não chegue</span></label>
+
+    <fieldset class="full">
+      <legend>Quando</legend>
+      <label class="inline"><input type="radio" name="quando" value="agora" checked>
+        <span>Agora, em segundo plano — acompanhe em Execuções</span></label>
+      <label class="inline"><input type="radio" name="quando" value="agendar" {{ 'disabled' if not agente_ativo }}>
+        <span>Agendar{% if not agente_ativo %} <em class="muted">(precisa do agente do portal ativo)</em>{% endif %}</span></label>
+      <div class="agendar-box" id="agBox" hidden>
+        <input type="datetime-local" name="agendado_para" id="agQuando" step="60">
+        <span class="hint">O agente corre-a à hora marcada. Fica em Execuções como AGENDADO.</span>
+      </div>
+    </fieldset>
+
+    <div class="full confirm" id="confirmBox" hidden>
+      <label class="inline"><input type="checkbox" name="confirm" id="confirm">
+        <span>Confirmo que quero <strong>compactar</strong> os LOBs (SHRINK SPACE / MOVE LOB) nesta base de dados.</span></label>
+    </div>
+    <div class="full buttons"><button class="primary" id="go">Iniciar</button>
+      <a class="btn" href="{{ url_for('oracle.shrink') }}" id="lShrink">Shrink do tablespace</a></div>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const API_TS = "{{ url_for('oracle.api_tablespaces', db_id=0) }}", T = s => (window.t ? window.t(s) : s);
+  const db = document.getElementById('db'), ts = document.getElementById('ts'), st = document.getElementById('tsStatus');
+  if (!db) return;
+  let chave = null;
+  async function loadTs() {
+    ts.length = 2; ts.disabled = true;
+    if (!db.value) { st.textContent = T('Escolha a base de dados para carregar a lista.'); return; }
+    st.textContent = T('A obter os dados…');
+    try {
+      const j = await (await fetch(API_TS.replace('/0/', `/${db.value}/`))).json();
+      if (!j.ok) throw new Error(j.error);
+      if (j.cache && j.cache.a_atualizar) { chave = j.cache.chave; window.PortalTarefas && PortalTarefas.vigiar(chave); }
+      if (j.pendente) { st.textContent = T('Oracle a carregar… (em segundo plano; a lista aparece quando chegar)'); return; }
+      const lista = [...j.tablespaces].sort((a, b) => (b.lob_mb || 0) - (a.lob_mb || 0));
+      let n = 0;
+      for (const t of lista) {
+        const o = new Option(t.name + (t.lobs ? ` — ${t.lobs} LOB(s), ${Number(t.lob_mb).toLocaleString('pt-PT')} MB` : '') + (t.status !== 'ONLINE' ? ` (${t.status})` : ''), t.name);
+        if (t.lobs) n++;
+        ts.add(o);
+      }
+      ts.disabled = false;
+      const pre = ts.dataset.pre || (lista.find(t => t.lob) || {}).name || '';
+      if (pre) ts.value = pre;
+      ts.dataset.pre = '';
+      st.textContent = `${n} ${T('tablespace(s) com LOBs (ordenados pelo espaço em LOBs).')}`;
+    } catch (e) { st.textContent = 'Erro: ' + e.message; }
+  }
+  window.addEventListener('portal:tarefa', e => { if (e.detail.chave === chave && ts.length <= 2) loadTs(); });
+  db.addEventListener('change', loadTs);
+  if (db.value) loadTs();
+  const box = document.getElementById('confirmBox'), go = document.getElementById('go'), agBox = document.getElementById('agBox'), agQ = document.getElementById('agQuando');
+  const modo = () => document.querySelector('input[name=modo]:checked')?.value;
+  function sync() {
+    const ex = modo() === 'EXECUTAR', ag = document.querySelector('input[name=quando]:checked')?.value === 'agendar';
+    box.hidden = !ex; go.classList.toggle('danger', ex);
+    agBox.hidden = !ag; agQ.required = ag;
+    go.textContent = ag ? T('Agendar') : (ex ? T('Compactar LOBs') : T('Iniciar'));
+  }
+  document.querySelectorAll('input[name=modo], input[name=quando]').forEach(r => r.addEventListener('change', sync));
+  sync();
+  document.getElementById('clForm').addEventListener('submit', e => {
+    if (modo() === 'EXECUTAR' && !document.getElementById('confirm').checked) { e.preventDefault(); alert(T('Confirme a execução.')); }
+  });
+})();
+</script>
+{% endblock %}

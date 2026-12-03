@@ -25,6 +25,12 @@
       </select>
       <span class="hint" id="tsStatus">Escolha a base de dados para carregar a lista.</span></label>
 
+    <div class="full lob-box" id="lobBox" hidden>
+      <span>📦 <b id="lobTs"></b> é um tablespace de LOBs (<span id="lobInfo"></span>). O shrink move os segmentos, mas o espaço
+        vazio <b>dentro</b> dos LOBs só se recupera compactando-os.</span>
+      <a class="btn" id="lobLink" href="#">📦 Compactar LOBs</a>
+    </div>
+
     <fieldset class="full">
       <legend>Modo</legend>
       <label class="inline"><input type="radio" name="modo" value="ANALISE" {{ 'checked' if can_analise and not (pre and can_exec) }} {{ 'disabled' if not can_analise }}>
@@ -89,17 +95,31 @@ async function loadTs() {
     if (j.cache && j.cache.a_atualizar) { tsChave = j.cache.chave; window.PortalTarefas && PortalTarefas.vigiar(j.cache.chave); }
     if (j.pendente) { st.textContent = (window.t || (x => x))('Oracle a carregar… (em segundo plano; a lista aparece quando chegar)'); return; }
     for (const t of j.tablespaces) {
-      const o = new Option(t.name + (t.status !== 'ONLINE' ? ` (${t.status})` : ''), t.name);
+      const o = new Option(t.name + (t.lob ? ' · LOB' : '') + (t.status !== 'ONLINE' ? ` (${t.status})` : ''), t.name);
       o.disabled = t.status !== 'ONLINE';
+      o.dataset.lob = t.lob ? '1' : ''; o.dataset.lobs = t.lobs || 0; o.dataset.lobMb = t.lob_mb || 0; o.dataset.totMb = t.total_mb || 0;
       ts.add(o);
     }
     ts.disabled = false;
     if (ts.dataset.pre) { ts.value = ts.dataset.pre; ts.dataset.pre = ''; }
+    lobBox();
     st.textContent = `${j.tablespaces.length} tablespace(s) elegível(eis).` + (j.cache && j.cache.idade > 60 ? ` (${(window.t || (x => x))('dados de')} ${j.cache.atualizado.slice(11, 16)})` : '');
   } catch (e) { st.textContent = 'Erro: ' + e.message; }
 }
 let tsChave = null;
 window.addEventListener('portal:tarefa', e => { if (e.detail.chave === tsChave && db && ts && ts.length <= 1) loadTs(); });
+const URL_CL = "{{ url_for('oracle.compact') }}";
+function lobBox() {         /* tablespace de LOBs (ex. TS_<NOME>_LOB): botao para o Compact LOB ao lado do shrink */
+  const b = document.getElementById('lobBox'), o = ts && ts.selectedOptions[0];
+  if (!b) return;
+  b.hidden = !(o && o.dataset.lob);
+  if (b.hidden) return;
+  const n = Number(o.dataset.lobMb).toLocaleString('pt-PT'), tot = Number(o.dataset.totMb);
+  document.getElementById('lobTs').textContent = o.value;
+  document.getElementById('lobInfo').textContent = `${o.dataset.lobs} LOB(s), ${n} MB` + (tot ? ` ${(window.t || (x => x))('de')} ${tot.toLocaleString('pt-PT')} MB` : '');
+  document.getElementById('lobLink').href = `${URL_CL}?db=${encodeURIComponent(db.value)}&ts=${encodeURIComponent(o.value)}`;
+}
+ts?.addEventListener('change', lobBox);
 db?.addEventListener('change', loadTs);
 if (db?.value) loadTs();
 

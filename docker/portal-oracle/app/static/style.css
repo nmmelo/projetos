@@ -1190,3 +1190,6 @@ tr.zbx-it { cursor: pointer; } tr.zbx-it:hover td { background: var(--hover); }
 .upg-opcoes { flex-basis: 100%; font-size: 13px; } .upg-opcoes summary { cursor: pointer; color: var(--muted); }
 .upg-opcoes label { margin: 4px 14px 0 0; display: inline-flex; gap: 6px; align-items: center; } .upg-opcoes input[name=cache_dir] { width: 220px; }
 .zbx-grid.zbx-velho { opacity: .55; transition: opacity .2s; }
+.lob-box { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 14px;
+  border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.tag.lob { background: color-mix(in srgb, var(--accent) 15%, transparent); }

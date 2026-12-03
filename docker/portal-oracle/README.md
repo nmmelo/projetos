@@ -157,6 +157,27 @@ Por cima da tabela de tablespaces, dois gráficos de fatias (donut): **Espaço u
 
 ![Tablespaces - gráficos](docs/oracle-tablespaces-graficos.png)
 
+### Oracle → Compact LOB
+
+Nova aba **Compact LOB**, ao lado do Shrink. É o `compact_lob` (oracledb/scripts/compact_lob) como bloco PL/SQL, corrido como o shrink: output em direto, histórico em Execuções com 📦 LOB, retomar, agendar e notificação no fim. Alvo: um tablespace (ou TODOS) e/ou uma tabela `OWNER.TABELA[.COLUNA]`. A lista dos tablespaces mostra quantos LOBs e quanto espaço em LOBs tem cada um, com os de LOBs primeiro.
+
+| Passo | O que faz |
+|---|---|
+| Procura | Segmentos LOB (BLOB/CLOB/NCLOB) de utilizador, incluindo partições (DBA_LOBS, DBA_LOB_PARTITIONS, DBA_SEGMENTS) |
+| Análise | Para cada LOB com segmento ≥ ganho mínimo: `COUNT(*)`, não nulas e `SUM(DBMS_LOB.GETLENGTH)` (full scan; CLOB em charset multibyte e NCLOB contam 2 bytes/carácter). Libertável = segmento − dados reais |
+| Método | **AUTO**: `SHRINK SPACE` (BasicFile em ASSM, SecureFile no 21c+), senão `MOVE LOB`; se o SHRINK der ORA-10631/10635, passa ao MOVE. Antes do MOVE confirma o espaço livre (LOB + tabela); sem espaço fica IGNORADO, a menos que se marque "forçar" |
+| Execução | `ENABLE/DISABLE ROW MOVEMENT` à volta do SHRINK, `REBUILD` dos índices UNUSABLE, estatísticas das tabelas e, opcionalmente, resize dos datafiles até ao HWM + 10 MB |
+
+O cartão do resultado mostra o **ganho estimado** ou o **espaço libertado**, com o detalhe **Por LOB**, e da análise pode-se **▶ Executar agora** com os mesmos parâmetros. No **Shrink**, um tablespace de LOBs (nome com `_LOB`, ex. `TS_<NOME>_LOB`, ou com mais de metade do espaço em LOBs) fica marcado "· LOB". Ao escolhê-lo aparece o botão **📦 Compactar LOBs**, que abre o Compact LOB com esse tablespace. O shrink move os segmentos, mas o espaço vazio dentro dos LOBs só se recupera compactando-os.
+
+Usa as permissões do shrink (`oracle.shrink.analise` / `oracle.shrink.executar`). O bloco está em `app/modules/oracle/sql/compact_lob_block.sql`. Requer Oracle 12.2+; ONLINE só em Enterprise Edition.
+
+| | |
+|---|---|
+| ![Compact LOB](docs/oracle-compact-lob.png) | ![Compactação executada](docs/oracle-compact-lob-execucao.png) |
+
+![Shrink de um tablespace de LOBs](docs/oracle-shrink-lob.png)
+
 ### Oracle → Recyclebin
 
 Nova aba **Recyclebin**: escolhe-se a base de dados e vê-se a recyclebin de **todos os schemas** (DBA_RECYCLEBIN): espaço total, objetos, schemas e o mais antigo; por schema, objetos, tabelas, **espaço** (com barra), tablespaces, mais antigo/recente e **Objetos ▾** (lista dos objetos: nome original, tipo, tablespace, data do DROP, espaço). Linha de **total** no fim.

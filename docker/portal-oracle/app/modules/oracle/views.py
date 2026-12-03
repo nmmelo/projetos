@@ -158,6 +158,43 @@ def _hora_agendada(valor: str) -> str:
     return d.strftime("%Y-%m-%d %H:%M:00")
 
 
+# ====================================================================== Compact LOB
+@bp.route("/compact", methods=["GET", "POST"])
+@auth.login_required
+def compact():
+    """Compactacao de segmentos LOB (BLOB/CLOB/NCLOB) - o compact_lob do repositorio, como bloco PL/SQL:
+    ANALISE compara o segmento com os dados reais; EXECUTAR faz SHRINK SPACE ou MOVE LOB (+ indices, stats, resize)."""
+    if not _can_shrink():
+        abort(403)
+    if request.method == "POST":
+        try:
+            db = _db_or_403(int(request.form.get("db_id", "0")))
+            params = oracle.validate_compact_params(request.form)
+            need = "oracle.shrink.executar" if params["modo"] == "EXECUTAR" else "oracle.shrink.analise"
+            if not g.user.can(need) and not (need == "oracle.shrink.analise" and g.user.can("oracle.shrink.executar")):
+                raise oracle.ValidationError(f"O seu perfil não permite o modo {params['modo']}.")
+            if params["modo"] == "EXECUTAR" and request.form.get("confirm") != "on":
+                raise oracle.ValidationError("Para EXECUTAR tem de confirmar a operação.")
+            quando = None
+            if request.form.get("quando") == "agendar":
+                quando = _hora_agendada(request.form.get("agendado_para", ""))
+            job_id = jobs.start(db["id"], params, g.user.username, quando)
+            return redirect(url_for("oracle.job_detail", job_id=job_id))
+        except (oracle.ValidationError, ValueError) as exc:
+            flash(str(exc), "error")
+    pre = {}
+    de = request.args.get("de", type=int)
+    if de:
+        j = store.get_job(de)
+        if j and g.user.can_db(j["db_id"]) and j["params"].get("tipo") == "compact_lob":
+            pre = {**j["params"], "db_id": j["db_id"], "modo": "EXECUTAR"}
+    return render_template("oracle/compact.html", dbs=g.user.visible_dbs(store.list_dbs()),
+                           sel_db=pre.get("db_id") or request.args.get("db", type=int), pre=pre,
+                           pre_ts=pre.get("tablespace") or request.args.get("ts", ""),
+                           can_exec=g.user.can("oracle.shrink.executar"),
+                           can_analise=g.user.can("oracle.shrink.analise"), agente_ativo=_agente_ativo())
+
+
 # ====================================================================== Recyclebin
 def _pode_rb() -> bool:
     return g.user.can("oracle.recyclebin") or g.user.can("oracle.recyclebin.limpar")
@@ -235,7 +272,8 @@ def _resumo(j: dict) -> dict:
             "runner": j.get("runner") or "portal", "erro": (j.get("error") or "")[:300],
             "agendado_para": j.get("agendado_para"), "via": j.get("via") or "",
             "ganho_mb": j.get("ganho_mb") if (j.get("ganho_mb") or 0) >= 0 else None,
-            "tipo": p.get("tipo") or "shrink", "schemas": p.get("schemas") or []}
+            "tipo": p.get("tipo") or "shrink", "schemas": p.get("schemas") or [],
+            "objeto": ".".join(x for x in (p.get("owner"), p.get("tabela"), p.get("coluna")) if x)}
 
 
 @bp.route("/api/jobs")
@@ -338,6 +376,9 @@ def job_executar(job_id):
                 abort(403)
             params = {**job["params"], "modo": "EXECUTAR"}
             params.pop("de_analise", None)
+        elif job["params"].get("tipo") == "compact_lob":
+            params = oracle.validate_compact_params({**job["params"], "tablespace": job["params"].get("tablespace") or "",
+                                                     "modo": "EXECUTAR"})
         else:
             params = oracle.validate_shrink_params({**job["params"], "tablespace": job["params"].get("ts"), "modo": "EXECUTAR"})
         params["de_analise"] = job["id"]
@@ -348,7 +389,8 @@ def job_executar(job_id):
     except (oracle.ValidationError, ValueError) as exc:
         flash(str(exc), "error")
         return redirect(url_for("oracle.job_detail", job_id=job_id))
-    flash(f"{'Purge da recyclebin' if rb else 'Shrink de ' + params['ts']} em modo EXECUTAR {'agendado para ' + quando[:16] if quando else 'a correr'} "
+    rot = "Purge da recyclebin" if rb else ("Compactação dos LOBs de " if params.get("tipo") == "compact_lob" else "Shrink de ") + params["ts"]
+    flash(f"{rot} em modo EXECUTAR {'agendado para ' + quando[:16] if quando else 'a correr'} "
           f"(#{novo}), com os parâmetros da análise #{job_id}.", "ok")
     return redirect(url_for("oracle.job_detail", job_id=novo))
 

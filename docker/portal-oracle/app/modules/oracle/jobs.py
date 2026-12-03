@@ -234,6 +234,8 @@ def _notificar(job_id: int) -> None:
     if p.get("tipo") == "recyclebin":
         alvo = ", ".join(p.get("schemas") or []) or "todos os schemas"
         titulo = f"Purge da recyclebin {p.get('modo')} ({alvo}) em {j['db_name']} {ROTULO[j['resultado']]} (#{j['id']})"
+    elif p.get("tipo") == "compact_lob":
+        titulo = f"Compact LOB {p.get('modo')} de {p.get('ts')} em {j['db_name']} {ROTULO[j['resultado']]} (#{j['id']})"
     else:
         titulo = f"Shrink {p.get('modo')} de {p.get('ts')} em {j['db_name']} {ROTULO[j['resultado']]} (#{j['id']})"
     linhas = [f"Base de dados : {j['db_name']}", f"Tablespace    : {p.get('ts')}", f"Modo          : {p.get('modo')}",

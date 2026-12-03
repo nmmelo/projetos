@@ -5,6 +5,7 @@
 {% set running = job.status in ('EM CURSO', 'PENDENTE') %}
 {% set agendado = job.status == 'AGENDADO' %}
 {% set rb = job.params.tipo == 'recyclebin' %}
+{% set cl = job.params.tipo == 'compact_lob' %}
 {% set alvo = (job.params.schemas|join(', ') if job.params.schemas else 'todos os schemas') if rb else job.params.ts %}
 <div class="head">
   <div class="job-titulo">
@@ -13,9 +14,10 @@
   </div>
   <div class="buttons">
     {% if rb %}<a class="btn" href="{{ url_for('oracle.recyclebin', db=job.db_id) }}">♻ Recyclebin</a>{% endif %}
+    {% if cl %}<a class="btn" href="{{ url_for('oracle.compact', db=job.db_id, ts=job.params.tablespace) }}">📦 Compact LOB</a>{% endif %}
     {% if job.status in ('ERRO', 'INTERROMPIDO', 'CANCELADO') and pode_repetir %}
     <form method="post" action="{{ url_for('oracle.job_repetir', job_id=job.id) }}"
-          onsubmit="return confirm('Retomar a execução #{{ job.id }}? {{ 'Nova execução em modo ' ~ job.params.modo ~ ' com os mesmos parâmetros' }}{{ ': o que já foi feito fica, o shrink continua com o que falta.' if job.params.modo == 'EXECUTAR' and not rb else '.' }}')">
+          onsubmit="return confirm('Retomar a execução #{{ job.id }}? {{ 'Nova execução em modo ' ~ job.params.modo ~ ' com os mesmos parâmetros' }}{{ (': o que já foi compactado fica; os LOBs são analisados de novo.' if cl else ': o que já foi feito fica, o shrink continua com o que falta.') if job.params.modo == 'EXECUTAR' and not rb else '.' }}')">
       <input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="primary">↻ Retomar</button>
     </form>{% endif %}
     <a class="btn" href="{{ url_for('oracle.job_log', job_id=job.id) }}">Descarregar log</a>
@@ -43,7 +45,7 @@
          data-progress="{{ job.progress if job.progress is not none else '' }}">
   <div class="run-top">
     <span class="run-word" aria-hidden="true">{% for c in 'ORACLE' %}<span style="--i:{{ loop.index0 }}">{{ c }}</span>{% endfor %}</span>
-    <span class="run-text" id="runtext">{% if agendado %}agendada para {{ (job.agendado_para or '')[:16] }}: o agente começa {{ alvo }} a essa hora{% elif job.status == 'PENDENTE' %}na fila do agente: {{ alvo }} começa dentro de segundos…{% elif running %}{{ 'a analisar' if job.params.modo == 'ANALISE' else 'a executar' }} {{ alvo }}…{% else %}{{ ('Análise do purge da recyclebin' if job.params.modo == 'ANALISE' else 'Purge da recyclebin') if rb else ('Análise' if job.params.modo == 'ANALISE' else 'Execução') }} de {{ alvo }} {{ {'OK': 'concluída', 'ERRO': 'terminou com erros', 'CANCELADO': 'cancelada', 'INTERROMPIDO': 'interrompida'}.get(job.status, '') }}{% endif %}</span>
+    <span class="run-text" id="runtext">{% if agendado %}agendada para {{ (job.agendado_para or '')[:16] }}: o agente começa {{ alvo }} a essa hora{% elif job.status == 'PENDENTE' %}na fila do agente: {{ alvo }} começa dentro de segundos…{% elif running %}{{ 'a analisar' if job.params.modo == 'ANALISE' else 'a executar' }} {{ alvo }}…{% else %}{{ ('Análise do purge da recyclebin' if job.params.modo == 'ANALISE' else 'Purge da recyclebin') if rb else (('Análise dos LOBs' if job.params.modo == 'ANALISE' else 'Compactação dos LOBs') if cl else ('Análise' if job.params.modo == 'ANALISE' else 'Execução')) }} de {{ alvo }} {{ {'OK': 'concluída', 'ERRO': 'terminou com erros', 'CANCELADO': 'cancelada', 'INTERROMPIDO': 'interrompida'}.get(job.status, '') }}{% endif %}</span>
     <span class="run-right">
       <span class="status s-{{ job.status|replace(' ', '-') }}" id="status">{{ job.status }}</span>
       <span class="run-pct" id="pct"></span>
@@ -51,7 +53,7 @@
     </span>
   </div>
   <div class="run-bar {{ 'indet' if running and job.progress is none }}" id="bar"><span id="barfill"></span></div>
-  <ol class="run-steps" id="steps" {{ 'hidden' if rb }}>
+  <ol class="run-steps" id="steps" {{ 'hidden' if rb or cl }}>
     {% for n, nome in [(1, 'Deteção'), (2, 'Cálculo do HWM'), (3, 'Diagnóstico'), (4, 'Shrink direto'),
                        (5, 'Reorganização'), (6, 'Índices'), (7, 'Shrink final')] %}
     <li data-step="{{ n }}"><span class="dot"></span>{{ nome }}</li>
@@ -80,28 +82,29 @@
         {% endfor %}</p>{% endif %}
       {% if can_exec and job.status in ('OK', 'ERRO') %}
       <form method="post" action="{{ url_for('oracle.job_executar', job_id=job.id) }}" class="ganho-form"
-            onsubmit="return confirm(this.quando.value === 'agendar' ? 'Agendar {{ 'o purge da recyclebin' if rb else 'o shrink' }} em modo EXECUTAR? ' + '{{ alvo }} em {{ job.db_name }}, com os mesmos parâmetros desta análise.' : {% if rb %}'Limpar a recyclebin de {{ alvo }} em {{ job.db_name }}? Os objetos ficam apagados definitivamente (PURGE, sem FLASHBACK).'{% else %}'Executar o shrink de {{ job.params.ts }} em {{ job.db_name }}? Vai fazer MOVE/REBUILD/RESIZE com os mesmos parâmetros desta análise.'{% endif %})">
+            onsubmit="return confirm(this.quando.value === 'agendar' ? 'Agendar {{ 'o purge da recyclebin' if rb else ('a compactação dos LOBs' if cl else 'o shrink') }} em modo EXECUTAR? ' + '{{ alvo }} em {{ job.db_name }}, com os mesmos parâmetros desta análise.' : {% if rb %}'Limpar a recyclebin de {{ alvo }} em {{ job.db_name }}? Os objetos ficam apagados definitivamente (PURGE, sem FLASHBACK).'{% elif cl %}'Compactar os LOBs de {{ job.params.ts }} em {{ job.db_name }}? Vai fazer SHRINK SPACE / MOVE LOB com os mesmos parâmetros desta análise.'{% else %}'Executar o shrink de {{ job.params.ts }} em {{ job.db_name }}? Vai fazer MOVE/REBUILD/RESIZE com os mesmos parâmetros desta análise.'{% endif %})">
         <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="quando" value="agora">
         <div class="buttons">
           <button class="primary {{ 'danger' if rb }}" onclick="this.form.quando.value = 'agora'">{{ '🗑 Limpar agora' if rb else '▶ Executar agora' }}</button>
           {% if agente_ativo %}<button type="button" class="btn" id="bAgendar">Agendar…</button>{% endif %}
           {% if rb %}<a class="btn" href="{{ url_for('oracle.recyclebin', db=job.db_id) }}">Escolher outros schemas</a>
-          {% else %}<a class="btn" href="{{ url_for('oracle.shrink', de=job.id) }}">Ajustar parâmetros</a>{% endif %}
+          {% else %}<a class="btn" href="{{ url_for('oracle.compact' if cl else 'oracle.shrink', de=job.id) }}">Ajustar parâmetros</a>{% endif %}
         </div>
         {% if agente_ativo %}<div class="agendar-box" id="gAg" hidden>
           <input type="datetime-local" name="agendado_para" step="60">
           <button class="btn small" onclick="this.form.quando.value = 'agendar'">Agendar execução</button>
         </div>{% endif %}
-        {% if rb %}<span class="hint">Mesmos schemas: {{ job.params.schemas|join(', ') if job.params.schemas else 'todos' }}</span>{% else %}
+        {% if rb %}<span class="hint">Mesmos schemas: {{ job.params.schemas|join(', ') if job.params.schemas else 'todos' }}</span>{% elif cl %}
+        <span class="hint">Mesmos parâmetros: {{ job.params.ts }} · método {{ job.params.metodo }} · ONLINE {{ job.params.online }} · ganho mín. {{ job.params.min_ganho }} MB por LOB · estatísticas {{ job.params.stats }} · resize {{ job.params.resize }}</span>{% else %}
         <span class="hint">Mesmos parâmetros: {{ job.params.ts }} · ONLINE {{ job.params.online }} · ganho mín. {{ job.params.min_ganho }} MB · margem {{ job.params.margem }}% · paralelismo {{ job.params.paralelo or 1 }} · purge {{ job.params.purge }}</span>{% endif %}
       </form>
       {% elif not can_exec %}<p class="hint">O seu perfil não permite o modo EXECUTAR{{ ' (oracle.recyclebin.limpar)' if rb }}.</p>{% endif %}
     </div>
     {% endif %}
   </div>
-  {% if ganho.linhas|length > 1 %}
-  <details class="ganho-det"><summary>{{ 'Por schema' if rb else 'Por tablespace' }} ({{ ganho.linhas|length }})</summary>
-    <div class="table-wrap"><table class="small-tab"><thead><tr><th>{{ 'Schema' if rb else 'Tablespace' }}</th><th class="num">Antes</th><th class="num">Depois</th>
+  {% if ganho.linhas|length > 1 or (cl and ganho.linhas) %}
+  <details class="ganho-det"><summary>{{ 'Por schema' if rb else ('Por LOB' if cl else 'Por tablespace') }} ({{ ganho.linhas|length }})</summary>
+    <div class="table-wrap"><table class="small-tab"><thead><tr><th>{{ 'Schema' if rb else ('LOB (owner.tabela.coluna)' if cl else 'Tablespace') }}</th><th class="num">Antes</th><th class="num">Depois</th>
       <th class="num">{{ 'Ganho est.' if analise else 'Libertado' }}</th><th>Reorg.</th><th>Estado</th></tr></thead><tbody>
     {% for l in ganho.linhas %}<tr><td><b>{{ l.ts }}</b></td><td class="num">{{ mb(l.antes) }}</td><td class="num">{{ mb(l.depois) }}</td>
       <td class="num"><b>{{ mb(l.ganho) }}</b></td><td>{{ l.reorg }}</td><td><small>{{ l.estado }}</small></td></tr>{% endfor %}
@@ -113,6 +116,10 @@
   {% if rb %}
   <tr><th>Operação</th><td>Purge da recyclebin · {{ job.params.modo }}</td></tr>
   <tr><th>Schemas</th><td>{{ job.params.schemas|join(', ') if job.params.schemas else 'Todos os que têm objetos na recyclebin' }}</td></tr>
+  {% elif cl %}
+  <tr><th>Operação</th><td>Compactação de LOBs · {{ job.params.modo }}</td></tr>
+  <tr><th>Alvo</th><td>{% if job.params.tablespace %}Tablespace {{ job.params.tablespace }}{% endif %}{% if job.params.tabela %}{{ ' · ' if job.params.tablespace }}{{ job.params.owner }}.{{ job.params.tabela }}{{ '.' ~ job.params.coluna if job.params.coluna }}{% endif %}</td></tr>
+  <tr><th>Parâmetros</th><td>método {{ job.params.metodo }} · ONLINE {{ job.params.online }} · ganho mín. {{ job.params.min_ganho }} MB por LOB · estatísticas {{ job.params.stats }} · resize {{ job.params.resize }} · forçar {{ job.params.forcar }}{% if job.params.paralelo %} · paralelismo da contagem {{ job.params.paralelo }}{% endif %}</td></tr>
   {% else %}
   <tr><th>Tablespace</th><td>{{ job.params.ts }}</td></tr>
   <tr><th>Parâmetros</th><td>{{ job.params.modo }} · ONLINE {{ job.params.online }} · ganho mín. {{ job.params.min_ganho }} MB · margem {{ job.params.margem }}% · purge {{ job.params.purge }}</td></tr>

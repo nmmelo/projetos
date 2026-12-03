@@ -732,3 +732,10 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** Os gráficos ficam em cache por cliente e período (como os outros dados do portal). A página mostra logo os últimos e pede os novos em segundo plano; quando chegam, substituem os anteriores. Ao mudar de período, os gráficos anteriores ficam visíveis (esbatidos) até chegarem os novos. Voltar a um período já visto é imediato. Atualização automática a cada 2 min, botão ↻ para ler já. A leitura também ficou mais rápida: um pedido history.get/trend.get por tipo de valor em vez de um por item.
 
+## 73. Compact LOB: nova aba e botão no Shrink para tablespaces de LOBs
+
+**Pergunta:**
+> podemos colocar no tablespace shrink quando for um tablespace do tipo lob, TS_NOME_LOB, ou verifica, de ter um botão ao lado do shrink de fazer o que está no repositorio projeto, oracledb, script, `compact_lob`, podemos também colocar isso como uma nova aba ao lado shrink, colocar compact.
+
+**Resposta:** Nova aba **Compact LOB** ao lado do Shrink. Corre o `compact_lob` do repositório como bloco PL/SQL (`sql/compact_lob_block.sql`), como execução do portal. A análise compara o segmento com os dados reais; a execução faz SHRINK SPACE ou MOVE LOB, reconstrói os índices, atualiza as estatísticas e faz o resize opcional. O resultado mostra o ganho por LOB. No Shrink, os tablespaces de LOBs (nome `_LOB` ou mais de metade em LOBs) ficam marcados e têm o botão **📦 Compactar LOBs**. Usa as permissões do shrink.
+

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Traducoes do portal para ingles. Catalogo dos textos: cada <origem> e um texto do portal (portugues).
      Alteracoes feitas no portal (Configuracao > Aparencia > Linguagem) ficam na base de dados e tem prioridade. -->
-<lingua codigo="en" nome="English" textos="2328">
+<lingua codigo="en" nome="English" textos="2347">
   <texto>
     <origem>(ainda sem diálogo: a mensagem não foi enviada)</origem>
     <traducao>(no dialogue yet: the message was not sent)</traducao>
@@ -9313,5 +9313,81 @@
   <texto>
     <origem>Úteis quando o / tem pouco espaço (agente 1.8.4+).</origem>
     <traducao>Useful when / is low on space (agent 1.8.4+).</traducao>
+  </texto>
+  <texto>
+    <origem>Compact LOB</origem>
+    <traducao>Compact LOB</traducao>
+  </texto>
+  <texto>
+    <origem>Compactação de LOBs (BLOB / CLOB / NCLOB)</origem>
+    <traducao>LOB compaction (BLOB / CLOB / NCLOB)</traducao>
+  </texto>
+  <texto>
+    <origem>— só a tabela indicada —</origem>
+    <traducao>— only the table given —</traducao>
+  </texto>
+  <texto>
+    <origem>Tabela (opcional)</origem>
+    <traducao>Table (optional)</traducao>
+  </texto>
+  <texto>
+    <origem>Ganho mínimo por LOB (MB)</origem>
+    <traducao>Minimum gain per LOB (MB)</traducao>
+  </texto>
+  <texto>
+    <origem>Paralelismo da contagem</origem>
+    <traducao>Counting parallelism</traducao>
+  </texto>
+  <texto>
+    <origem>Atualizar as estatísticas das tabelas no fim</origem>
+    <traducao>Gather table statistics at the end</traducao>
+  </texto>
+  <texto>
+    <origem>Resize dos datafiles no fim (até ao HWM + 10 MB)</origem>
+    <traducao>Resize the datafiles at the end (to HWM + 10 MB)</traducao>
+  </texto>
+  <texto>
+    <origem>Fazer o MOVE mesmo que o espaço livre estimado não chegue</origem>
+    <traducao>Do the MOVE even if the estimated free space is not enough</traducao>
+  </texto>
+  <texto>
+    <origem>Compactar LOBs</origem>
+    <traducao>Compact LOBs</traducao>
+  </texto>
+  <texto>
+    <origem>📦 Compactar LOBs</origem>
+    <traducao>📦 Compact LOBs</traducao>
+  </texto>
+  <texto>
+    <origem>Shrink do tablespace</origem>
+    <traducao>Tablespace shrink</traducao>
+  </texto>
+  <texto>
+    <origem>tablespace(s) com LOBs (ordenados pelo espaço em LOBs).</origem>
+    <traducao>tablespace(s) with LOBs (sorted by LOB space).</traducao>
+  </texto>
+  <texto>
+    <origem>Por LOB</origem>
+    <traducao>Per LOB</traducao>
+  </texto>
+  <texto>
+    <origem>LOB (owner.tabela.coluna)</origem>
+    <traducao>LOB (owner.table.column)</traducao>
+  </texto>
+  <texto>
+    <origem>Compactação de LOBs · ANALISE</origem>
+    <traducao>LOB compaction · ANALISE</traducao>
+  </texto>
+  <texto>
+    <origem>Alvo</origem>
+    <traducao>Target</traducao>
+  </texto>
+  <texto>
+    <origem>Análise dos LOBs</origem>
+    <traducao>LOB analysis</traducao>
+  </texto>
+  <texto>
+    <origem>Compactação dos LOBs</origem>
+    <traducao>LOB compaction</traducao>
   </texto>
 </lingua>

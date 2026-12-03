@@ -149,7 +149,8 @@ def kill_session(conn, sid, serial) -> None:
 
 # ------------------------------------------------------------------ consultas
 def list_tablespaces(conn):
-    """Tablespaces elegiveis (exclui SYSTEM, SYSAUX, UNDO e TEMP). So dicionario: rapido."""
+    """Tablespaces elegiveis (exclui SYSTEM, SYSAUX, UNDO e TEMP), com o espaco em segmentos LOB de utilizador
+    (para o Shrink sugerir a compactacao de LOBs num tablespace de LOBs, ex. TS_<NOME>_LOB)."""
     with conn.cursor() as cur:
         cur.execute("""
             SELECT tablespace_name, status
@@ -157,7 +158,26 @@ def list_tablespaces(conn):
             WHERE  contents = 'PERMANENT'
             AND    tablespace_name NOT IN ('SYSTEM', 'SYSAUX')
             ORDER  BY tablespace_name""")
-        return [{"name": r[0], "status": r[1]} for r in cur]
+        out = [{"name": r[0], "status": r[1], "lob_mb": 0, "total_mb": 0, "lobs": 0} for r in cur]
+        try:
+            cur.execute("""
+                SELECT s.tablespace_name,
+                       ROUND(SUM(CASE WHEN s.segment_type IN ('LOBSEGMENT', 'LOB PARTITION') THEN s.bytes END) / 1048576),
+                       ROUND(SUM(s.bytes) / 1048576),
+                       COUNT(CASE WHEN s.segment_type IN ('LOBSEGMENT', 'LOB PARTITION') THEN 1 END)
+                FROM   dba_segments s
+                JOIN   dba_users u ON u.username = s.owner AND u.oracle_maintained = 'N'
+                GROUP  BY s.tablespace_name""")
+            lob = {r[0]: r for r in cur}
+            for t in out:
+                if t["name"] in lob:
+                    t["lob_mb"], t["total_mb"], t["lobs"] = int(lob[t["name"]][1] or 0), int(lob[t["name"]][2] or 0), int(lob[t["name"]][3] or 0)
+        except Exception:  # noqa: BLE001 - sem acesso a DBA_SEGMENTS: so a lista
+            pass
+        for t in out:
+            t["lob"] = t["lobs"] > 0 and (t["name"].endswith("_LOB") or "LOB" in t["name"].split("_")
+                                          or (t["total_mb"] and t["lob_mb"] >= t["total_mb"] * 0.5))
+        return out
 
 
 REPORT_FAST = """
@@ -244,10 +264,74 @@ def validate_recyclebin_params(form) -> dict:
     return {"tipo": "recyclebin", "ts": "RECYCLEBIN", "modo": modo, "schemas": schemas}
 
 
+def validate_compact_params(form) -> dict:
+    """Compactacao de LOBs (compact_lob): tablespace (ou TODOS) e/ou OWNER.TABELA[.COLUNA], modo e opcoes."""
+    s = lambda k, d="": str(form.get(k) or d).strip().upper()  # noqa: E731
+    ts = s("tablespace") if "tablespace" in form else s("ts")
+    if ts in TODOS:
+        ts = "TODOS"
+    elif ts:
+        ts = valid_ident(ts, "Tablespace")
+        if ts in ("SYSTEM", "SYSAUX"):
+            raise ValidationError(f"O tablespace {ts} não é suportado.")
+    obj = s("objeto")
+    owner, tabela, coluna = s("owner"), s("tabela"), s("coluna")
+    if obj:
+        partes = obj.split(".")
+        if len(partes) < 2 or len(partes) > 3:
+            raise ValidationError("Tabela no formato OWNER.TABELA ou OWNER.TABELA.COLUNA.")
+        owner, tabela = partes[0], partes[1]
+        coluna = partes[2] if len(partes) == 3 else ""
+    owner = valid_ident(owner, "Owner") if owner else ""
+    tabela = valid_ident(tabela, "Tabela") if tabela else ""
+    coluna = valid_ident(coluna, "Coluna") if coluna else ""
+    if not ts and not tabela:
+        raise ValidationError("Indique o tablespace (ou TODOS) ou a tabela OWNER.TABELA.")
+    if tabela and not owner:
+        raise ValidationError("Indique o owner da tabela (OWNER.TABELA).")
+    if coluna and not tabela:
+        raise ValidationError("A coluna precisa da tabela.")
+    modo = s("modo", "ANALISE")
+    if modo not in ("ANALISE", "EXECUTAR"):
+        raise ValidationError("Modo invalido.")
+    metodo = s("metodo", "AUTO")
+    if metodo not in ("AUTO", "SHRINK", "MOVE"):
+        raise ValidationError("Método inválido (AUTO, SHRINK ou MOVE).")
+    sn = lambda k, d: "S" if form.get(k, d) in ("S", "on", "1", True) else "N"  # noqa: E731
+    try:
+        min_ganho = int(form.get("min_ganho") or 100)
+        paralelo = int(form.get("paralelo") or 0)
+    except ValueError as exc:
+        raise ValidationError("Ganho mínimo e paralelismo têm de ser números inteiros.") from exc
+    if not 0 <= min_ganho <= 10_000_000 or not 0 <= paralelo <= 32:
+        raise ValidationError("Ganho mínimo (0-10000000) ou paralelismo (0-32) fora dos limites.")
+    return {"tipo": "compact_lob", "ts": ts or f"{owner}.{tabela}", "tablespace": ts, "owner": owner, "tabela": tabela,
+            "coluna": coluna, "modo": modo, "metodo": metodo, "online": sn("online", "N"), "stats": sn("stats", "N"),
+            "resize": sn("resize", "N"), "forcar": sn("forcar", "N"), "min_ganho": min_ganho, "paralelo": paralelo}
+
+
+def _build_compact(p: dict, pipe: str) -> str:
+    with open(os.path.join(SQL_DIR, "compact_lob_block.sql")) as fh:
+        block = fh.read()
+    block = block[block.index("DECLARE"):].rstrip().removesuffix("/").rstrip()
+    v = validate_compact_params({**p, "tablespace": p.get("tablespace") or "", "objeto": ""})   # valida de novo
+    for key, val in (("&p_ts", v["tablespace"]), ("&p_owner", v["owner"]), ("&p_tabela", v["tabela"]),
+                     ("&p_coluna", v["coluna"]), ("&p_modo", v["modo"]), ("&p_online", v["online"]),
+                     ("&p_min_ganho", v["min_ganho"]), ("&p_metodo", v["metodo"]), ("&p_stats", v["stats"]),
+                     ("&p_resize", v["resize"]), ("&p_forcar", v["forcar"]), ("&p_paralelo", v["paralelo"]),
+                     ("&p_pipe", pipe)):
+        block = block.replace(key, str(val))
+    if "&p_" in block:
+        raise RuntimeError("Marcador por substituir no bloco PL/SQL.")
+    return block
+
+
 def build_block(p: dict, pipe: str = "") -> str:
     """Substitui os marcadores &p_* do bloco PL/SQL (valores ja validados: sem aspas nem codigo)."""
     if p.get("tipo") == "recyclebin":
         return _build_recyclebin(p, pipe)
+    if p.get("tipo") == "compact_lob":
+        return _build_compact(p, pipe)
     with open(os.path.join(SQL_DIR, "shrink_block.sql")) as fh:
         block = fh.read()
     block = block[block.index("DECLARE"):]          # sem o comentario de cabecalho
