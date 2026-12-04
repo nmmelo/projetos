@@ -535,3 +535,17 @@ viagens registados, energia gasta (kWh e Wh/km), carregamentos (e DC), energia c
 autonomia a 100 %, com filtro por período (omissão: tudo). A energia gasta usa os kWh medidos (Tessie) e estima o
 resto pela bateria usada × capacidade (da viatura, configurável; da saúde da bateria; ou 75 kWh). Nova tabela
 `veiculos` (nome/estado da lista da Tesla). API `/api/vehicles/stats` e `/api/vehicles/{vin}/stats` (permissão `viagens`).
+
+---
+
+## 37. Estado da recolha com a última leitura completa
+
+**Pergunta:**
+> o portal atualiza de 15 em 15 minutos, contudo não atualiza a bateria % nem o seu estado
+
+**Resposta:**
+Com a fonte "Base de dados do gateway", o portal não pede `/data` na atualização automática (não gasta créditos) e
+usa `/api/recolha`. Essa resposta só tinha o estado e a bateria. Passa a devolver também a autonomia, o odómetro, a
+posição, a mudança, o estado e a potência da carga e desde quando está parado, da última leitura da recolha. Três
+colunas novas em `estado_veiculo` (`autonomia_km`, `carga_estado`, `carga_kw`), criadas no arranque. O portal aplica
+estes valores à viatura quando a leitura é mais recente do que a que tem.

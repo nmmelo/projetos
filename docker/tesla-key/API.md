@@ -336,11 +336,15 @@ portal e passar `[lat, lon, n]` ao `L.heatLayer`.
   "ativa": true,
   "intervalos": { "conduzir": 120, "parado": 600, "minutos_parado": 30, "dormir": 1800 },
   "veiculos": [ { "vin": "...", "estado": "parado", "ultima_leitura": "2026-11-14T19:40:02+00:00",
-                  "proxima_leitura": "2026-11-14T19:50:02+00:00", "bateria": 76,
+                  "proxima_leitura": "2026-11-14T19:50:02+00:00", "bateria": 76, "autonomia_km": 362.4,
+                  "odo_km": 12345.6, "lat": 38.7, "lon": -9.1, "mudanca": "P", "carga_estado": "Charging",
+                  "carga_kw": 7.4, "parado_desde": "2026-11-14T18:02:11+00:00",
                   "leituras_hoje": 34, "limite_diario": 150 } ]
 }
 ```
-`estado`: `conduzir`, `parado`, `asleep` ou `erro`.
+`estado`: `conduzir`, `parado`, `asleep`, `sem_resposta` ou `erro`. Os valores são os da última leitura com dados
+(`ultima_leitura`): um cliente pode mostrar a bateria e a posição sem pedir `/data` (sem créditos). `autonomia_km`,
+`carga_estado` e `carga_kw` ficam vazios até à primeira leitura depois da atualização.
 
 ### `GET /api/consumo` (permissão `consumo`)
 

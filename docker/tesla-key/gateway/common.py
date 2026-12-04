@@ -285,7 +285,8 @@ def init_db():
         novas = {"viagens": ["tessie_id INTEGER", "local_inicio TEXT", "local_fim TEXT", "energia_kwh REAL",
                              "velocidade_media_kmh REAL", "temp_exterior REAL", "temp_interior REAL", "autopilot_km REAL",
                              "fechada_por TEXT", "inicio_ref TEXT"],
-                 "carregamentos": ["tessie_id INTEGER", "autonomia_km REAL"]}
+                 "carregamentos": ["tessie_id INTEGER", "autonomia_km REAL"],
+                 "estado_veiculo": ["autonomia_km REAL", "carga_estado TEXT", "carga_kw REAL"]}
         for tab, defs in novas.items():
             existentes = [r[1] for r in c.execute(f"PRAGMA table_info({tab})")]
             for d in defs:
@@ -978,7 +979,9 @@ def consumo_cliente(cliente, mes=None):
 def estado_recolha():
     hoje = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     with db() as c:
-        veic = [dict(r) for r in c.execute("SELECT vin, estado, ts, bateria, proxima_leitura FROM estado_veiculo")]
+        # última leitura de cada viatura: estado, bateria, autonomia, odómetro, posição, mudança e carga
+        veic = [dict(r) for r in c.execute("SELECT vin, estado, ts, bateria, autonomia_km, odo_km, lat, lon, mudanca,"
+                                           " carga_estado, carga_kw, parado_desde, proxima_leitura FROM estado_veiculo")]
         for v in veic:
             v["leituras_hoje"] = c.execute(
                 "SELECT COUNT(*) FROM consumo WHERE dia=? AND cliente='recolha' AND caminho LIKE ?",

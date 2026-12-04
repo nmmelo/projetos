@@ -547,7 +547,7 @@ paths:
                     type: array
                     items:
                       type: object
-                      properties: { vin: { type: string }, estado: { type: string }, ultima_leitura: { type: string, nullable: true }, proxima_leitura: { type: string, nullable: true }, bateria: { type: integer, nullable: true }, leituras_hoje: { type: integer }, limite_diario: { type: integer } }
+                      properties: { vin: { type: string }, estado: { type: string }, ultima_leitura: { type: string, nullable: true }, proxima_leitura: { type: string, nullable: true }, bateria: { type: integer, nullable: true }, autonomia_km: { type: number, nullable: true }, odo_km: { type: number, nullable: true }, lat: { type: number, nullable: true }, lon: { type: number, nullable: true }, mudanca: { type: string, nullable: true }, carga_estado: { type: string, nullable: true }, carga_kw: { type: number, nullable: true }, parado_desde: { type: string, nullable: true }, leituras_hoje: { type: integer }, limite_diario: { type: integer } }
         "401": { $ref: "#/components/responses/NaoAutorizado" }
         "403": { $ref: "#/components/responses/SemPermissao" }
 

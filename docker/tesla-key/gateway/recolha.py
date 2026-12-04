@@ -243,7 +243,8 @@ def processar(vin):
             vid = v["id"]
         guardar_ponto(vin, vid, l)
         guardar_estado(vin, ts=l["ts"], estado="conduzir", mudanca=l["mudanca"], lat=l["lat"], lon=l["lon"],
-                       odo_km=l["odo_km"], bateria=l["bateria"], parado_desde=None,
+                       odo_km=l["odo_km"], bateria=l["bateria"], autonomia_km=l["autonomia_km"],
+                   carga_estado=l["carga_estado"], carga_kw=l["carga_kw"], parado_desde=None,
                        proxima_leitura=t + defi("recolha_intervalo_conduzir", 120))
         return
 
@@ -262,7 +263,8 @@ def processar(vin):
     if a_carregar:
         intervalo = min(intervalo, defi("recolha_intervalo_carregar", 300))
     guardar_estado(vin, ts=l["ts"], estado="parado", mudanca=l["mudanca"], lat=l["lat"], lon=l["lon"],
-                   odo_km=l["odo_km"], bateria=l["bateria"], parado_desde=parado_desde,
+                   odo_km=l["odo_km"], bateria=l["bateria"], autonomia_km=l["autonomia_km"],
+                   carga_estado=l["carga_estado"], carga_kw=l["carga_kw"], parado_desde=parado_desde,
                    proxima_leitura=t + intervalo)
 
 
