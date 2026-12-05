@@ -18,6 +18,7 @@ import common as c
 
 MILHA = 1.609344
 ENDPOINTS = "drive_state;location_data;charge_state;vehicle_state"
+_SEM_POSICAO = set()  # viagens já avisadas por virem sem posição
 RESERVA_VIAGEM = 40    # leituras além do limite diário só para acompanhar e fechar uma viagem a decorrer
 _parar = False
 
@@ -198,7 +199,8 @@ def processar(vin):
     limite, feitas = defi("recolha_limite_diario", 150), leituras_hoje(vin)
     # Com uma viagem a decorrer, o limite não a deixa pendurada até às 00:00 UTC (aberta, sem fim nem km): há uma
     # reserva de leituras para a acompanhar até o carro parar e a fechar. Sem viagem aberta, para até amanhã.
-    if feitas >= limite and not (v and feitas < limite + RESERVA_VIAGEM):
+    teto = c.LIMITES_DIA["dados"] - 5    # a Tesla aceita 200 pedidos de dados por viatura e por dia (deixa 5 para o portal)
+    if feitas >= limite and not (v and feitas < min(limite + RESERVA_VIAGEM, teto)):
         amanha = (agora() + timedelta(days=1)).replace(hour=0, minute=0, second=5, microsecond=0)
         c.log("WARNING", "recolha", f"{vin[-6:]}: limite diário de leituras atingido ({feitas}); retoma às 00:00 UTC"
               + (f" (viagem {v['id']} fica aberta até lá)" if v else ""))
@@ -260,6 +262,11 @@ def processar(vin):
                                          "direcao": None, "bateria": ini_bat, "odo_km": ini_odo})
         else:
             vid = v["id"]
+        if l.get("lat") is None and vid not in _SEM_POSICAO:
+            # sem posição não há pontos nem percurso: avisa uma vez por viagem (falta a autorização de localização?)
+            _SEM_POSICAO.add(vid)
+            c.log("WARNING", "recolha", f"viagem {vid}: a Tesla não devolveu a posição (sem pontos nem percurso); "
+                                        "confirme a autorização vehicle_location e a partilha de localização no carro")
         guardar_ponto(vin, vid, l)
         guardar_estado(vin, ts=l["ts"], estado="conduzir", mudanca=l["mudanca"], lat=l["lat"], lon=l["lon"],
                        odo_km=l["odo_km"], bateria=l["bateria"], autonomia_km=l["autonomia_km"],

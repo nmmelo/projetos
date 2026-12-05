@@ -1277,9 +1277,16 @@ def init_db_com_espera(tentativas=10):
             time.sleep(3)
 
 
+def _hora_iniciada(c, vid):
+    """Hora (UTC, ISO) do log "viagem N iniciada" da recolha, ou None."""
+    r = c.execute("SELECT ts FROM logs WHERE origem='recolha' AND mensagem=? ORDER BY id LIMIT 1", (f"viagem {vid} iniciada",)).fetchone()
+    return r[0] if r else None
+
+
 def reparar_datas_invalidas(limite="2010-01-01"):
     """Repara os registos com uma data impossível (antes de 2010), vinda de uma hora do GPS inválida da Tesla:
-    o início de uma viagem passa a ser o seu primeiro ponto com data válida (ou o fim), os pontos inválidos ficam
+    o início de uma viagem passa a ser a hora do log "viagem N iniciada" (senão o primeiro ponto com data válida, que pode
+    ser o ponto de partida de horas antes, ou o fim); os pontos inválidos ficam
     com essa hora, o fim inválido passa a ser o último ponto válido (ou o início); o mesmo nos carregamentos.
     Sem isto a viagem fica fora dos filtros por data (lista, /trips e cópia do portal). Devolve o número reparado."""
     n, mensagens = 0, []
@@ -1288,13 +1295,26 @@ def reparar_datas_invalidas(limite="2010-01-01"):
             for r in c.execute(f"SELECT id, inicio, fim FROM {tabela} WHERE inicio < ? OR (fim IS NOT NULL AND fim < ?)",
                                (limite, limite)).fetchall():
                 validos = c.execute(f"SELECT MIN(ts), MAX(ts) FROM {filhos} WHERE {chave}=? AND ts >= ?", (r["id"], limite)).fetchone()
-                inicio = r["inicio"] if r["inicio"] >= limite else (validos[0] or (r["fim"] if r["fim"] and r["fim"] >= limite else None))
+                iniciada = _hora_iniciada(c, r["id"]) if tabela == "viagens" else None
+                inicio = r["inicio"] if r["inicio"] >= limite else (iniciada or validos[0] or (r["fim"] if r["fim"] and r["fim"] >= limite else None))
                 fim = r["fim"] if r["fim"] is None or r["fim"] >= limite else (validos[1] or inicio)
                 if not inicio:
                     continue
                 c.execute(f"UPDATE {filhos} SET ts=? WHERE {chave}=? AND ts < ?", (inicio, r["id"], limite))
                 c.execute(f"UPDATE {tabela} SET inicio=?, fim=? WHERE id=?", (inicio, fim, r["id"]))
                 mensagens.append(f"{tabela[:-1]} {r['id']}: data inválida da Tesla ({r['inicio'][:10]}) reparada para {inicio[:19]}")
+                n += 1
+        # viagens já reparadas pela versão anterior (com o ponto de partida, de horas antes): acerta pelo log
+        for (m,) in c.execute("SELECT mensagem FROM logs WHERE origem='recolha' AND mensagem LIKE 'viagem %: data inválida da Tesla%'").fetchall():
+            try:
+                vid = int(m.split()[1].rstrip(":"))
+            except (IndexError, ValueError):
+                continue
+            iniciada = _hora_iniciada(c, vid)
+            v = c.execute("SELECT inicio, fim FROM viagens WHERE id=?", (vid,)).fetchone()
+            if iniciada and v and v["inicio"] != iniciada and (not v["fim"] or iniciada <= v["fim"]):
+                c.execute("UPDATE viagens SET inicio=? WHERE id=?", (iniciada, vid))
+                mensagens.append(f"viagem {vid}: início acertado para {iniciada[:19]} (hora em que foi iniciada)")
                 n += 1
         c.execute("DELETE FROM bateria_saude WHERE ts < ?", (limite,))
         c.execute("UPDATE estado_veiculo SET ts=NULL WHERE ts < ?", (limite,))

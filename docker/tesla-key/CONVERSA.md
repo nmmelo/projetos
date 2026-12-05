@@ -588,3 +588,10 @@ Ao atingir o limite diário de leituras (`recolha_limite_diario`, 150 por omiss�
 2 em 2 minutos chega lá), a recolha parava até às 00:00 UTC mesmo com uma viagem a decorrer, que ficava aberta, sem
 fim nem km. Agora, com uma viagem aberta, há uma reserva de 40 leituras (`RESERVA_VIAGEM`) só para a acompanhar até o
 carro parar e a fechar; sem viagem aberta, para como antes. Fica no log (WARNING, recolha).
+
+**A seguir:** a viagem da manhã ficou com início na véspera (18:20). A primeira reparação usou o primeiro ponto válido,
+que é o ponto de partida (gravado com a hora da última leitura antes da viagem, de ontem, antes do limite diário).
+Agora o início reparado é a hora do log "viagem N iniciada", e as viagens já reparadas são acertadas no arranque.
+A reserva de leituras para fechar uma viagem não passa do limite da Tesla (200 pedidos de dados por viatura e por dia,
+com 5 para o portal); o limite configurável continua com o máximo de 200. Uma viagem em que a Tesla não devolve a
+posição (sem pontos nem percurso) fica avisada no log, uma vez por viagem.
