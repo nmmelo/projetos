@@ -575,3 +575,16 @@ página de administração (8001) não conseguiram iniciar a base de dados e o g
 boot"), e o portal ficou com "Connection refused". Correção: as mensagens são registadas depois de fechar a transação;
 a API e a administração esperam e tentam de novo se a base de dados estiver bloqueada (`init_db_com_espera`); e os dois
 gunicorn reiniciam sozinhos se terminarem (`entrypoint.sh`).
+
+---
+
+## 39. Viagem aberta até à meia-noite (limite diário de leituras)
+
+**Pergunta:**
+> tenho a última viagem do tesla sem km finais (aberta, mas o carro já está na garagem a carregar)
+
+**Resposta:**
+Ao atingir o limite diário de leituras (`recolha_limite_diario`, 150 por omissão: uma ida e volta longa com leituras de
+2 em 2 minutos chega lá), a recolha parava até às 00:00 UTC mesmo com uma viagem a decorrer, que ficava aberta, sem
+fim nem km. Agora, com uma viagem aberta, há uma reserva de 40 leituras (`RESERVA_VIAGEM`) só para a acompanhar até o
+carro parar e a fechar; sem viagem aberta, para como antes. Fica no log (WARNING, recolha).

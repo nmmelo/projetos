@@ -18,6 +18,7 @@ import common as c
 
 MILHA = 1.609344
 ENDPOINTS = "drive_state;location_data;charge_state;vehicle_state"
+RESERVA_VIAGEM = 40    # leituras além do limite diário só para acompanhar e fechar uma viagem a decorrer
 _parar = False
 
 
@@ -193,14 +194,21 @@ def processar(vin):
     t = time.time()
     if t < (e.get("proxima_leitura") or 0):
         return
-    if leituras_hoje(vin) >= defi("recolha_limite_diario", 150):
+    v = viagem_aberta(vin)
+    limite, feitas = defi("recolha_limite_diario", 150), leituras_hoje(vin)
+    # Com uma viagem a decorrer, o limite não a deixa pendurada até às 00:00 UTC (aberta, sem fim nem km): há uma
+    # reserva de leituras para a acompanhar até o carro parar e a fechar. Sem viagem aberta, para até amanhã.
+    if feitas >= limite and not (v and feitas < limite + RESERVA_VIAGEM):
         amanha = (agora() + timedelta(days=1)).replace(hour=0, minute=0, second=5, microsecond=0)
-        c.log("WARNING", "recolha", f"{vin[-6:]}: limite diário de leituras atingido; retoma às 00:00 UTC")
+        c.log("WARNING", "recolha", f"{vin[-6:]}: limite diário de leituras atingido ({feitas}); retoma às 00:00 UTC"
+              + (f" (viagem {v['id']} fica aberta até lá)" if v else ""))
         guardar_estado(vin, proxima_leitura=amanha.timestamp())
         return
+    if feitas == limite and v:
+        c.log("WARNING", "recolha", f"{vin[-6:]}: limite diário de leituras atingido; até {RESERVA_VIAGEM} leituras de reserva"
+                                    f" para fechar a viagem {v['id']}")
 
     l = ler(vin)
-    v = viagem_aberta(vin)
 
     if l is None or "erro" in l:                       # a dormir, offline ou erro
         if v:
