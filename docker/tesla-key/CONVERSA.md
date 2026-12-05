@@ -601,3 +601,8 @@ UTC, e essa pausa era respeitada antes de olhar para a viagem aberta; agora uma 
 não segura uma viagem aberta. (2) Na primeira reparação os logs "data inválida" perderam-se (eram escritos dentro da
 transação), por isso a viagem da manhã não era encontrada; agora qualquer viagem das leituras cujo início fique mais de
 1 h antes do log "viagem N iniciada" é acertada para essa hora, no arranque.
+
+**Velocidade média de 36 km/h numa autoestrada.** A viagem de regresso só foi fechada pela leitura das 19:14 (depois
+do limite diário), por isso o fim ficou às 19:14 e a duração em 4 h. Agora, quando a leitura que encontra o carro
+parado vem mais de 15 min depois da última leitura a conduzir, a chegada é estimada (`hora_chegada`): última leitura a
+conduzir + km que faltavam ÷ velocidade média até aí (entre 20 e 130 km/h), nunca depois da leitura. Fica no log.

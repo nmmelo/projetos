@@ -65,9 +65,32 @@ def viagem_aberta(vin):
     return dict(r) if r else None
 
 
-def fechar_viagem(v, leitura=None, motivo="parado"):
+def hora_chegada(v, anterior, leitura):
+    """Hora de chegada estimada quando a leitura que encontra o carro parado vem muito depois da última leitura a
+    conduzir (limite diário, carro sem rede): última leitura a conduzir + km que faltavam ÷ velocidade média até aí.
+    Sem isto o fim seria a hora da leitura (horas depois) e a velocidade média sairia errada. Devolve ISO ou None."""
+    try:
+        if not anterior or anterior.get("estado") != "conduzir" or not leitura or not leitura.get("ts"):
+            return None
+        t_ult, t_lei = datetime.fromisoformat(anterior["ts"]), datetime.fromisoformat(leitura["ts"])
+        if (t_lei - t_ult).total_seconds() <= 15 * 60:
+            return None
+        falta = (leitura.get("odo_km") or 0) - (anterior.get("odo_km") or 0)
+        feito = (anterior.get("odo_km") or 0) - (v.get("odo_inicio_km") or 0)
+        horas = (t_ult - datetime.fromisoformat(v["inicio"])).total_seconds() / 3600
+        vel = feito / horas if horas > 0.05 and feito > 1 else 60.0
+        vel = min(max(vel, 20.0), 130.0)
+        chegada = t_ult + timedelta(hours=max(falta, 0) / vel) if leitura.get("odo_km") and anterior.get("odo_km") else t_ult
+        return iso(min(chegada, t_lei))
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def fechar_viagem(v, leitura=None, motivo="parado", anterior=None):
     """Fecha a viagem com a última leitura (ou com o último ponto, se não houver leitura).
-    motivo: "parado" (o carro estacionou) ou "falha" (deixou de responder a meio da viagem)."""
+    motivo: "parado" (o carro estacionou) ou "falha" (deixou de responder a meio da viagem).
+    anterior: estado antes desta leitura, para estimar a chegada se houve um intervalo longo sem leituras."""
+    chegada = hora_chegada(v, anterior, leitura) if motivo == "parado" else None
     with c.db() as con:
         if leitura is None or leitura.get("lat") is None:
             ult = con.execute("SELECT * FROM pontos WHERE viagem_id=? ORDER BY ts DESC LIMIT 1", (v["id"],)).fetchone()
@@ -80,7 +103,7 @@ def fechar_viagem(v, leitura=None, motivo="parado"):
         npts = con.execute("SELECT COUNT(*) FROM pontos WHERE viagem_id=?", (v["id"],)).fetchone()[0]
         con.execute("""UPDATE viagens SET fim=?, lat_fim=?, lon_fim=?, odo_fim_km=?, km=?, bateria_fim=?,
                        velocidade_max_kmh=?, pontos=?, estado='fechada', fechada_por=? WHERE id=?""",
-                    (leitura.get("ts"), leitura.get("lat"), leitura.get("lon"), odo_fim, km,
+                    (chegada or leitura.get("ts"), leitura.get("lat"), leitura.get("lon"), odo_fim, km,
                      leitura.get("bateria"), vmax, npts, motivo, v["id"]))
     # manobras (engrenou D/R e voltou a P sem sair do sítio) não são viagens: descarta
     if motivo == "parado" and v.get("origem", "leituras") == "leituras" and not v.get("inicio_ref"):
@@ -94,7 +117,8 @@ def fechar_viagem(v, leitura=None, motivo="parado"):
                 con.execute("DELETE FROM viagens WHERE id=?", (v["id"],))
             c.log("INFO", "recolha", f"viagem {v['id']} descartada: {km if km is not None else 0} km (manobra)")
             return
-    c.log("INFO", "recolha", f"viagem {v['id']} fechada: {km if km is not None else '?'} km")
+    c.log("INFO", "recolha", f"viagem {v['id']} fechada: {km if km is not None else '?'} km"
+          + (f" (chegada estimada {chegada[11:16]} UTC: sem leituras entre {anterior['ts'][11:16]} e {leitura['ts'][11:16]})" if chegada else ""))
     if motivo == "parado":
         import rotas
         rotas.tentar(v["id"])
@@ -280,7 +304,7 @@ def processar(vin):
     # parado
     if v:
         guardar_ponto(vin, v["id"], l)
-        fechar_viagem(v, l)
+        fechar_viagem(v, l, anterior=e)
     parado_desde = e.get("parado_desde") if e.get("estado") == "parado" else None
     parado_desde = parado_desde or l["ts"]
     try:
