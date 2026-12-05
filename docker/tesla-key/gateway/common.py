@@ -1304,15 +1304,20 @@ def reparar_datas_invalidas(limite="2010-01-01"):
                 c.execute(f"UPDATE {tabela} SET inicio=?, fim=? WHERE id=?", (inicio, fim, r["id"]))
                 mensagens.append(f"{tabela[:-1]} {r['id']}: data inválida da Tesla ({r['inicio'][:10]}) reparada para {inicio[:19]}")
                 n += 1
-        # viagens já reparadas pela versão anterior (com o ponto de partida, de horas antes): acerta pelo log
-        for (m,) in c.execute("SELECT mensagem FROM logs WHERE origem='recolha' AND mensagem LIKE 'viagem %: data inválida da Tesla%'").fetchall():
+        # viagens já reparadas pela versão anterior (com o ponto de partida, de horas antes): o início fica mais de 1 h
+        # antes da hora do log "viagem N iniciada" (numa viagem normal são a mesma leitura); acerta pelo log
+        for (m,) in c.execute("SELECT mensagem FROM logs WHERE origem='recolha' AND mensagem LIKE 'viagem % iniciada'").fetchall():
             try:
-                vid = int(m.split()[1].rstrip(":"))
+                vid = int(m.split()[1])
             except (IndexError, ValueError):
                 continue
             iniciada = _hora_iniciada(c, vid)
-            v = c.execute("SELECT inicio, fim FROM viagens WHERE id=?", (vid,)).fetchone()
-            if iniciada and v and v["inicio"] != iniciada and (not v["fim"] or iniciada <= v["fim"]):
+            v = c.execute("SELECT inicio, fim FROM viagens WHERE id=? AND origem='leituras'", (vid,)).fetchone()
+            try:
+                antes = v and iniciada and (datetime.fromisoformat(iniciada) - datetime.fromisoformat(v["inicio"])).total_seconds() > 3600
+            except ValueError:
+                antes = False
+            if antes and (not v["fim"] or iniciada <= v["fim"]):
                 c.execute("UPDATE viagens SET inicio=? WHERE id=?", (iniciada, vid))
                 mensagens.append(f"viagem {vid}: início acertado para {iniciada[:19]} (hora em que foi iniciada)")
                 n += 1

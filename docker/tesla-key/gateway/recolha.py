@@ -193,9 +193,12 @@ def leituras_hoje(vin):
 def processar(vin):
     e = estado(vin)
     t = time.time()
-    if t < (e.get("proxima_leitura") or 0):
-        return
     v = viagem_aberta(vin)
+    # Uma pausa longa (o limite diário marca a próxima leitura para as 00:00 UTC) não segura uma viagem aberta:
+    # passa a valer a reserva de leituras abaixo. Pausas normais (até ao intervalo "a dormir") respeitam-se.
+    proxima = e.get("proxima_leitura") or 0
+    if t < proxima and not (v and proxima > t + defi("recolha_intervalo_dormir", 1800) + 60):
+        return
     limite, feitas = defi("recolha_limite_diario", 150), leituras_hoje(vin)
     # Com uma viagem a decorrer, o limite não a deixa pendurada até às 00:00 UTC (aberta, sem fim nem km): há uma
     # reserva de leituras para a acompanhar até o carro parar e a fechar. Sem viagem aberta, para até amanhã.

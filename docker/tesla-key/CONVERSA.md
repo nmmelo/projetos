@@ -595,3 +595,9 @@ Agora o início reparado é a hora do log "viagem N iniciada", e as viagens já 
 A reserva de leituras para fechar uma viagem não passa do limite da Tesla (200 pedidos de dados por viatura e por dia,
 com 5 para o portal); o limite configurável continua com o máximo de 200. Uma viagem em que a Tesla não devolve a
 posição (sem pontos nem percurso) fica avisada no log, uma vez por viagem.
+
+**Depois do redeploy não mudou nada.** Duas causas: (1) o limite diário tinha marcado a próxima leitura para as 00:00
+UTC, e essa pausa era respeitada antes de olhar para a viagem aberta; agora uma pausa maior do que o intervalo "a dormir"
+não segura uma viagem aberta. (2) Na primeira reparação os logs "data inválida" perderam-se (eram escritos dentro da
+transação), por isso a viagem da manhã não era encontrada; agora qualquer viagem das leituras cujo início fique mais de
+1 h antes do log "viagem N iniciada" é acertada para essa hora, no arranque.
