@@ -19,7 +19,7 @@ from markupsafe import Markup, escape
 
 import common as c
 
-c.init_db()
+c.init_db_com_espera()
 app = Flask(__name__)
 app.secret_key = c.get_def("secret_key")
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict",

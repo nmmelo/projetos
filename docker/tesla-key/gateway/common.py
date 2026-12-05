@@ -1265,12 +1265,24 @@ def viagens_vazias(vin=None):
     return r
 
 
+def init_db_com_espera(tentativas=10):
+    """init_db no arranque da API e da página de administração: se outro processo tiver a base de dados bloqueada
+    (recolha, importação), espera e tenta de novo em vez de o gunicorn desistir ("database is locked")."""
+    for i in range(tentativas):
+        try:
+            return init_db()
+        except sqlite3.OperationalError as e:
+            if "locked" not in str(e) or i == tentativas - 1:
+                raise
+            time.sleep(3)
+
+
 def reparar_datas_invalidas(limite="2010-01-01"):
     """Repara os registos com uma data impossível (antes de 2010), vinda de uma hora do GPS inválida da Tesla:
     o início de uma viagem passa a ser o seu primeiro ponto com data válida (ou o fim), os pontos inválidos ficam
     com essa hora, o fim inválido passa a ser o último ponto válido (ou o início); o mesmo nos carregamentos.
     Sem isto a viagem fica fora dos filtros por data (lista, /trips e cópia do portal). Devolve o número reparado."""
-    n = 0
+    n, mensagens = 0, []
     with db() as c:
         for tabela, filhos, chave in (("viagens", "pontos", "viagem_id"), ("carregamentos", "carregamento_pontos", "carregamento_id")):
             for r in c.execute(f"SELECT id, inicio, fim FROM {tabela} WHERE inicio < ? OR (fim IS NOT NULL AND fim < ?)",
@@ -1282,10 +1294,13 @@ def reparar_datas_invalidas(limite="2010-01-01"):
                     continue
                 c.execute(f"UPDATE {filhos} SET ts=? WHERE {chave}=? AND ts < ?", (inicio, r["id"], limite))
                 c.execute(f"UPDATE {tabela} SET inicio=?, fim=? WHERE id=?", (inicio, fim, r["id"]))
-                log("WARNING", "recolha", f"{tabela[:-1]} {r['id']}: data inválida da Tesla ({r['inicio'][:10]}) reparada para {inicio[:19]}")
+                mensagens.append(f"{tabela[:-1]} {r['id']}: data inválida da Tesla ({r['inicio'][:10]}) reparada para {inicio[:19]}")
                 n += 1
         c.execute("DELETE FROM bateria_saude WHERE ts < ?", (limite,))
         c.execute("UPDATE estado_veiculo SET ts=NULL WHERE ts < ?", (limite,))
+    # só depois de fechar a transação: log() abre outra ligação e esperaria pelo bloqueio desta (database is locked)
+    for m in mensagens:
+        log("WARNING", "recolha", m)
     return n
 
 

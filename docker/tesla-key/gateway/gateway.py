@@ -23,7 +23,7 @@ import imagens
 DEFAULT_ENDPOINTS = "charge_state;climate_state;drive_state;vehicle_state;vehicle_config"
 
 app = Flask(__name__)
-c.init_db()
+c.init_db_com_espera()
 _cache = {}  # (vin, endpoints) -> (timestamp, payload)
 
 

@@ -28,10 +28,11 @@ chown -R "${SSH_USER}:${SSH_USER}" /opt/tesla 2>/dev/null || true
 cd /opt/gateway
 runuser -u "${SSH_USER}" -- python3 -c "import sys; sys.path.insert(0,'/opt/gateway'); import common; common.init_db(); common.limpar_logs()" \
     || echo "AVISO: não foi possível inicializar /opt/tesla/gateway.db"
-runuser -u "${SSH_USER}" -- gunicorn --chdir /opt/gateway --bind 0.0.0.0:8000 --workers 1 --threads 4 \
-    --access-logfile - --error-logfile - gateway:app &
-runuser -u "${SSH_USER}" -- gunicorn --chdir /opt/gateway --bind 0.0.0.0:8001 --workers 1 --threads 2 \
-    --error-logfile - admin:app &
+# (reiniciam sozinhos se o gunicorn terminar, ex. "Worker failed to boot" com a base de dados bloqueada)
+runuser -u "${SSH_USER}" -- bash -c 'while true; do gunicorn --chdir /opt/gateway --bind 0.0.0.0:8000 --workers 1 --threads 4 \
+    --access-logfile - --error-logfile - gateway:app; echo "gateway (8000) terminou; a reiniciar em 5 s"; sleep 5; done' &
+runuser -u "${SSH_USER}" -- bash -c 'while true; do gunicorn --chdir /opt/gateway --bind 0.0.0.0:8001 --workers 1 --threads 2 \
+    --error-logfile - admin:app; echo "admin (8001) terminou; a reiniciar em 5 s"; sleep 5; done' &
 # Recolha de viagens e backup diário (reinicia sozinha se terminar)
 runuser -u "${SSH_USER}" -- bash -c 'cd /opt/gateway; while true; do python3 recolha.py; sleep 10; done' &
 

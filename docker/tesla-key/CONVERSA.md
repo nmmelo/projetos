@@ -568,3 +568,10 @@ de todos os filtros por data (lista, `/trips` e a cópia do portal).
   o início passa a ser o primeiro ponto com data válida (ou o fim), os pontos inválidos ficam com essa hora e o fim
   inválido passa a ser o último ponto válido. Fica no log (WARNING, recolha). Depois, o portal copia-as na próxima
   atualização.
+
+**Problema a seguir: "database is locked" no arranque.** A primeira versão da reparação escrevia no log dentro da
+transação aberta; o log abre outra ligação e ficava à espera do bloqueio (30 s por registo). Entretanto a API (8000) e a
+página de administração (8001) não conseguiram iniciar a base de dados e o gunicorn terminou de vez ("Worker failed to
+boot"), e o portal ficou com "Connection refused". Correção: as mensagens são registadas depois de fechar a transação;
+a API e a administração esperam e tentam de novo se a base de dados estiver bloqueada (`init_db_com_espera`); e os dois
+gunicorn reiniciam sozinhos se terminarem (`entrypoint.sh`).
