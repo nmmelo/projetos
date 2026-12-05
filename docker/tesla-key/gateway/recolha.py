@@ -128,11 +128,8 @@ def ler(vin):
     ds, cs, vs = d.get("drive_state") or {}, d.get("charge_state") or {}, d.get("vehicle_state") or {}
     vel = ds.get("speed")
     odo = vs.get("odometer")
-    ts = ds.get("gps_as_of") or ds.get("timestamp")
-    if ts and ts > 10**11:
-        ts //= 1000
     return {
-        "ts": iso(datetime.fromtimestamp(ts, timezone.utc)) if ts else iso(agora()),
+        "ts": hora_leitura(ds, cs, vs),
         "mudanca": ds.get("shift_state"),
         "velocidade_kmh": round(vel * MILHA) if vel is not None else None,
         "direcao": ds.get("heading"),
@@ -146,6 +143,20 @@ def ler(vin):
         "carga_dc": bool(cs.get("fast_charger_present")),
         "carga_dc_tipo": cs.get("fast_charger_type"),
     }
+
+
+def hora_leitura(*estados):
+    """Hora da leitura: a do GPS (gps_as_of) ou a dos dados (timestamp), só se for de agora (há menos de 1 h, até 10 min
+    à frente); senão a hora atual. A Tesla chegou a devolver um gps_as_of de 1943, e a viagem ficou com esse início."""
+    t = time.time()
+    for valor in [e.get(k) for e in estados[:1] for k in ("gps_as_of", "timestamp")] + [e.get("timestamp") for e in estados[1:]]:
+        if not isinstance(valor, (int, float)) or isinstance(valor, bool) or valor <= 0:
+            continue
+        if valor > 10**11:
+            valor /= 1000
+        if t - 3600 <= valor <= t + 600:
+            return iso(datetime.fromtimestamp(int(valor), timezone.utc))
+    return iso(agora())
 
 
 def registar_saude_bateria(vin, l):
@@ -446,6 +457,7 @@ def main():
     signal.signal(signal.SIGTERM, _sair)
     signal.signal(signal.SIGINT, _sair)
     c.init_db()
+    c.reparar_datas_invalidas()
     print("recolha: a arrancar", flush=True)
     while not _parar:
         try:

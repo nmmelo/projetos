@@ -549,3 +549,22 @@ usa `/api/recolha`. Essa resposta só tinha o estado e a bateria. Passa a devolv
 posição, a mudança, o estado e a potência da carga e desde quando está parado, da última leitura da recolha. Três
 colunas novas em `estado_veiculo` (`autonomia_km`, `carga_estado`, `carga_kw`), criadas no arranque. O portal aplica
 estes valores à viatura quando a leitura é mais recente do que a que tem.
+
+---
+
+## 38. Viagem com início em 1943 (hora do GPS inválida)
+
+**Pergunta:**
+> O Tesla fez uma viagem até Fátima, mas o módulo Tesla do portal não a registou
+
+**Resposta:**
+A recolha registou a viagem (iniciada às 07:42, fechada às 09:14 com 142,1 km), mas o início ficou em 1943-11-30:
+o gateway usava como hora da leitura o `gps_as_of` da Tesla, que veio inválido. Com essa data, a viagem ficava fora
+de todos os filtros por data (lista, `/trips` e a cópia do portal).
+
+- **Correção:** a hora da leitura (`hora_leitura`) só usa o `gps_as_of` ou o `timestamp` da Tesla se for de agora
+  (há menos de 1 h, até 10 min à frente); senão usa a hora atual.
+- **Reparação:** no arranque, `reparar_datas_invalidas` corrige as viagens e os carregamentos com datas antes de 2010:
+  o início passa a ser o primeiro ponto com data válida (ou o fim), os pontos inválidos ficam com essa hora e o fim
+  inválido passa a ser o último ponto válido. Fica no log (WARNING, recolha). Depois, o portal copia-as na próxima
+  atualização.

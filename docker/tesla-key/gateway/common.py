@@ -1265,6 +1265,30 @@ def viagens_vazias(vin=None):
     return r
 
 
+def reparar_datas_invalidas(limite="2010-01-01"):
+    """Repara os registos com uma data impossível (antes de 2010), vinda de uma hora do GPS inválida da Tesla:
+    o início de uma viagem passa a ser o seu primeiro ponto com data válida (ou o fim), os pontos inválidos ficam
+    com essa hora, o fim inválido passa a ser o último ponto válido (ou o início); o mesmo nos carregamentos.
+    Sem isto a viagem fica fora dos filtros por data (lista, /trips e cópia do portal). Devolve o número reparado."""
+    n = 0
+    with db() as c:
+        for tabela, filhos, chave in (("viagens", "pontos", "viagem_id"), ("carregamentos", "carregamento_pontos", "carregamento_id")):
+            for r in c.execute(f"SELECT id, inicio, fim FROM {tabela} WHERE inicio < ? OR (fim IS NOT NULL AND fim < ?)",
+                               (limite, limite)).fetchall():
+                validos = c.execute(f"SELECT MIN(ts), MAX(ts) FROM {filhos} WHERE {chave}=? AND ts >= ?", (r["id"], limite)).fetchone()
+                inicio = r["inicio"] if r["inicio"] >= limite else (validos[0] or (r["fim"] if r["fim"] and r["fim"] >= limite else None))
+                fim = r["fim"] if r["fim"] is None or r["fim"] >= limite else (validos[1] or inicio)
+                if not inicio:
+                    continue
+                c.execute(f"UPDATE {filhos} SET ts=? WHERE {chave}=? AND ts < ?", (inicio, r["id"], limite))
+                c.execute(f"UPDATE {tabela} SET inicio=?, fim=? WHERE id=?", (inicio, fim, r["id"]))
+                log("WARNING", "recolha", f"{tabela[:-1]} {r['id']}: data inválida da Tesla ({r['inicio'][:10]}) reparada para {inicio[:19]}")
+                n += 1
+        c.execute("DELETE FROM bateria_saude WHERE ts < ?", (limite,))
+        c.execute("UPDATE estado_veiculo SET ts=NULL WHERE ts < ?", (limite,))
+    return n
+
+
 def apagar_viagens_vazias(vin=None):
     """Apaga as viagens vazias (com os pontos e o percurso). Faz um backup antes. Devolve o número apagado."""
     w, a = _sql_vazias()
