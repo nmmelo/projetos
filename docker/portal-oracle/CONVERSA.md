@@ -873,3 +873,10 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** O "em dia" é lido no momento (o `git status` como o utilizador do sistema funciona); a linha "origem verificada" é o resultado guardado do último fetch automático, que só voltava a correr 5 minutos depois. Depois de um erro, o fetch automático passa a tentar de novo ao fim de 1 minuto (lista e página do repositório). Se o "cannot change to" se repetir, o erro guardado e a saída do botão ⟳ Fetch mostram as permissões (modo, dono, ACL) de cada pasta até ao clone, para se ver onde falha.
 
+## 92. "ansible não instalado", mas está instalado
+
+**Pergunta:**
+> diz que o ansible não está instalado, mas está, git version 2.43.0 ansible não instalado 🛠 Preparação do servidor
+
+**Resposta:** O portal encontrava o `ansible-playbook`, mas o `ansible-playbook --version` falhava no serviço e a página dizia "não instalado". Causa provável: o serviço corre sem locale UTF-8 (o ansible-core recusa-se a arrancar: "Ansible requires the locale encoding to be UTF-8") e com um HOME sem escrita (`~/.ansible`). O ansible passa a correr sempre com `LC_ALL=C.UTF-8` e, com o utilizador do portal, com `ANSIBLE_HOME`/`ANSIBLE_LOCAL_TEMP` em `data/ansible`. Se ainda assim falhar, a lista e a Preparação do servidor mostram "ansible com erro: <mensagem do ansible>" em vez de "não instalado".
+

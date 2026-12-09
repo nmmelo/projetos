@@ -55,12 +55,33 @@ def ferramentas() -> dict:
             if out["git"] else ""
     except (OSError, subprocess.SubprocessError):
         out["git_versao"] = ""
-    try:
-        out["ansible_versao"] = subprocess.run([out["ansible-playbook"], "--version"], capture_output=True, text=True,
-                                               timeout=30).stdout.splitlines()[0] if out["ansible-playbook"] else ""
-    except (OSError, subprocess.SubprocessError, IndexError):
-        out["ansible_versao"] = ""
+    out["ansible_versao"], out["ansible_erro"] = "", ""
+    if out["ansible-playbook"]:
+        try:
+            # o servico do portal costuma ter LANG vazio e um HOME sem escrita: o ansible recusa-se a arrancar
+            p = subprocess.run([out["ansible-playbook"], "--version"], capture_output=True, text=True, timeout=60,
+                               env=ambiente_ansible())
+            if p.returncode == 0 and p.stdout.strip():
+                out["ansible_versao"] = p.stdout.splitlines()[0]
+            else:
+                out["ansible_erro"] = ((p.stderr or p.stdout).strip().splitlines() or [f"código {p.returncode}"])[-1][:300]
+        except (OSError, subprocess.SubprocessError) as exc:
+            out["ansible_erro"] = str(exc)[:300]
     return out
+
+
+def ambiente_ansible(base: dict | None = None) -> dict:
+    """Ambiente para correr o ansible com o utilizador do portal: locale UTF-8 e pastas de trabalho em data/ansible."""
+    env = dict(base if base is not None else {k: v for k, v in os.environ.items() if k in ("PATH", "TZ", "USER", "HOME")})
+    env.update(LC_ALL="C.UTF-8", LANG="C.UTF-8", ANSIBLE_NOCOLOR="1", ANSIBLE_FORCE_COLOR="0")
+    casa = os.path.join(settings.DATA_DIR, "ansible")
+    try:
+        os.makedirs(os.path.join(casa, "tmp"), exist_ok=True)
+        env.update(ANSIBLE_HOME=casa, ANSIBLE_LOCAL_TEMP=os.path.join(casa, "tmp"))
+    except OSError:
+        pass
+    env["PATH"] = os.path.dirname(sys.executable) + ":" + env.get("PATH", "/usr/local/bin:/usr/bin:/bin")
+    return env
 
 
 # ============================================================================ repositorios (BD)
@@ -181,6 +202,8 @@ class _Ctx:
         self.env.update(GIT_TERMINAL_PROMPT="0", LC_ALL="C.UTF-8", LANG="C.UTF-8", GIT_EDITOR="true", ANSIBLE_FORCE_COLOR="0",
                         ANSIBLE_NOCOLOR="1", PYTHONUNBUFFERED="1")
         self.env["PATH"] = os.path.dirname(sys.executable) + ":" + self.env.get("PATH", "/usr/bin:/bin")
+        if not r.get("utilizador_so"):      # com sudo -u -H o ansible usa o HOME desse utilizador
+            self.env = ambiente_ansible(self.env)
         if r.get("autor_nome"):
             self.env.update(GIT_AUTHOR_NAME=r["autor_nome"], GIT_COMMITTER_NAME=r["autor_nome"])
         if r.get("autor_email"):
@@ -763,8 +786,7 @@ def _vault_cli(r: dict, args: list, entrada: bytes = b"") -> bytes:
         os.write(wp, crypto.decrypt(r["vault_enc"]).encode() + b"\n")
         os.close(wp)
         wp = -1
-        env = {**{k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "LANG", "TZ")}, "LC_ALL": "C.UTF-8",
-               "ANSIBLE_NOCOLOR": "1"}
+        env = ambiente_ansible()
         p = subprocess.run([av] + args + ["--vault-password-file", f"/dev/fd/{rp}"], input=entrada, capture_output=True,
                            timeout=60, pass_fds=(rp,), env=env, cwd=r["pasta"])
     finally:
@@ -1128,8 +1150,9 @@ def preparacao() -> dict:
     item("cliente SSH (repositórios por SSH)", bool(shutil.which("ssh")), shutil.which("ssh") or "não encontrado",
          inst_pkg(ssh_pkg), aviso=True)
     ans = fz["ansible-playbook"]
-    item("ansible-core (ansible-playbook, ansible-vault, ansible-inventory)", bool(ans and fz["ansible-vault"]),
-         (fz["ansible_versao"] + f" — {os.path.dirname(ans)}") if ans else "não encontrado",
+    item("ansible-core (ansible-playbook, ansible-vault, ansible-inventory)", bool(ans and fz["ansible-vault"] and fz["ansible_versao"]),
+         (fz["ansible_versao"] + f" — {os.path.dirname(ans)}") if ans and fz["ansible_versao"] else
+         (f"{ans} não arranca: {fz['ansible_erro']}" if ans else "não encontrado (venv do portal nem PATH)"),
          atualizar if docker else f"{atualizar}   # ou: " + inst_pkg("ansible-core"))
     try:
         import yaml  # noqa: F401

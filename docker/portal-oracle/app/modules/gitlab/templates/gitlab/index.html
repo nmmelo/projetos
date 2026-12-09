@@ -8,7 +8,7 @@
   <a href="{{ url_for('gitlab.preparar') }}"><b>Ver o que falta e os comandos a executar</b></a></div>{% endif %}
 <div class="gl-fz">
   <span class="tag {{ 'ok' if fz.git else 'bad' }}" translate="no">{{ fz.git_versao or 'git não instalado' }}</span>
-  <span class="tag {{ 'ok' if fz['ansible-playbook'] else 'warn' }}" translate="no">{{ fz.ansible_versao or 'ansible não instalado' }}</span>
+  <span class="tag {{ 'ok' if fz.ansible_versao else 'warn' }}" translate="no" title="{{ fz['ansible-playbook'] or '' }}">{{ fz.ansible_versao or ('ansible com erro: ' ~ fz.ansible_erro if fz['ansible-playbook'] else 'ansible não instalado') }}</span>
   <a class="btn" href="{{ url_for('gitlab.preparar') }}">🛠 Preparação do servidor</a>
 </div>
 {% if not repos %}
