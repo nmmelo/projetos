@@ -641,7 +641,11 @@ gerir_gitlab() {   # --gitlab NOME on UTILIZADOR | off | status
             [[ $u =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || erro "indique o utilizador do sistema: $0 --gitlab $NOME on <utilizador>"
             id "$u" >/dev/null 2>&1 || erro "o utilizador '$u' nao existe neste servidor"
             for c in git tee mkdir mv rm; do c=$(command -v "$c") && cmds+=("$c"); done
-            for c in ansible-playbook ansible-vault ansible-inventory ansible-lint; do [[ -x $DIR/.venv/bin/$c ]] && cmds+=("$DIR/.venv/bin/$c"); done
+            # ansible do venv do portal (requirements.txt) e/ou do sistema (apt/dnf install ansible-core)
+            for c in ansible-playbook ansible-vault ansible-inventory ansible-lint; do
+                [[ -x $DIR/.venv/bin/$c ]] && cmds+=("$DIR/.venv/bin/$c")
+                c=$(command -v "$c" 2>/dev/null) && [[ $c != "$DIR/.venv/"* ]] && cmds+=("$c")
+            done
             tmp=$(mktemp)
             {
                 echo "# Portal Oracle '$NOME': o portal ($UTIL) corre o git e o ansible como '$u' (modulo GitLab)."

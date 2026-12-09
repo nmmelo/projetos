@@ -837,3 +837,10 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** O portal e o sudo já estão bem: o GitLab recebeu o token e recusou. Um 403 (e não 401) quer dizer que o token é válido mas o seu dono não tem acesso ao código: não é membro do projeto/grupo, tem só o papel Guest/Minimal (clonar precisa de Reporter; publicar, de Developer, ou Maintainer em branches protegidos), ou o token não tem o âmbito `read_repository`/`write_repository` (`read_api` não chega). Com token, o "Utilizador do GitLab" não importa: conta o dono do token. Novo **Testar acesso** (repositório por clonar, e 🔑 na barra): `git ls-remote` e a API do GitLab (`personal_access_tokens/self`, `user`, `projects/:id`) mostram o nome e os âmbitos do token, a quem pertence e o papel no projeto; o mesmo diagnóstico aparece sozinho quando um clone, fetch ou publicar falha com 401/403.
 
+## 87. Ansible do sistema: "apt install ansible-core"
+
+**Pergunta:**
+> apt install ansible-core
+
+**Resposta:** Serve. O portal procura o `ansible-playbook`/`ansible-vault`/`ansible-inventory` primeiro no venv (requirements.txt) e depois no PATH (`/usr/bin`, do apt). As verificações já funcionavam assim; desencriptar/cifrar ficheiros vault usava só a biblioteca do venv e passa a usar também o `ansible-vault` do sistema (`decrypt`/`encrypt --output -`, texto pelo stdin, password por um pipe `/dev/fd/N`, sem ficheiros temporários nem sudo). O `instalar.sh --gitlab ... on <utilizador>` inclui no sudoers os `ansible-*` do venv e os do sistema: voltar a corrê-lo depois do `apt install`.
+

@@ -719,19 +719,47 @@ def ler(r: dict, rel: str, desencriptar: bool = False) -> dict:
 
 
 def _vault_lib(r: dict):
-    """VaultLib do ansible-core (venv do portal) com a password do repositorio: cifrar/decifrar sem ficheiros nem sudo."""
+    """VaultLib do ansible-core do venv do portal; None se nao estiver la (ex. ansible-core do apt/dnf)."""
     if not r.get("vault_enc"):
         raise ErroGit("Defina a password do vault na configuração do repositório.")
     try:
         from ansible.parsing.vault import VaultLib, VaultSecret
     except ImportError:
-        raise ErroGit("O ansible-core não está instalado no venv do portal (./instalar.sh --atualizar <instância>).") from None
+        return None
     return VaultLib([("default", VaultSecret(crypto.decrypt(r["vault_enc"]).encode()))])
+
+
+def _vault_cli(r: dict, args: list, entrada: bytes = b"") -> bytes:
+    """ansible-vault do sistema (apt/dnf), como o utilizador do portal: a password vai num pipe (/dev/fd/N), o texto
+    pelo stdin/stdout; sem ficheiros temporarios nem sudo (so le o ficheiro do repositorio, que o portal le)."""
+    av = ferramentas()["ansible-vault"]
+    if not av:
+        raise ErroGit("O ansible não está instalado no servidor do portal: ./instalar.sh --atualizar <instância> "
+                      "(ansible-core no venv) ou apt/dnf install ansible-core.")
+    rp, wp = os.pipe()
+    try:
+        os.write(wp, crypto.decrypt(r["vault_enc"]).encode() + b"\n")
+        os.close(wp)
+        wp = -1
+        env = {**{k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "LANG", "TZ")}, "LC_ALL": "C.UTF-8",
+               "ANSIBLE_NOCOLOR": "1"}
+        p = subprocess.run([av] + args + ["--vault-password-file", f"/dev/fd/{rp}"], input=entrada, capture_output=True,
+                           timeout=60, pass_fds=(rp,), env=env, cwd=r["pasta"])
+    finally:
+        os.close(rp)
+        if wp >= 0:
+            os.close(wp)
+    if p.returncode != 0:
+        raise ErroGit("ansible-vault: " + p.stderr.decode(errors="replace").strip()[-400:])
+    return p.stdout
 
 
 def vault_decifrar(r: dict, dados: bytes) -> str:
     try:
-        return _vault_lib(r).decrypt(dados).decode("utf-8", errors="replace")
+        lib = _vault_lib(r)
+        if lib is None:
+            return _vault_cli(r, ["decrypt", "--output", "-"], dados).decode("utf-8", errors="replace")
+        return lib.decrypt(dados).decode("utf-8", errors="replace")
     except ErroGit:
         raise
     except Exception as exc:  # noqa: BLE001 - AnsibleError (password errada, formato)
@@ -740,7 +768,10 @@ def vault_decifrar(r: dict, dados: bytes) -> str:
 
 def vault_cifrar(r: dict, texto: str) -> bytes:
     try:
-        return _vault_lib(r).encrypt(texto.encode("utf-8"))
+        lib = _vault_lib(r)
+        if lib is None:
+            return _vault_cli(r, ["encrypt", "--output", "-"], texto.encode("utf-8"))
+        return lib.encrypt(texto.encode("utf-8"))
     except ErroGit:
         raise
     except Exception as exc:  # noqa: BLE001

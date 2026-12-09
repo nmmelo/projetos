@@ -829,7 +829,7 @@ Módulo **GitLab** (desligado por omissão: Configuração → Módulos). Reposi
 
 Permissões: acesso ao módulo (ver), `gitlab.editar`, `gitlab.publicar`, `gitlab.ansible` (verificações e desencriptar vault), `gitlab.gerir` (repositórios e credenciais).
 
-Instalação: o `git` e o cliente SSH vêm do `instalar.sh` / Dockerfile; o `ansible-core` e o `pyyaml` vêm do `requirements.txt` (venv do portal: `sudo ./instalar.sh --atualizar <instância>`).
+Instalação: o `git` e o cliente SSH vêm do `instalar.sh` / Dockerfile; o `ansible-core` e o `pyyaml` vêm do `requirements.txt` (venv do portal: `sudo ./instalar.sh --atualizar <instância>`). Também serve o do sistema (`apt install ansible-core` / `dnf install ansible-core`): o portal usa o do venv se existir, senão o do PATH; com utilizador do sistema, voltar a correr `--gitlab <instância> on <utilizador>` para o sudoers incluir `/usr/bin/ansible-*`.
 
 ![GitLab - editor](docs/gitlab-editor.png)
 
