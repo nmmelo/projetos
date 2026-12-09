@@ -825,6 +825,7 @@ Módulo **GitLab** (desligado por omissão: Configuração → Módulos). Reposi
 | Branches | Mudar de branch (locais e da origem), criar a partir do atual (vai para o GitLab no primeiro Publicar). |
 | Ansible | `ansible-playbook --syntax-check`, `--list-tasks`, `--list-hosts` (no playbook aberto) e `ansible-inventory --graph` com o inventário e o vault do repositório. |
 | Registo | Clone, fetch, pull, publicar e verificações correm em segundo plano com a saída na página (tabela `git_ops`). |
+| Testar acesso | `git ls-remote` e a API do GitLab: nome, âmbitos e validade do token, dono do token e papel no projeto (Reporter para clonar; Developer/Maintainer para publicar). Aparece sozinho quando um clone, fetch ou publicar falha com 401/403. |
 
 Permissões: acesso ao módulo (ver), `gitlab.editar`, `gitlab.publicar`, `gitlab.ansible` (verificações e desencriptar vault), `gitlab.gerir` (repositórios e credenciais).
 

@@ -829,3 +829,11 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** Com o portal a correr, o SQLite apaga o `-wal` entre a listagem e o `chown -R`, e o `set -e` parava a atualização. O `instalar.sh` passa a mudar o dono só dos ficheiros que não são do utilizador de serviço (`find -ignore_readdir_race ... -exec chown`), ignora os que desaparecem a meio e no fim avisa se ficou algum com outro dono. Voltar a correr o `--atualizar` (que também reaplica a ACL do módulo GitLab).
 
+## 86. GitLab: "You are not allowed to download code from this project" (403)
+
+**Pergunta:**
+> remote: You are not allowed to download code from this project.
+> fatal: unable to access 'https://<servidor>/<grupo>/ansible.git/': The requested URL returned error: 403
+
+**Resposta:** O portal e o sudo já estão bem: o GitLab recebeu o token e recusou. Um 403 (e não 401) quer dizer que o token é válido mas o seu dono não tem acesso ao código: não é membro do projeto/grupo, tem só o papel Guest/Minimal (clonar precisa de Reporter; publicar, de Developer, ou Maintainer em branches protegidos), ou o token não tem o âmbito `read_repository`/`write_repository` (`read_api` não chega). Com token, o "Utilizador do GitLab" não importa: conta o dono do token. Novo **Testar acesso** (repositório por clonar, e 🔑 na barra): `git ls-remote` e a API do GitLab (`personal_access_tokens/self`, `user`, `projects/:id`) mostram o nome e os âmbitos do token, a quem pertence e o papel no projeto; o mesmo diagnóstico aparece sozinho quando um clone, fetch ou publicar falha com 401/403.
+

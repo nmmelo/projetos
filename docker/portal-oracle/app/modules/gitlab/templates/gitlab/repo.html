@@ -7,7 +7,8 @@
 
 <div id="naoClonado" class="card" hidden>
   <p>O repositório ainda não está clonado em <code translate="no">{{ r.pasta }}</code>.</p>
-  {% if pode_publicar %}<button class="primary" id="btClonar">Clonar agora</button>{% endif %}
+  {% if pode_publicar %}<button class="primary" id="btClonar">Clonar agora</button>
+  <button class="btn" id="btTestar" title="git ls-remote e a API do GitLab: dono do token, âmbitos e papel no projeto">Testar acesso</button>{% endif %}
 </div>
 
 <div id="glBarra" class="gl-barra" hidden>
@@ -17,6 +18,7 @@
   <span class="gl-esp"></span>
   <small class="muted" id="ultimoCommit"></small>
   <button class="btn" id="btFetch" title="Ver se há novidades na origem (git fetch)">⟳ Fetch</button>
+  {% if pode_publicar %}<button class="btn" id="btTestar2" title="Testar o acesso: git ls-remote e a API do GitLab (dono do token, âmbitos, papel no projeto)">🔑</button>{% endif %}
   {% if pode_publicar %}<button class="btn" id="btPull" title="Trazer os commits da origem (git pull)">↓ Pull</button>
   <button class="btn primary" id="btPublicar" title="Commit + push para o GitLab">↑ Publicar</button>{% endif %}
 </div>
@@ -425,6 +427,8 @@
   $('btFetch').onclick = () => lancar({op: 'fetch'}, 'Fetch');
   if ($('btPull')) $('btPull').onclick = pull;
   if ($('btClonar')) $('btClonar').onclick = () => lancar({op: 'clonar'}, T('Clonar'));
+  if ($('btTestar2')) $('btTestar2').onclick = () => lancar({op: 'testar'}, T('Testar acesso'));
+  if ($('btTestar')) $('btTestar').onclick = () => lancar({op: 'testar'}, T('Testar acesso'));
 
   if ($('btPublicar')) $('btPublicar').onclick = async () => {
     if (sujos().length) {

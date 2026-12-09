@@ -226,7 +226,7 @@ def _git(r: dict, args: list, ctx: _Ctx | None = None, timeout: int = 120, cwd: 
     ctx = ctx or _Ctx(r)
     try:
         base = ["git", "-c", f"safe.directory={r['pasta']}", "-c", "core.quotepath=off"] + ctx.git_cfg
-        if not os.path.isdir(os.path.join(r["pasta"], ".git")) and args and args[0] == "clone":
+        if args and (args[0] == "clone" or args[0] == "ls-remote" and not os.path.isdir(os.path.join(r["pasta"], ".git"))):
             cmd = base + args
         else:
             cmd = base + ["-C", r["pasta"]] + args
@@ -351,6 +351,7 @@ def op_clonar(r, linha):
                           f"(ACL em data/git; o --status diz se {u} já consegue escrever lá). Alternativa sem ACL: "
                           f"'sudo install -d -o {u} -g {u} -m 0755 /srv/ansible' e, na configuração do repositório, "
                           f"pasta /srv/ansible/{os.path.basename(p)}.")
+        _diagnostico_se_acesso(r, linha, out)
         raise ErroGit(_explicar(out) or f"git clone terminou com o código {rc}")
     _estado(r["id"], fetch_em=store.now(), fetch_erro="")
     linha("clonado.")
@@ -388,6 +389,7 @@ def op_fetch(r, linha):
     rc, out = _passo(r, linha, ["fetch", "--prune", "origin"], falha_ok=True, timeout=300)
     _estado(r["id"], fetch_em=store.now(), fetch_erro="" if rc == 0 else (_explicar(out) or out.strip()[-300:]))
     if rc != 0:
+        _diagnostico_se_acesso(r, linha, out)
         raise ErroGit(_explicar(out) or "fetch falhou")
     st = status(r)
     linha(f"{st['branch']}: {st['behind']} commit(s) por puxar, {st['ahead']} por enviar")
@@ -436,6 +438,7 @@ def op_publicar(r, linha, mensagem: str, ficheiros: list):
     if rc != 0:
         if "rejected" in out or "non-fast-forward" in out or "fetch first" in out:
             raise ErroGit("A origem tem commits que não estão aqui: faça Pull primeiro (o commit local fica guardado).")
+        _diagnostico_se_acesso(r, linha, out)
         raise ErroGit(_explicar(out) or "push falhou (o commit local fica guardado: tente publicar de novo)")
     _estado(r["id"], fetch_em=store.now(), fetch_erro="")
     linha("publicado.")
@@ -478,10 +481,107 @@ def op_ansible(r, linha, tipo: str, alvo: str):
         ctx.fechar()
 
 
+# ============================================================================ diagnostico do acesso (API do GitLab)
+NIVEIS = {0: "sem acesso", 5: "Minimal", 10: "Guest", 15: "Planner", 20: "Reporter", 30: "Developer", 40: "Maintainer", 50: "Owner"}
+
+
+def _api_gitlab(r: dict, caminho: str):
+    import ssl
+    import urllib.error
+    import urllib.request
+    m = re.match(r"^(https?://[^/]+)/(.+?)(?:\.git)?/?$", r["url"])
+    if not m:
+        raise ErroGit("o diagnóstico só funciona com endereços https://")
+    ctx = ssl.create_default_context()
+    if not r.get("tls_verificar", 1):
+        ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+    cab = {"Accept": "application/json"}
+    if r.get("auth_tipo") == "token" and r.get("token_enc"):
+        cab["PRIVATE-TOKEN"] = crypto.decrypt(r["token_enc"])
+    req = urllib.request.Request(m.group(1) + "/api/v4/" + caminho.replace("{projeto}", urllib.request.quote(m.group(2), safe="")),
+                                 headers=cab)
+    try:
+        with urllib.request.urlopen(req, timeout=20, context=ctx) as resp:
+            return resp.status, json.loads(resp.read().decode() or "null")
+    except urllib.error.HTTPError as exc:
+        try:
+            corpo = json.loads(exc.read().decode() or "null")
+        except ValueError:
+            corpo = None
+        return exc.code, corpo
+
+
+def diagnostico(r: dict) -> list[str]:
+    """Quem e o dono do token, que ambitos tem e que papel tem no projeto (API v4 do GitLab)."""
+    out = []
+    if r.get("auth_tipo") != "token" or not r.get("token_enc"):
+        return ["(diagnóstico pela API só com autenticação por token)"]
+    try:
+        st, tok = _api_gitlab(r, "personal_access_tokens/self")
+        if st == 200 and isinstance(tok, dict):
+            out.append(f"token: '{tok.get('name')}', âmbitos {', '.join(tok.get('scopes') or []) or '-'}, "
+                       f"expira {tok.get('expires_at') or 'nunca'}{'' if tok.get('active', True) else ', INATIVO'}")
+            if not {"read_repository", "write_repository", "api"} & set(tok.get("scopes") or []):
+                out.append("  -> falta o âmbito read_repository (e write_repository para publicar)")
+        elif st == 401:
+            return out + ["token recusado pelo GitLab (401): inválido, expirado ou revogado"]
+        st, u = _api_gitlab(r, "user")
+        if st == 200 and isinstance(u, dict):
+            out.append(f"utilizador do token: {u.get('username')}" + (" (bot de projeto/grupo)" if u.get("bot") else ""))
+            if r.get("git_user") and u.get("username") and r["git_user"] not in (u["username"], "oauth2"):
+                out.append(f"  (o campo 'Utilizador do GitLab' diz {r['git_user']}: com token não importa, conta o dono do token)")
+        st, pr = _api_gitlab(r, "projects/{projeto}")
+        if st == 200 and isinstance(pr, dict):
+            perm = pr.get("permissions") or {}
+            nv = max((perm.get("project_access") or {}).get("access_level", 0), (perm.get("group_access") or {}).get("access_level", 0))
+            out.append(f"projeto {pr.get('path_with_namespace')}: visibilidade {pr.get('visibility')}, papel do token "
+                       f"{NIVEIS.get(nv, nv)} ({nv}); branch por omissão {pr.get('default_branch')}")
+            if nv < 20:
+                out.append("  -> para clonar é preciso pelo menos Reporter; para publicar, Developer (Maintainer em branches protegidos)")
+            elif nv < 30:
+                out.append("  -> chega para clonar e pull; para publicar é preciso Developer ou Maintainer")
+            if pr.get("repository_access_level") == "private" and nv < 20:
+                out.append("  -> o repositório do projeto está restrito a membros")
+        elif st == 404:
+            out.append("projeto não encontrado com este token (404): o dono do token não é membro do projeto nem do grupo, "
+                       "ou o endereço está errado")
+        elif st:
+            out.append(f"projeto: resposta {st} da API")
+    except ErroGit as exc:
+        out.append(str(exc))
+    except Exception as exc:  # noqa: BLE001 - rede, TLS
+        out.append(f"API do GitLab indisponível: {exc}")
+    return out
+
+
+def _diagnostico_se_acesso(r: dict, linha, out: str) -> None:
+    o = out.lower()
+    if any(x in o for x in ("error: 403", "error: 401", "not allowed to", "authentication failed", "access denied")):
+        linha("--- diagnóstico do acesso (API do GitLab) ---")
+        for x in diagnostico(r):
+            linha(x)
+
+
+def op_testar(r, linha):
+    linha(f"$ git ls-remote {r['url']}")
+    rc, out = _git(r, ["ls-remote", "--heads", r["url"]], timeout=60, cwd="/")
+    linha(out.rstrip() or "(sem output)")
+    linha("--- diagnóstico do acesso (API do GitLab) ---")
+    for x in diagnostico(r):
+        linha(x)
+    if rc != 0:
+        raise ErroGit(_explicar(out) or "sem acesso ao repositório")
+    linha("acesso de leitura OK.")
+
+
 def _explicar(out: str) -> str:
     o = out.lower()
     if "cannot exec" in o:
         return "O git não conseguiu executar um programa auxiliar (/tmp com noexec?): " + out.strip().splitlines()[0][:200]
+    if "not allowed to download code" in o or "not allowed to push code" in o or "error: 403" in o or "returned error: 403" in o:
+        return ("O GitLab aceitou o token mas recusou o acesso ao projeto (403): o dono do token não é membro do projeto/grupo "
+                "ou tem só o papel Guest/Minimal (para ler é preciso Reporter; para publicar, Developer ou Maintainer se o "
+                "branch for protegido), ou o token não tem o âmbito read_repository/write_repository. Ver o diagnóstico acima.")
     if "authentication failed" in o or "invalid username or password" in o or "http basic: access denied" in o:
         return "Autenticação recusada pelo GitLab: confirme o utilizador e o token (Personal/Project Access Token com read_repository / write_repository)."
     if "could not read username" in o or "terminal prompts disabled" in o:

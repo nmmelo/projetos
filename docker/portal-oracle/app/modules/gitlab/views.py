@@ -186,7 +186,7 @@ def api_op(rid):
     d = request.get_json(silent=True) or {}
     op = d.get("op")
     try:
-        if op in ("fetch", "pull", "publicar", "clonar"):
+        if op in ("fetch", "pull", "publicar", "clonar", "testar"):
             if not g.user.can("gitlab.publicar") and not (op == "fetch" and g.user.can(MODULO.acesso)):
                 abort(403)
         elif op == "ansible":
@@ -199,6 +199,8 @@ def api_op(rid):
             oid = gitrepo.lancar(rid, "clone", f"Clonar {r['url']} ({r['branch']})", u, gitrepo.op_clonar)
         elif op == "fetch":
             oid = gitrepo.lancar(rid, "fetch", "Fetch da origem", u, gitrepo.op_fetch)
+        elif op == "testar":
+            oid = gitrepo.lancar(rid, "testar", "Testar o acesso ao GitLab", u, gitrepo.op_testar)
         elif op == "pull":
             oid = gitrepo.lancar(rid, "pull", "Pull", u, gitrepo.op_pull)
         elif op == "publicar":
