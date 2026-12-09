@@ -36,6 +36,39 @@ def index():
     return render_template("gitlab/index.html", repos=repos, fz=gitrepo.ferramentas(), prep=gitrepo.preparacao())
 
 
+_limpo = False
+
+
+@bp.before_app_request
+def _limpar_uma_vez():
+    global _limpo
+    if not _limpo:
+        _limpo = True
+        try:
+            gitrepo.limpar_registos_inventario()
+        except Exception:  # noqa: BLE001 - BD ainda sem a tabela
+            _limpo = False
+
+
+@bp.route("/<int:rid>/inventario")
+@auth.requires("gitlab.gerir")
+def inventario(rid):
+    return render_template("gitlab/inventario.html", r=_repo(rid))
+
+
+@bp.route("/<int:rid>/api/inventario")
+@auth.requires("gitlab.gerir")
+def api_inventario(rid):
+    r = _repo(rid, True)
+    try:
+        h = request.args.get("host")
+        if h:
+            return jsonify(ok=True, **gitrepo.inventario_host(r, h, request.args.get("mostrar") == "1"))
+        return jsonify(ok=True, **gitrepo.inventario_grupos(r))
+    except gitrepo.ErroGit as exc:
+        return _erro(exc)
+
+
 @bp.route("/preparar")
 @auth.requires(MODULO.acesso)
 def preparar():
@@ -219,8 +252,7 @@ def api_op(rid):
             oid = gitrepo.lancar(rid, "publicar", f"Publicar: {msg[:200]}", u, gitrepo.op_publicar, msg[:2000], fs)
         else:
             tipo, alvo = str(d.get("tipo") or ""), str(d.get("alvo") or "")
-            if tipo != "inventario":
-                gitrepo._caminho(r, alvo)
+            gitrepo._caminho(r, alvo)
             oid = gitrepo.lancar(rid, "ansible", f"Ansible {tipo} {alvo}".strip(), u, gitrepo.op_ansible, tipo, alvo)
         return jsonify(ok=True, id=oid)
     except gitrepo.ErroGit as exc:

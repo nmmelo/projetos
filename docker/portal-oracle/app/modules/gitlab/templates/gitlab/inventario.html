@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}GitLab · {{ r.nome }} · Inventário{% endblock %}
+{% block content %}
+<div class="modulo-head"><h1>Inventário <small class="muted" translate="no">{{ r.nome }} · {{ r.inventario or '(não definido)' }}</small></h1>
+  <div class="buttons"><a class="btn" href="{{ url_for('gitlab.repo', rid=r.id) }}">← Editor</a>
+  <a class="btn" href="{{ url_for('gitlab.config', rid=r.id) }}">⚙ Configuração</a></div></div>
+<p class="hint">Grupos e hosts do inventário (<code>ansible-inventory --list</code>, sem variáveis) e as variáveis de um host de cada vez
+  (<code>--host</code>), com o vault do repositório. Valores sensíveis (password, token, key, hash…) escondidos; nada fica guardado no registo.</p>
+
+<div class="gl-inv">
+  <section class="card gl-inv-lado">
+    <input id="filtro" type="search" placeholder="Filtrar hosts e grupos…" aria-label="Filtrar">
+    <div id="arv" class="gl-lista"><p class="muted small">A ler o inventário…</p></div>
+  </section>
+  <section class="card gl-inv-main">
+    <div class="gl-inv-h"><h2 id="hTitulo">Escolha um host</h2>
+      <label class="inline small" id="lMostrar" hidden><input type="checkbox" id="mostrar"> mostrar valores sensíveis</label></div>
+    <div id="hInfo" class="small muted"></div>
+    <table class="table" id="tVars" hidden><thead><tr><th>Variável</th><th>Valor</th></tr></thead><tbody></tbody></table>
+  </section>
+</div>
+<script>
+(() => {
+  'use strict';
+  const API = "{{ url_for('gitlab.api_inventario', rid=r.id) }}";
+  const T = s => (window.t ? window.t(s) : s);
+  const $ = s => document.getElementById(s);
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  let INV = null, atual = null;
+  const abertos = new Set(['all']);
+
+  async function carregar() {
+    const j = await (await fetch(API)).json().catch(() => ({ok: false, erro: 'erro'}));
+    if (!j.ok) { $('arv').innerHTML = `<p class="c-bad small">${esc(j.erro)}</p>`; return; }
+    INV = j; desenhar();
+  }
+
+  function desenhar() {
+    const f = $('filtro').value.trim().toLowerCase();
+    if (f) {
+      const hs = INV.hosts.filter(h => h.toLowerCase().includes(f));
+      const gs = Object.keys(INV.grupos).filter(g => g.toLowerCase().includes(f));
+      $('arv').innerHTML = gs.map(g => `<div class="gl-no dir" data-g="${esc(g)}"><span class="ic">▸</span><span class="nm">@${esc(g)}</span>` +
+        `<small class="muted" style="margin-left:6px">${INV.grupos[g].hosts.length}</small></div>`).join('') +
+        hs.map(h => no(h, 0)).join('') || `<p class="muted small" style="padding:8px">${T('Nada encontrado.')}</p>`;
+      return;
+    }
+    const linhas = [];
+    const visto = new Set();
+    (function grupo(g, nivel) {
+      if (visto.has(g + ':' + nivel) || nivel > 12) return; visto.add(g + ':' + nivel);
+      const d = INV.grupos[g] || {hosts: [], filhos: []}, ab = abertos.has(g);
+      const n = d.hosts.length + d.filhos.length;
+      linhas.push(`<div class="gl-no dir" data-g="${esc(g)}" style="padding-left:${8 + nivel * 14}px"><span class="ic">${n ? (ab ? '▾' : '▸') : '·'}</span>` +
+        `<span class="nm">@${esc(g)}</span><small class="muted" style="margin-left:6px">${d.hosts.length ? d.hosts.length + ' host(s)' : ''}</small></div>`);
+      if (!ab) return;
+      d.filhos.forEach(c => grupo(c, nivel + 1));
+      d.hosts.forEach(h => linhas.push(no(h, nivel + 1)));
+    })('all', 0);
+    $('arv').innerHTML = linhas.join('');
+  }
+  const no = (h, nivel) => `<div class="gl-no${h === atual ? ' sel' : ''}" data-h="${esc(h)}" style="padding-left:${8 + nivel * 14}px">` +
+    `<span class="ic">▪</span><span class="nm" translate="no">${esc(h)}</span></div>`;
+
+  $('arv').addEventListener('click', e => {
+    const n = e.target.closest('.gl-no'); if (!n) return;
+    if (n.dataset.g) { const g = n.dataset.g; abertos.has(g) ? abertos.delete(g) : abertos.add(g); if ($('filtro').value) { $('filtro').value = ''; abertos.add(g); } desenhar(); return; }
+    host(n.dataset.h);
+  });
+  $('filtro').oninput = desenhar;
+  $('mostrar').onchange = () => atual && host(atual);
+
+  function valor(v) {
+    if (v === null) return '<span class="muted">null</span>';
+    if (typeof v === 'object') return `<pre class="gl-inv-pre" translate="no">${esc(JSON.stringify(v, null, 2))}</pre>`;
+    return `<span translate="no" class="mono">${esc(v)}</span>`;
+  }
+  async function host(h) {
+    atual = h; desenhar();
+    $('hTitulo').textContent = h; $('hInfo').textContent = T('A ler…'); $('tVars').hidden = true;
+    const j = await (await fetch(`${API}?host=${encodeURIComponent(h)}&mostrar=${$('mostrar').checked ? 1 : 0}`)).json().catch(() => ({ok: false, erro: 'erro'}));
+    if (!j.ok) { $('hInfo').textContent = j.erro; return; }
+    const ks = Object.keys(j.vars).sort();
+    const grupos = Object.entries(INV.grupos).filter(([, d]) => d.hosts.includes(h)).map(([g]) => '@' + g);
+    $('hInfo').textContent = `${ks.length} ${T('variáveis')}` + (grupos.length ? ` · ${T('grupos')}: ${grupos.join(', ')}` : '') +
+      (j.sensiveis.length ? ` · ${j.sensiveis.length} ${T('sensíveis')}` : '');
+    $('lMostrar').hidden = !j.sensiveis.length;
+    $('tVars').tBodies[0].innerHTML = ks.map(k => `<tr><td class="mono" translate="no">${esc(k)}${j.sensiveis.includes(k) ? ' 🔒' : ''}</td><td>${valor(j.vars[k])}</td></tr>`).join('');
+    $('tVars').hidden = !ks.length;
+  }
+  carregar();
+})();
+</script>
+{% endblock %}

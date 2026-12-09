@@ -823,7 +823,8 @@ Módulo **GitLab** (desligado por omissão: Configuração → Módulos). Reposi
 | Publicar | Commit + push com o comentário (o portal sugere um a partir dos ficheiros alterados, ex. "Atualiza a role web (3 ficheiros)") e escolha dos ficheiros. Se a origem tiver commits novos, pede pull primeiro. |
 | Pull | O portal faz fetch a cada 5 minutos com a página aberta (e no botão **Fetch**) e mostra "N commit(s) por puxar", na lista e no repositório. Pull sem alterações locais = fast-forward; com commits locais = rebase (se houver conflito, é anulado e nada muda). |
 | Branches | Mudar de branch (locais e da origem), criar a partir do atual (vai para o GitLab no primeiro Publicar). |
-| Ansible | `ansible-playbook --syntax-check`, `--list-tasks`, `--list-hosts` (no playbook aberto) e `ansible-inventory --graph` com o inventário e o vault do repositório. |
+| Ansible | `ansible-playbook --syntax-check`, `--list-tasks`, `--list-hosts` (no playbook aberto), com o inventário e o vault do repositório. O botão **Inventário** da árvore abre o ficheiro do inventário definido na configuração. |
+| Inventário (administradores, `gitlab.gerir`) | **🗂 Inventário**, ao lado da Configuração: grupos e hosts (`ansible-inventory --list`, as variáveis ficam no servidor) e as variáveis de um host de cada vez (`--host`), com o vault. Valores de variáveis com password, token, key, hash, secret… escondidos, com opção para mostrar; nada fica no registo das operações. |
 | Registo | Clone, fetch, pull, publicar e verificações correm em segundo plano com a saída na página (tabela `git_ops`). |
 | Testar acesso | `git ls-remote` e a API do GitLab: nome, âmbitos e validade do token, dono do token e papel no projeto (Reporter para clonar; Developer/Maintainer para publicar). Aparece sozinho quando um clone, fetch ou publicar falha com 401/403. |
 
@@ -838,6 +839,8 @@ Instalação: o `git` e o cliente SSH vêm do `instalar.sh` / Dockerfile; o `ans
 | Repositórios | Publicar |
 |---|---|
 | ![GitLab](docs/gitlab.png) | ![GitLab - publicar](docs/gitlab-publicar.png) |
+
+![GitLab - inventário](docs/gitlab-inventario.png)
 
 ---
 

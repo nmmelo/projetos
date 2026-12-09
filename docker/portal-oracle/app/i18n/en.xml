@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Traducoes do portal para ingles. Catalogo dos textos: cada <origem> e um texto do portal (portugues).
      Alteracoes feitas no portal (Configuracao > Aparencia > Linguagem) ficam na base de dados e tem prioridade. -->
-<lingua codigo="en" nome="English" textos="2477">
+<lingua codigo="en" nome="English" textos="2492">
   <texto>
     <origem>(ainda sem diálogo: a mensagem não foi enviada)</origem>
     <traducao>(no dialogue yet: the message was not sent)</traducao>
@@ -9909,5 +9909,65 @@
   <texto>
     <origem>Ver o que falta e os comandos a executar</origem>
     <traducao>See what is missing and the commands to run</traducao>
+  </texto>
+  <texto>
+    <origem>🗂 Inventário</origem>
+    <traducao>🗂 Inventory</traducao>
+  </texto>
+  <texto>
+    <origem>← Editor</origem>
+    <traducao>← Editor</traducao>
+  </texto>
+  <texto>
+    <origem>Escolha um host</origem>
+    <traducao>Choose a host</traducao>
+  </texto>
+  <texto>
+    <origem>mostrar valores sensíveis</origem>
+    <traducao>show sensitive values</traducao>
+  </texto>
+  <texto>
+    <origem>Filtrar hosts e grupos…</origem>
+    <traducao>Filter hosts and groups…</traducao>
+  </texto>
+  <texto>
+    <origem>A ler o inventário…</origem>
+    <traducao>Reading the inventory…</traducao>
+  </texto>
+  <texto>
+    <origem>A ler…</origem>
+    <traducao>Reading…</traducao>
+  </texto>
+  <texto>
+    <origem>variáveis</origem>
+    <traducao>variables</traducao>
+  </texto>
+  <texto>
+    <origem>grupos</origem>
+    <traducao>groups</traducao>
+  </texto>
+  <texto>
+    <origem>sensíveis</origem>
+    <traducao>sensitive</traducao>
+  </texto>
+  <texto>
+    <origem>Variável</origem>
+    <traducao>Variable</traducao>
+  </texto>
+  <texto>
+    <origem>Defina o inventário na configuração do repositório.</origem>
+    <traducao>Set the inventory in the repository settings.</traducao>
+  </texto>
+  <texto>
+    <origem>não existe no repositório.</origem>
+    <traducao>does not exist in the repository.</traducao>
+  </texto>
+  <texto>
+    <origem>Abrir o ficheiro do inventário definido na configuração</origem>
+    <traducao>Open the inventory file set in the settings</traducao>
+  </texto>
+  <texto>
+    <origem>Grupos, hosts e variáveis de cada host (administradores)</origem>
+    <traducao>Groups, hosts and each host's variables (administrators)</traducao>
   </texto>
 </lingua>

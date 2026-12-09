@@ -854,3 +854,10 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** Com `sudo -u <utilizador>` o ansible reabre `/dev/stdin`, que é um pipe do utilizador do portal com modo 0600: o outro utilizador não o pode abrir. O pipe passa a ter leitura para os outros (`fchmod 0604`); só o próprio processo (ou root) lhe chega por `/proc/<pid>/fd`. Nova página **GitLab → 🛠 Preparação do servidor** (e aviso na lista de repositórios enquanto faltar algo): verifica git, cliente SSH, ansible-core, PyYAML, a pasta dos clones e, por utilizador do sistema dos repositórios, se existe, se o `sudo -n -u` funciona para o git e o ansible e se escreve na pasta do clone; mostra os comandos a correr como root/sudo (apt ou dnf conforme o sistema; no Docker, reconstruir a imagem), com botão Copiar.
 
+## 89. Inventário: só ver o ficheiro; vista avançada para administradores
+
+**Pergunta:**
+> quando clico em inventario, aparece muita informação, $ ansible-inventory --graph --vars -i inventory --vault-password-file /dev/stdin (...) |--{<variável>_password = ...} (...) eu apenas queria visualizar o ficheiro com o inventory, onde eu indico o nome e onde está o ficheiro, esta informação pode ser mais avançada, sendo que apenas quem pode é quem for administrador, pode ficar ao lado da configuração, podendo ver apenas um host do inventory.
+
+**Resposta:** O botão **Inventário** da árvore passa a abrir no editor o ficheiro definido em "Inventário" na configuração (se for uma pasta, abre-a na árvore com o ficheiro hosts). O `ansible-inventory --graph --vars` foi retirado: mostrava todas as variáveis com o vault desencriptado e a saída ficava guardada no registo das operações; essas saídas antigas são apagadas da BD no arranque. Nova página **🗂 Inventário**, ao lado da Configuração, só com `gitlab.gerir`: árvore de grupos e hosts (`--list`, as variáveis não saem do servidor) e, ao escolher um host, as variáveis desse host (`--host`), com os valores sensíveis (password, token, key, hash, secret…) escondidos e opção para os mostrar; nada é registado. Recomendação: as passwords que apareceram nessa saída devem ser mudadas.
+

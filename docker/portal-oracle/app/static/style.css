@@ -1286,3 +1286,12 @@ dialog.gl-dlg textarea { width: 100%; font-family: var(--mono); font-size: 13px;
 .gl-cmds { position: relative; }
 .gl-cmds pre { margin: 0; padding-right: 90px; white-space: pre-wrap; }
 .gl-cmds .btn { position: absolute; top: 8px; right: 8px; }
+.gl-inv { display: grid; grid-template-columns: 320px 1fr; gap: 12px; align-items: start; }
+.gl-inv-lado { padding: 8px 0; }
+.gl-inv-lado input { margin: 0 8px 6px; width: calc(100% - 16px); }
+.gl-inv-lado .gl-lista { max-height: calc(100vh - 260px); }
+.gl-inv-h { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.gl-inv-h h2 { margin: 0; font-family: var(--mono); font-size: 16px; }
+.gl-inv-pre { margin: 0; padding: 6px 8px; font-size: 11.5px; max-height: 240px; }
+#tVars td:first-child { white-space: nowrap; vertical-align: top; }
+@media (max-width: 900px) { .gl-inv { grid-template-columns: 1fr; } }

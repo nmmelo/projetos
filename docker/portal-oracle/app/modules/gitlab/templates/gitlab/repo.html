@@ -3,7 +3,8 @@
 {% block content %}
 <div class="modulo-head"><h1>{{ r.nome }} <small class="muted" translate="no">{{ r.url }}</small></h1>
   <div class="buttons"><a class="btn" href="{{ url_for('gitlab.index') }}">← Repositórios</a>
-  {% if pode_gerir %}<a class="btn" href="{{ url_for('gitlab.config', rid=r.id) }}">⚙ Configuração</a>{% endif %}</div></div>
+  {% if pode_gerir %}<a class="btn" href="{{ url_for('gitlab.inventario', rid=r.id) }}" title="Grupos, hosts e variáveis de cada host (administradores)">🗂 Inventário</a>
+  <a class="btn" href="{{ url_for('gitlab.config', rid=r.id) }}">⚙ Configuração</a>{% endif %}</div></div>
 
 <div id="naoClonado" class="card" hidden>
   <p>O repositório ainda não está clonado em <code translate="no">{{ r.pasta }}</code>.</p>
@@ -35,8 +36,8 @@
     <div class="gl-lista" id="lista"></div>
     {% if pode_editar %}<div class="gl-lado-pe">
       <button class="btn" id="btNovoF">+ Ficheiro</button><button class="btn" id="btNovaP">+ Pasta</button>
-      {% if pode_ansible %}<button class="btn" id="btInv" title="ansible-inventory --graph">Inventário</button>{% endif %}
-    </div>{% elif pode_ansible %}<div class="gl-lado-pe"><button class="btn" id="btInv">Inventário</button></div>{% endif %}
+      <button class="btn" id="btInv" title="Abrir o ficheiro do inventário definido na configuração">Inventário</button>
+    </div>{% else %}<div class="gl-lado-pe"><button class="btn" id="btInv" title="Abrir o ficheiro do inventário definido na configuração">Inventário</button></div>{% endif %}
   </aside>
   <section class="gl-main">
     <div class="gl-tabs" id="tabs"></div>
@@ -478,7 +479,18 @@
     $('btHosts').onclick = () => ans('hosts', atualP, 'Hosts');
     $('btVault').onclick = () => { const p = atualP; tabs.delete(p); abrir(p, true); };
   }
-  if ($('btInv')) $('btInv').onclick = () => ans('inventario', '', T('Inventário'));
+  /* Inventario: abre o ficheiro definido na configuracao (pasta: mostra-a na arvore) */
+  const INV = {{ (r.inventario or '')|tojson }};
+  if ($('btInv')) $('btInv').onclick = () => {
+    if (!INV) return aviso(T('Defina o inventário na configuração do repositório.'));
+    const x = ARV.find(a => a.p === INV.replace(/\/+$/, ''));
+    if (!x) return aviso(`${INV}: ${T('não existe no repositório.')}`);
+    if (!x.d) return abrir(x.p);
+    const ps = x.p.split('/'); ps.forEach((_, i) => abertas.add(ps.slice(0, i + 1).join('/'))); guardarAbertas();
+    document.querySelector('.gl-lado-abas button[data-v=arvore]').click();
+    const f = ARV.find(a => !a.d && a.p.startsWith(x.p + '/') && /(^|\/)(hosts|inventory)(\.ya?ml|\.ini)?$/.test(a.p)) || ARV.find(a => !a.d && a.p.startsWith(x.p + '/'));
+    if (f) abrir(f.p);
+  };
 
   window.addEventListener('beforeunload', e => { if (sujos().length) { e.preventDefault(); e.returnValue = ''; } });
 

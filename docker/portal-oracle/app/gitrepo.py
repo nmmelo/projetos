@@ -481,10 +481,6 @@ def op_ansible(r, linha, tipo: str, alvo: str):
             cmd = [fz["ansible-playbook"], "--list-tasks", "--list-tags"] + inv + vault + [alvo]
         elif tipo == "hosts":
             cmd = [fz["ansible-playbook"], "--list-hosts"] + inv + vault + usr + [alvo]
-        elif tipo == "inventario":
-            if not fz["ansible-inventory"]:
-                raise ErroGit("ansible-inventory não encontrado")
-            cmd = [fz["ansible-inventory"], "--graph", "--vars"] + inv + vault
         elif tipo == "lint":
             if not fz["ansible-lint"]:
                 raise ErroGit("ansible-lint não está instalado (pip install ansible-lint no venv do portal)")
@@ -1175,3 +1171,65 @@ def preparacao() -> dict:
     falta = [i for i in itens if not i["ok"] and not i["aviso"]]
     return {"itens": itens, "comandos": cmds, "ok": not falta, "instancia": inst, "docker": docker, "pkg": pkg,
             "utilizador": getpass.getuser()}
+
+
+# ============================================================================ inventario (vista avancada: so administradores)
+SENSIVEL_RE = re.compile(r"(pass|senha|secret|token|key|chave|hash|cred|private|vault)", re.I)
+
+
+def _inventario_cmd(r: dict, args: list) -> dict | list:
+    fz = ferramentas()
+    if not fz["ansible-inventory"]:
+        raise ErroGit("ansible-inventory não encontrado (ver Preparação do servidor).")
+    if not r.get("inventario"):
+        raise ErroGit("Defina o inventário na configuração do repositório.")
+    ctx = _Ctx(r)
+    try:
+        vault = ["--vault-password-file", "/dev/stdin"] if ctx.vault else []
+        cmd = [fz["ansible-inventory"], "-i", r["inventario"]] + vault + args
+        p = _correr_com_stdin(ctx.cmd(cmd), (ctx.vault + "\n") if ctx.vault else "", env=ctx.env, cwd=r["pasta"], timeout=180)
+    finally:
+        ctx.fechar()
+    if p.returncode != 0:
+        raise ErroGit("ansible-inventory: " + (p.stderr or p.stdout).strip()[-600:])
+    try:
+        return json.loads(p.stdout or "{}")
+    except ValueError:
+        raise ErroGit("ansible-inventory: resposta inválida") from None
+
+
+def inventario_grupos(r: dict) -> dict:
+    """Grupos e hosts do inventario, SEM variaveis (o --list traz as hostvars: ficam no servidor)."""
+    d = _inventario_cmd(r, ["--list"])
+    grupos = {}
+    for g, v in d.items():
+        if g == "_meta" or not isinstance(v, dict):
+            continue
+        grupos[g] = {"hosts": sorted(v.get("hosts") or []), "filhos": sorted(v.get("children") or [])}
+    hosts = sorted(set((d.get("_meta") or {}).get("hostvars", {}).keys()) | {h for g in grupos.values() for h in g["hosts"]})
+    return {"grupos": grupos, "hosts": hosts}
+
+
+def _mascarar(v, chave: str = ""):
+    if isinstance(v, dict):
+        return {k: _mascarar(x, k) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_mascarar(x, chave) for x in v]
+    if SENSIVEL_RE.search(chave or "") and v not in (None, "", True, False):
+        return "••••••••"
+    return v
+
+
+def inventario_host(r: dict, host: str, mostrar: bool = False) -> dict:
+    """Variaveis de UM host (ansible-inventory --host); valores sensiveis escondidos, salvo mostrar=True."""
+    if not re.match(r"^[A-Za-z0-9_.:\[\]-]{1,255}$", host or ""):
+        raise ErroGit("Host inválido.")
+    v = _inventario_cmd(r, ["--host", host])
+    sens = sorted(k for k in v if SENSIVEL_RE.search(k))
+    return {"host": host, "vars": v if mostrar else _mascarar(v), "sensiveis": sens}
+
+
+def limpar_registos_inventario() -> int:
+    """Apaga do registo as saidas antigas do 'Inventario' (ansible-inventory --graph --vars mostrava os segredos)."""
+    with store.tx() as t:
+        return t.run("DELETE FROM git_ops WHERE op = 'ansible' AND (descricao LIKE 'Ansible inventario%' OR output LIKE '%--graph --vars%')")
