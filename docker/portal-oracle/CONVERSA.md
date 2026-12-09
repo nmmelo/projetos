@@ -795,3 +795,12 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** Novo módulo **GitLab** (`app/gitrepo.py`, `app/modules/gitlab/`, `app/static/editor.js`). Repositórios com endereço, branch, pasta de clone no servidor, token HTTPS ou chave SSH (cifrados), autor dos commits, utilizador do sistema (`sudo -u`), inventário, password do vault e utilizador do Ansible. Página do repositório com árvore de ficheiros, vista Ansible (playbooks, roles, inventários, vars, vault) e editor próprio (sem dependências externas) com realce de YAML/Jinja, validação ao escrever, Ctrl+S. Publicar = commit + push com comentário sugerido; fetch automático com aviso "N commits por puxar" e botão Pull; branches; desencriptar e voltar a cifrar ficheiros vault; syntax-check, list-tasks, list-hosts e inventário. `ansible-core` e `pyyaml` no requirements.txt; cliente SSH no instalar.sh. Agendamento fica para depois.
 
+## 82. GitLab com utilizador do sistema: "sudo: a password is required"
+
+**Pergunta:**
+> aviso: não foi possível dar a pasta a <utilizador>: [Errno 1] Operation not permitted: '/opt/<instância>/data/git/ansible'
+> $ git clone --branch main https://<servidor>/<grupo>/ansible.git /opt/<instância>/data/git/ansible
+> sudo: a password is required
+
+**Resposta:** O portal corre com o utilizador do serviço (não é root): não pode dar a pasta a outro utilizador, e o `sudo -u <utilizador>` precisa de uma regra no sudoers. Novo `sudo ./instalar.sh --gitlab <instância> on <utilizador>` (também `off` e `status`): cria `/etc/sudoers.d/<instância>-gitlab` (git, tee, mkdir, mv, rm e os ansible do venv, validado com visudo) e uma ACL que deixa o utilizador criar e alterar os clones em `data/git` (só atravessa `data/`, sem ler a BD nem as chaves); apaga a pasta vazia da tentativa anterior. No portal deixou de se tentar mudar o dono da pasta: o clone é feito pelo próprio utilizador; criar, renomear, apagar e guardar ficheiros passam por `sudo -u` quando o portal não tem permissão; a password do vault vai por variável de ambiente (script sem segredo) e o `ansible-vault encrypt` lê do stdin, sem ficheiros temporários; com SSH usa as chaves de `~<utilizador>/.ssh`. Alternativa sem sudo: deixar o "Utilizador do sistema" vazio (git e ansible como o utilizador do portal).
+

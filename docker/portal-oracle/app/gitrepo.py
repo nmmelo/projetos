@@ -165,6 +165,7 @@ def _estado(rid: int, **kw) -> None:
 
 
 # ============================================================================ execucao de comandos
+_VAULTPASS = '#!/bin/sh\nprintf "%s\\n" "$PORTAL_VAULT_PASS"\n'
 _ASKPASS = '#!/bin/sh\ncase "$1" in\n  Username*|username*) printf "%s\\n" "$PORTAL_GIT_USER" ;;\n  *) printf "%s\\n" "$PORTAL_GIT_TOKEN" ;;\nesac\n'
 
 
@@ -188,34 +189,32 @@ class _Ctx:
             ap = self._ficheiro("askpass.sh", _ASKPASS, 0o755 if r.get("utilizador_so") else 0o700)
             self.env.update(GIT_ASKPASS=ap, PORTAL_GIT_USER=r.get("git_user") or "oauth2",
                             PORTAL_GIT_TOKEN=crypto.decrypt(r["token_enc"]))
-        if r.get("auth_tipo") == "ssh" and r.get("ssh_key_enc"):
+        if r.get("auth_tipo") == "ssh" and r.get("ssh_key_enc") and not r.get("utilizador_so"):
             k = self._ficheiro("id_chave", crypto.decrypt(r["ssh_key_enc"]), 0o600)
             kh = os.path.join(self.tmp, "known_hosts")
             self.env["GIT_SSH_COMMAND"] = (f"ssh -i {k} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new "
                                            f"-o UserKnownHostsFile={kh} -o BatchMode=yes")
+        elif r.get("auth_tipo") == "ssh":
+            # outro utilizador do sistema: um ficheiro do portal (0600) nao lhe e legivel; usa as chaves de ~/.ssh dele
+            self.env["GIT_SSH_COMMAND"] = "ssh -o StrictHostKeyChecking=accept-new -o BatchMode=yes"
         self.vault = ""
         if r.get("vault_enc"):
-            self.vault = self._ficheiro("vault.txt", crypto.decrypt(r["vault_enc"]) + "\n", 0o600)
+            # script sem segredo (legivel pelo outro utilizador); a password vai na variavel de ambiente
+            self.env["PORTAL_VAULT_PASS"] = crypto.decrypt(r["vault_enc"])
+            self.vault = self._ficheiro("vault-pass.sh", _VAULTPASS, 0o755 if r.get("utilizador_so") else 0o700)
 
     def _ficheiro(self, nome, conteudo, modo) -> str:
         p = os.path.join(self.tmp, nome)
         fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, modo)
         with os.fdopen(fd, "w") as f:
             f.write(conteudo)
-        if self.r.get("utilizador_so"):         # o outro utilizador tem de ler (sudo): passa a ser dele
-            try:
-                import pwd
-                pw = pwd.getpwnam(self.r["utilizador_so"])
-                os.chown(p, pw.pw_uid, pw.pw_gid)
-            except (KeyError, PermissionError):
-                pass
         return p
 
     def cmd(self, args: list) -> list:
         u = self.r.get("utilizador_so")
         if not u:
             return args
-        manter = ",".join(k for k in self.env if k.startswith(("GIT_", "PORTAL_GIT_", "ANSIBLE_", "LC_", "LANG", "PYTHON")))
+        manter = ",".join(k for k in self.env if k.startswith(("GIT_", "PORTAL_", "ANSIBLE_", "LC_", "LANG", "PYTHON")))
         return ["sudo", "-n", "-u", u, "-H", f"--preserve-env={manter}"] + args
 
     def fechar(self):
@@ -235,6 +234,8 @@ def _git(r: dict, args: list, ctx: _Ctx | None = None, timeout: int = 120, cwd: 
         p = subprocess.run(ctx.cmd(cmd), capture_output=True, text=True, timeout=timeout, env=ctx.env, cwd=cwd or "/",
                            input=entrada)
         return p.returncode, (p.stdout + p.stderr).replace(ctx.env.get("PORTAL_GIT_TOKEN") or "\0", "******")
+    except FileNotFoundError as exc:
+        return 127, f"{exc.filename or 'git'}: não encontrado"
     except subprocess.TimeoutExpired:
         return 124, f"git {args[0]}: sem resposta em {timeout} s"
     except OSError as exc:
@@ -329,19 +330,22 @@ def op_clonar(r, linha):
         return
     if os.path.isdir(p) and os.listdir(p):
         raise ErroGit(f"A pasta {p} existe e não está vazia.")
-    os.makedirs(os.path.dirname(p), exist_ok=True)
     if r.get("utilizador_so"):
-        os.makedirs(p, exist_ok=True)
-        try:
-            import pwd
-            pw = pwd.getpwnam(r["utilizador_so"])
-            os.chown(p, pw.pw_uid, pw.pw_gid)
-        except (KeyError, PermissionError) as exc:
-            linha(f"aviso: não foi possível dar a pasta a {r['utilizador_so']}: {exc}")
+        # o git do outro utilizador cria a pasta; uma vazia criada pelo portal (tentativa anterior) atrapalha
+        if os.path.isdir(p) and os.stat(p).st_uid == os.getuid():
+            os.rmdir(p)
+        if not os.path.isdir(os.path.dirname(p)):
+            _fs(r, ["mkdir", "-p", os.path.dirname(p)], lambda: os.makedirs(os.path.dirname(p)))
+    else:
+        os.makedirs(os.path.dirname(p), exist_ok=True)
     linha(f"$ git clone --branch {r['branch']} {r['url']} {p}")
     rc, out = _git(r, ["clone", "--branch", r["branch"], "--origin", "origin", r["url"], p], timeout=1800)
     linha(out.rstrip())
     if rc != 0:
+        if r.get("utilizador_so") and ("permission denied" in out.lower() or "could not create" in out.lower()):
+            raise ErroGit(f"O utilizador {r['utilizador_so']} não pode criar {p}: autorize-o no servidor com "
+                          f"'sudo ./instalar.sh --gitlab <instância> on {r['utilizador_so']}' (dá-lhe a pasta data/git) "
+                          f"ou escolha uma pasta dele (ex. /home/{r['utilizador_so']}/ansible).")
         raise ErroGit(_explicar(out) or f"git clone terminou com o código {rc}")
     _estado(r["id"], fetch_em=store.now(), fetch_erro="")
     linha("clonado.")
@@ -455,7 +459,9 @@ def _explicar(out: str) -> str:
     if "could not resolve host" in o:
         return "O servidor do portal não resolve o nome do GitLab (DNS)."
     if "sudo: a password is required" in o or "sudo: a terminal is required" in o:
-        return "O sudo pediu password: falta a regra no sudoers para o utilizador do sistema (ver a configuração do repositório)."
+        return ("O sudo pediu password: o portal ainda não está autorizado a correr o git/ansible como o utilizador do sistema "
+                "do repositório. No servidor: sudo ./instalar.sh --gitlab <instância> on <utilizador> "
+                "(ou deixe o 'Utilizador do sistema' vazio para usar o do portal).")
     return ""
 
 
@@ -576,7 +582,8 @@ def ler(r: dict, rel: str, desencriptar: bool = False) -> dict:
     return d
 
 
-def _vault(r: dict, args: list, ficheiro: str, entrada: str | None = None) -> str:
+def _vault(r: dict, args: list, ficheiro: str | None = None, entrada: str | None = None) -> str:
+    """ansible-vault view <ficheiro> | encrypt (stdin -> stdout, sem ficheiros temporarios)."""
     fz = ferramentas()
     if not fz["ansible-vault"]:
         raise ErroGit("ansible-vault não está instalado no servidor do portal.")
@@ -584,8 +591,8 @@ def _vault(r: dict, args: list, ficheiro: str, entrada: str | None = None) -> st
     try:
         if not ctx.vault:
             raise ErroGit("Defina a password do vault na configuração do repositório.")
-        p = subprocess.run(ctx.cmd([fz["ansible-vault"]] + args + ["--vault-password-file", ctx.vault, ficheiro]),
-                           capture_output=True, text=True, timeout=60, env=ctx.env, cwd=r["pasta"], input=entrada)
+        cmd = [fz["ansible-vault"]] + args + ["--vault-password-file", ctx.vault] + ([ficheiro] if ficheiro else ["--output", "-"])
+        p = subprocess.run(ctx.cmd(cmd), capture_output=True, text=True, timeout=60, env=ctx.env, cwd=r["pasta"], input=entrada)
         if p.returncode != 0:
             raise ErroGit("ansible-vault: " + (p.stderr or p.stdout).strip()[-400:])
         return p.stdout
@@ -609,42 +616,45 @@ def gravar(r: dict, rel: str, conteudo: str, base_hash: str | None, vault: bool 
         raise ErroGit("Conteúdo demasiado grande.")
     dados = conteudo.encode("utf-8")
     if vault:
-        tmpd = tempfile.mkdtemp(prefix="portal-vault-")
-        try:
-            tp = os.path.join(tmpd, "f")
-            fd = os.open(tp, os.O_WRONLY | os.O_CREAT, 0o600)
-            with os.fdopen(fd, "wb") as f:
-                f.write(dados)
-            if r.get("utilizador_so"):
-                import pwd
-                pw = pwd.getpwnam(r["utilizador_so"])
-                os.chown(tmpd, pw.pw_uid, pw.pw_gid)
-                os.chown(tp, pw.pw_uid, pw.pw_gid)
-            _vault(r, ["encrypt"], tp)
-            with open(tp, "rb") as f:
-                dados = f.read()
-        finally:
-            shutil.rmtree(tmpd, ignore_errors=True)
+        cifrado = _vault(r, ["encrypt"], None, conteudo)
+        if not cifrado.lstrip().startswith("$ANSIBLE_VAULT"):
+            raise ErroGit("ansible-vault encrypt não devolveu um ficheiro cifrado: nada foi guardado.")
+        dados = cifrado.encode()
     _escrever(r, p, dados)
     return {"hash": _hash(dados), "avisos": validar_conteudo(rel, conteudo if not vault else "")}
 
 
-def _escrever(r: dict, p: str, dados: bytes) -> None:
-    os.makedirs(os.path.dirname(p), exist_ok=True)
+def _fs(r: dict, cmd: list, local, entrada: bytes | None = None):
+    """Operacao no disco: primeiro como o portal; sem permissao e com utilizador do sistema, 'sudo -n -u <u> <cmd>'."""
     try:
+        return local()
+    except PermissionError:
+        u = r.get("utilizador_so")
+        if not u:
+            raise ErroGit(f"Sem permissão ({' '.join(cmd[:1] + cmd[-1:])}): a pasta tem de ser do utilizador do portal.") from None
+        x = subprocess.run(["sudo", "-n", "-u", u] + cmd, input=entrada, capture_output=True, timeout=60)
+        if x.returncode != 0:
+            erro = x.stderr.decode(errors="replace").strip()
+            raise ErroGit((_explicar(erro) or f"sudo -u {u} {cmd[0]}: {erro[-300:]}")) from None
+
+
+def _escrever(r: dict, p: str, dados: bytes) -> None:
+    d = os.path.dirname(p)
+    if not os.path.isdir(d):
+        _fs(r, ["mkdir", "-p", d], lambda: os.makedirs(d))
+
+    def local():
         modo = stat.S_IMODE(os.stat(p).st_mode) if os.path.exists(p) else 0o644
         tmp = p + ".portal-tmp"
-        with open(tmp, "wb") as f:
-            f.write(dados)
-        os.chmod(tmp, modo)
-        os.replace(tmp, p)
-    except PermissionError:
-        if not r.get("utilizador_so"):
-            raise ErroGit(f"Sem permissão para escrever em {p}: a pasta tem de ser do utilizador do portal.") from None
-        x = subprocess.run(["sudo", "-n", "-u", r["utilizador_so"], "tee", p], input=dados, capture_output=True, timeout=30)
-        if x.returncode != 0:
-            raise ErroGit(f"Sem permissão para escrever em {p} (sudo -u {r['utilizador_so']} tee): "
-                          + x.stderr.decode(errors="replace").strip()[-300:]) from None
+        try:
+            with open(tmp, "wb") as f:
+                f.write(dados)
+            os.chmod(tmp, modo)
+            os.replace(tmp, p)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+    _fs(r, ["tee", p], local, entrada=dados)
 
 
 def criar(r: dict, rel: str, pasta: bool) -> None:
@@ -652,7 +662,7 @@ def criar(r: dict, rel: str, pasta: bool) -> None:
     if os.path.exists(p):
         raise ErroGit("Já existe.")
     if pasta:
-        os.makedirs(p)
+        _fs(r, ["mkdir", "-p", p], lambda: os.makedirs(p))
         _escrever(r, os.path.join(p, ".gitkeep"), b"")
     else:
         _escrever(r, p, b"---\n" if p.endswith((".yml", ".yaml")) else b"")
@@ -662,18 +672,24 @@ def renomear(r: dict, rel: str, novo: str) -> None:
     a, b = _caminho(r, rel), _caminho(r, novo, existir=False)
     if os.path.exists(b):
         raise ErroGit("O destino já existe.")
-    os.makedirs(os.path.dirname(b), exist_ok=True)
-    os.rename(a, b)
+    d = os.path.dirname(b)
+    if not os.path.isdir(d):
+        _fs(r, ["mkdir", "-p", d], lambda: os.makedirs(d))
+    _fs(r, ["mv", "-n", "--", a, b], lambda: os.rename(a, b))
+
+
+def _remover(r: dict, p: str) -> None:
+    if os.path.isdir(p) and not os.path.islink(p):
+        _fs(r, ["rm", "-r", "--", p], lambda: shutil.rmtree(p))
+    else:
+        _fs(r, ["rm", "--", p], lambda: os.unlink(p))
 
 
 def apagar_ficheiro(r: dict, rel: str) -> None:
     p = _caminho(r, rel)
-    if os.path.isdir(p):
-        if os.listdir(p) and set(os.listdir(p)) != {".gitkeep"}:
-            raise ErroGit("A pasta não está vazia.")
-        shutil.rmtree(p)
-    else:
-        os.unlink(p)
+    if os.path.isdir(p) and os.listdir(p) and set(os.listdir(p)) != {".gitkeep"}:
+        raise ErroGit("A pasta não está vazia.")
+    _remover(r, p)
 
 
 def descartar(r: dict, rel: str) -> None:
@@ -683,8 +699,7 @@ def descartar(r: dict, rel: str) -> None:
     if rc == 0:
         git_ok(r, ["checkout", "HEAD", "--", rel])
     else:
-        p = _caminho(r, rel)
-        os.unlink(p) if os.path.isfile(p) else shutil.rmtree(p)
+        _remover(r, _caminho(r, rel))
 
 
 def diff(r: dict, rel: str | None = None) -> str:

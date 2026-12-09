@@ -42,8 +42,9 @@
       <label>Autor dos commits (nome) <input name="autor_nome" value="{{ r.autor_nome or '' }}" placeholder="ex. Portal DBA"></label>
       <label>Autor dos commits (email) <input name="autor_email" value="{{ r.autor_email or '' }}" translate="no" placeholder="portal@exemplo.local"></label>
       <label>Utilizador do sistema para o git e o ansible-playbook <input name="utilizador_so" value="{{ r.utilizador_so or '' }}" translate="no" placeholder="vazio = {{ utilizador_portal }} (o do portal)">
-        <span class="hint">Com outro utilizador o portal usa <code>sudo -n -u &lt;utilizador&gt;</code>. Regra em <code>/etc/sudoers.d/{{ instancia }}-git</code>:<br>
-        <code translate="no">{{ utilizador_portal }} ALL=(&lt;utilizador&gt;) NOPASSWD:SETENV: /usr/bin/git, /usr/bin/tee, /opt/{{ instancia }}/.venv/bin/ansible-playbook, /opt/{{ instancia }}/.venv/bin/ansible-vault, /opt/{{ instancia }}/.venv/bin/ansible-inventory</code></span></label>
+        <span class="hint">Com outro utilizador o portal usa <code>sudo -n -u &lt;utilizador&gt;</code>. Autorize-o no servidor (regra no sudoers e acesso à pasta <code translate="no">{{ base }}</code>):<br>
+        <code translate="no">sudo ./instalar.sh --gitlab {{ instancia }} on &lt;utilizador&gt;</code><br>
+        Com SSH, o git usa as chaves de <code>~&lt;utilizador&gt;/.ssh</code> (a chave guardada no portal só serve sem utilizador do sistema).</span></label>
       <label>Utilizador remoto do Ansible (-u) <input name="ansible_user" value="{{ r.ansible_user or '' }}" translate="no" placeholder="vazio = o do inventário / ansible.cfg"></label>
     </div>
   </section>

@@ -119,6 +119,9 @@ Uso:
                                       servicos do modulo Sistema que o agente pode iniciar/parar/
                                       reiniciar (sudoers). Sem argumentos mostra a lista e os servicos
                                       detetados. Ex.: --servicos dba-portal +firewalld
+  sudo ./instalar.sh --gitlab NOME on UTILIZADOR|off|status
+                                      modulo GitLab: o git e o ansible correm como outro utilizador do
+                                      sistema (sudoers + ACL na pasta data/git)
   sudo ./instalar.sh --firewall NOME on|off|status
                                       modulo Firewall: autoriza o portal a ler e alterar a firewall
                                       (firewall-cmd ou ufw) e a ler o registo do firewalld (sudoers)
@@ -432,7 +435,7 @@ desinstalar() {
     systemctl disable --now "$nome" "$nome-agente" "$nome-agente-oracle" 2>/dev/null || true
     rm -rf "/etc/systemd/system/$nome-agente.service.d" "/etc/systemd/system/$nome-agente-oracle.service.d"
     rm -f "$unit" "/etc/systemd/system/$nome-agente.service" "/etc/systemd/system/$nome-agente-oracle.service" \
-          "/etc/sudoers.d/$nome-agente" "/etc/sudoers.d/$nome-firewall" \
+          "/etc/sudoers.d/$nome-agente" "/etc/sudoers.d/$nome-firewall" "/etc/sudoers.d/$nome-gitlab" \
           "/etc/cron.d/$nome" "$ESTADO_DIR/$nome.conf"
     systemctl daemon-reload
     rm -f "/etc/nginx/sites-enabled/$nome" "/etc/nginx/sites-available/$nome" "/etc/nginx/conf.d/$nome.conf"
@@ -603,6 +606,54 @@ gerir_firewall() {   # --firewall NOME on|off|status
     exit 0
 }
 
+# ============================================================================ gitlab (modulo GitLab: git/ansible com outro utilizador)
+gerir_gitlab() {   # --gitlab NOME on UTILIZADOR | off | status
+    DIR=${DIR:-/opt/$NOME}
+    local f="/etc/sudoers.d/$NOME-gitlab" tmp cmds=() c base="$DIR/data/git" u=$GL_UTIL
+    titulo "Modulo GitLab - '$NOME'"
+    case "$GL_ACAO" in
+        status)
+            if [[ -f $f ]]; then ok "autorizado ($f):"; sed 's/^/     /' "$f"; else info "sem utilizador do sistema autorizado (sem $f): o git e o ansible correm como $UTIL"; fi
+            command -v getfacl >/dev/null && [[ -d $base ]] && getfacl -p "$base" 2>/dev/null | sed 's/^/     /'
+            info "Ativar: sudo $0 --gitlab $NOME on <utilizador>   |   desativar: sudo $0 --gitlab $NOME off" ;;
+        off)
+            rm -f "$f"; ok "autorizacao removida ($f)"
+            command -v setfacl >/dev/null && [[ -d $base ]] && setfacl -b "$base" 2>/dev/null && ok "ACL de $base removida" ;;
+        on)
+            [[ $u =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || erro "indique o utilizador do sistema: $0 --gitlab $NOME on <utilizador>"
+            id "$u" >/dev/null 2>&1 || erro "o utilizador '$u' nao existe neste servidor"
+            for c in git tee mkdir mv rm; do c=$(command -v "$c") && cmds+=("$c"); done
+            for c in ansible-playbook ansible-vault ansible-inventory ansible-lint; do [[ -x $DIR/.venv/bin/$c ]] && cmds+=("$DIR/.venv/bin/$c"); done
+            tmp=$(mktemp)
+            {
+                echo "# Portal Oracle '$NOME': o portal ($UTIL) corre o git e o ansible como '$u' (modulo GitLab)."
+                echo "# Gerado pelo instalar.sh --gitlab. Remover: instalar.sh --gitlab $NOME off"
+                local linha=""
+                for c in "${cmds[@]}"; do linha+="${linha:+, }$c"; done
+                echo "Defaults:$UTIL !requiretty"
+                echo "$UTIL ALL=($u) NOPASSWD:SETENV: $linha"
+            } > "$tmp"
+            chmod 440 "$tmp"
+            if command -v visudo >/dev/null && ! visudo -cf "$tmp" >/dev/null 2>&1; then
+                visudo -cf "$tmp" || true; rm -f "$tmp"; erro "regra sudoers invalida"
+            fi
+            mv "$tmp" "$f"
+            ok "autorizado: $f"
+            # pasta dos clones: '$u' pode criar la os repositorios; so atravessa data/ (nao le a BD nem as chaves)
+            install -d -o "$UTIL" -g "$UTIL" -m 0755 "$base"
+            if command -v setfacl >/dev/null; then
+                setfacl -m "u:$u:x" "$DIR" "$DIR/data" && setfacl -m "u:$u:rwx" -m "d:u:$u:rwx" -m "d:u:$UTIL:rwx" "$base" \
+                    && ok "ACL: $u cria e altera clones em $base"
+            else
+                aviso "setfacl nao existe (pacote acl): use uma pasta do utilizador $u, ex. /home/$u/ansible, como 'Pasta no servidor do portal'"
+            fi
+            # pasta vazia que ficou de uma tentativa anterior (criada pelo portal): o git do '$u' volta a cria-la
+            find "$base" -mindepth 1 -maxdepth 1 -type d -user "$UTIL" -empty -delete 2>/dev/null || true
+            info "No portal, em cada repositorio: 'Utilizador do sistema' = $u. Com SSH, o git usa as chaves de ~$u/.ssh." ;;
+    esac
+    exit 0
+}
+
 # ============================================================================ verificar
 verificar() {   # diagnostico de uma instancia (portal indisponivel?)
     local unit="/etc/systemd/system/$NOME.service" cod dono modo f problemas=0
@@ -665,6 +716,8 @@ case "${1:-}" in
         [[ $MANUT_ACAO =~ ^(on|off|status)$ ]] || { echo "Uso: $0 --manutencao NOME on|off|status" >&2; exit 2; } ;;
     --firewall) MODO=firewall; NOME_ARG=${2:-}; FW_ACAO=${3:-status}
         [[ $FW_ACAO =~ ^(on|off|status)$ ]] || { echo "Uso: $0 --firewall NOME on|off|status" >&2; exit 2; } ;;
+    --gitlab) MODO=gitlab; NOME_ARG=${2:-}; GL_ACAO=${3:-status}; GL_UTIL=${4:-}
+        [[ $GL_ACAO =~ ^(on|off|status)$ ]] || { echo "Uso: $0 --gitlab NOME on UTILIZADOR|off|status" >&2; exit 2; } ;;
     --servicos) MODO=servicos; NOME_ARG=${2:-}; shift 2 2>/dev/null || shift $#; SERV_ARGS=("$@") ;;
     --agente-recursos) MODO=agente-recursos; NOME_ARG=${2:-}; AG_NOME=${3:-}; shift 3 2>/dev/null || shift $#; AG_ARGS=("$@")
         [[ $AG_NOME =~ ^(agente|agente-oracle)$ ]] || { echo "Uso: $0 --agente-recursos NOME agente|agente-oracle [cpu=200%] [mem=2G] [nice=5] [off]" >&2; exit 2; } ;;
@@ -722,6 +775,7 @@ if [[ $MODO == verificar || $MODO == manutencao ]]; then
     exit 0
 fi
 [[ $MODO == firewall ]] && { (( REINSTALAR )) || erro "a instancia '$NOME_ARG' nao tem configuracao guardada."; gerir_firewall; }
+[[ $MODO == gitlab ]] && { (( REINSTALAR )) || erro "a instancia '$NOME_ARG' nao tem configuracao guardada."; gerir_gitlab; }
 [[ $MODO == servicos ]] && { (( REINSTALAR )) || erro "a instancia '$NOME_ARG' nao tem configuracao guardada."; gerir_servicos; }
 [[ $MODO == agente-recursos ]] && { (( REINSTALAR )) || erro "a instancia '$NOME_ARG' nao tem configuracao guardada."; gerir_recursos_agente; }
 [[ $MODO == desinstalar ]] && desinstalar "$NOME_ARG"
