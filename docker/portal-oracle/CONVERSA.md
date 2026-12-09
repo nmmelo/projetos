@@ -867,3 +867,9 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** O status funciona; o erro é de um fetch automático que correu durante um `./instalar.sh --atualizar`: o script fazia `chmod 700 data` (máscara da ACL a `---`, o utilizador do sistema deixa de atravessar `data/`) e só depois reaplicava a ACL; além disso o `chown` de `data/` passava também pelos clones e tirava-os ao utilizador do sistema. Correções no `instalar.sh`: `data/git` fica fora do chown; com o módulo GitLab ativo, o modo 700 de `data/` é posto pela ACL num só passo (`setfacl -m u::rwx,g::---,o::---,m::--x`), sem janela sem acesso. No portal: a lista de repositórios também dispara o fetch automático (de 5 em 5 minutos), o erro antigo desaparece no fetch seguinte bem-sucedido; o erro "cannot change to" tem explicação; a Preparação do servidor verifica se cada clone é do utilizador do sistema e se ele o consegue usar, e dá o comando (`chown -R <utilizador>: <pasta>`).
 
+## 91. O erro do fetch continua no cartão do repositório
+
+**Pergunta:** (imagem: "em dia", mas "origem verificada: <hora> — O utilizador do sistema do repositório não consegue entrar na pasta do clone (...)") continua com este erro
+
+**Resposta:** O "em dia" é lido no momento (o `git status` como o utilizador do sistema funciona); a linha "origem verificada" é o resultado guardado do último fetch automático, que só voltava a correr 5 minutos depois. Depois de um erro, o fetch automático passa a tentar de novo ao fim de 1 minuto (lista e página do repositório). Se o "cannot change to" se repetir, o erro guardado e a saída do botão ⟳ Fetch mostram as permissões (modo, dono, ACL) de cada pasta até ao clone, para se ver onde falha.
+

@@ -387,6 +387,10 @@ def _permissoes(p: str) -> list[str]:
 
 def op_fetch(r, linha):
     rc, out = _passo(r, linha, ["fetch", "--prune", "origin"], falha_ok=True, timeout=300)
+    if rc != 0 and "cannot change to" in out.lower():
+        linha(f"Permissões do caminho (o utilizador {r.get('utilizador_so') or 'do portal'} tem de atravessar cada pasta):")
+        for x in _permissoes(r["pasta"]):
+            linha("  " + x)
     _estado(r["id"], fetch_em=store.now(), fetch_erro="" if rc == 0 else (_explicar(out) or out.strip()[-300:]))
     if rc != 0:
         _diagnostico_se_acesso(r, linha, out)
@@ -1073,7 +1077,8 @@ def fetch_auto(rid: int) -> bool:
     if not r or not r["clonado"] or op_em_curso(rid):
         return False
     ult = r["estado"].get("fetch_em") or ""
-    if ult and ult > store.ago(seconds=FETCH_AUTO_S):
+    # depois de um erro tenta de novo ao fim de 1 minuto (ex. erro transitorio durante um --atualizar)
+    if ult and ult > store.ago(seconds=60 if r["estado"].get("fetch_erro") else FETCH_AUTO_S):
         return False
     trava = _trava(rid)
     if not trava.acquire(blocking=False):
@@ -1083,7 +1088,12 @@ def fetch_auto(rid: int) -> bool:
         try:
             rs = obter(rid, segredos=True)
             rc, out = _git(rs, ["fetch", "--prune", "origin"], timeout=120)
-            _estado(rid, fetch_em=store.now(), fetch_erro="" if rc == 0 else (_explicar(out) or out.strip()[-300:]))
+            erro = ""
+            if rc != 0:
+                erro = _explicar(out) or out.strip()[-300:]
+                if "cannot change to" in out.lower():
+                    erro += " Permissões: " + " | ".join(_permissoes(rs["pasta"])[-3:])
+            _estado(rid, fetch_em=store.now(), fetch_erro=erro)
         finally:
             trava.release()
     _estado(rid, fetch_em=store.now())      # evita lancar outro enquanto este corre
