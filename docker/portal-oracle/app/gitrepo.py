@@ -165,8 +165,10 @@ def _estado(rid: int, **kw) -> None:
 
 
 # ============================================================================ execucao de comandos
-_VAULTPASS = '#!/bin/sh\nprintf "%s\\n" "$PORTAL_VAULT_PASS"\n'
-_ASKPASS = '#!/bin/sh\ncase "$1" in\n  Username*|username*) printf "%s\\n" "$PORTAL_GIT_USER" ;;\n  *) printf "%s\\n" "$PORTAL_GIT_TOKEN" ;;\nesac\n'
+# Credenciais HTTPS: helper "inline" do git (corre por 'sh -c', sem executar ficheiros: o /tmp pode ser noexec e o
+# outro utilizador nao le ficheiros do portal); o token so existe na variavel de ambiente PORTAL_GIT_TOKEN.
+_HELPER = ('!f() { test "$1" = get || return 0; printf "username=%s\\npassword=%s\\n" '
+           '"$PORTAL_GIT_USER" "$PORTAL_GIT_TOKEN"; }; f')
 
 
 class _Ctx:
@@ -185,10 +187,10 @@ class _Ctx:
             self.env.update(GIT_AUTHOR_EMAIL=r["autor_email"], GIT_COMMITTER_EMAIL=r["autor_email"])
         if not r.get("tls_verificar", 1):
             self.env["GIT_SSL_NO_VERIFY"] = "1"
+        self.git_cfg: list = []
         if r.get("auth_tipo") == "token" and r.get("token_enc"):
-            ap = self._ficheiro("askpass.sh", _ASKPASS, 0o755 if r.get("utilizador_so") else 0o700)
-            self.env.update(GIT_ASKPASS=ap, PORTAL_GIT_USER=r.get("git_user") or "oauth2",
-                            PORTAL_GIT_TOKEN=crypto.decrypt(r["token_enc"]))
+            self.git_cfg = ["-c", "credential.helper=", "-c", f"credential.helper={_HELPER}"]
+            self.env.update(PORTAL_GIT_USER=r.get("git_user") or "oauth2", PORTAL_GIT_TOKEN=crypto.decrypt(r["token_enc"]))
         if r.get("auth_tipo") == "ssh" and r.get("ssh_key_enc") and not r.get("utilizador_so"):
             k = self._ficheiro("id_chave", crypto.decrypt(r["ssh_key_enc"]), 0o600)
             kh = os.path.join(self.tmp, "known_hosts")
@@ -197,11 +199,8 @@ class _Ctx:
         elif r.get("auth_tipo") == "ssh":
             # outro utilizador do sistema: um ficheiro do portal (0600) nao lhe e legivel; usa as chaves de ~/.ssh dele
             self.env["GIT_SSH_COMMAND"] = "ssh -o StrictHostKeyChecking=accept-new -o BatchMode=yes"
-        self.vault = ""
-        if r.get("vault_enc"):
-            # script sem segredo (legivel pelo outro utilizador); a password vai na variavel de ambiente
-            self.env["PORTAL_VAULT_PASS"] = crypto.decrypt(r["vault_enc"])
-            self.vault = self._ficheiro("vault-pass.sh", _VAULTPASS, 0o755 if r.get("utilizador_so") else 0o700)
+        # password do vault: para o ansible-playbook/inventory vai pelo stdin (--vault-password-file /dev/stdin)
+        self.vault = crypto.decrypt(r["vault_enc"]) if r.get("vault_enc") else ""
 
     def _ficheiro(self, nome, conteudo, modo) -> str:
         p = os.path.join(self.tmp, nome)
@@ -226,7 +225,7 @@ def _git(r: dict, args: list, ctx: _Ctx | None = None, timeout: int = 120, cwd: 
     proprio = ctx is None
     ctx = ctx or _Ctx(r)
     try:
-        base = ["git", "-c", f"safe.directory={r['pasta']}", "-c", "core.quotepath=off"]
+        base = ["git", "-c", f"safe.directory={r['pasta']}", "-c", "core.quotepath=off"] + ctx.git_cfg
         if not os.path.isdir(os.path.join(r["pasta"], ".git")) and args and args[0] == "clone":
             cmd = base + args
         else:
@@ -342,7 +341,8 @@ def op_clonar(r, linha):
     rc, out = _git(r, ["clone", "--branch", r["branch"], "--origin", "origin", r["url"], p], timeout=1800)
     linha(out.rstrip())
     if rc != 0:
-        if r.get("utilizador_so") and ("permission denied" in out.lower() or "could not create" in out.lower()):
+        if r.get("utilizador_so") and ("could not create work tree" in out.lower() or "could not create leading" in out.lower()
+                                       or re.search(r"(mkdir|create).*permission denied", out.lower())):
             raise ErroGit(f"O utilizador {r['utilizador_so']} não pode criar {p}: autorize-o no servidor com "
                           f"'sudo ./instalar.sh --gitlab <instância> on {r['utilizador_so']}' (dá-lhe a pasta data/git) "
                           f"ou escolha uma pasta dele (ex. /home/{r['utilizador_so']}/ansible).")
@@ -417,7 +417,7 @@ def op_ansible(r, linha, tipo: str, alvo: str):
     ctx = _Ctx(r)
     try:
         inv = ["-i", r["inventario"]] if r.get("inventario") else []
-        vault = ["--vault-password-file", ctx.vault] if ctx.vault else []
+        vault = ["--vault-password-file", "/dev/stdin"] if ctx.vault else []
         usr = ["-u", r["ansible_user"]] if r.get("ansible_user") else []
         if tipo == "sintaxe":
             cmd = [fz["ansible-playbook"], "--syntax-check"] + inv + vault + [alvo]
@@ -435,8 +435,9 @@ def op_ansible(r, linha, tipo: str, alvo: str):
             cmd = [fz["ansible-lint"], "--nocolor", alvo]
         else:
             raise ErroGit("verificação desconhecida")
-        linha("$ " + " ".join(os.path.basename(c) if i == 0 else c for i, c in enumerate(cmd)).replace(ctx.vault or "\0", "<vault>"))
-        p = subprocess.run(ctx.cmd(cmd), capture_output=True, text=True, timeout=600, env=ctx.env, cwd=r["pasta"])
+        linha("$ " + " ".join(os.path.basename(c) if i == 0 else c for i, c in enumerate(cmd)))
+        p = subprocess.run(ctx.cmd(cmd), capture_output=True, text=True, timeout=600, env=ctx.env, cwd=r["pasta"],
+                           input=(ctx.vault + "\n") if ctx.vault else "")
         linha((p.stdout + p.stderr).rstrip() or "(sem output)")
         if p.returncode != 0:
             raise ErroGit(f"terminou com o código {p.returncode}")
@@ -446,6 +447,8 @@ def op_ansible(r, linha, tipo: str, alvo: str):
 
 def _explicar(out: str) -> str:
     o = out.lower()
+    if "cannot exec" in o:
+        return "O git não conseguiu executar um programa auxiliar (/tmp com noexec?): " + out.strip().splitlines()[0][:200]
     if "authentication failed" in o or "invalid username or password" in o or "http basic: access denied" in o:
         return "Autenticação recusada pelo GitLab: confirme o utilizador e o token (Personal/Project Access Token com read_repository / write_repository)."
     if "could not read username" in o or "terminal prompts disabled" in o:
@@ -575,29 +578,40 @@ def ler(r: dict, rel: str, desencriptar: bool = False) -> dict:
         d["conteudo"] = ""
         return d
     if d["vault"] and desencriptar:
-        d["conteudo"] = _vault(r, ["view"], p)
+        d["conteudo"] = vault_decifrar(r, b)
         d["desencriptado"] = True
     else:
         d["conteudo"] = b.decode("utf-8", errors="replace")
     return d
 
 
-def _vault(r: dict, args: list, ficheiro: str | None = None, entrada: str | None = None) -> str:
-    """ansible-vault view <ficheiro> | encrypt (stdin -> stdout, sem ficheiros temporarios)."""
-    fz = ferramentas()
-    if not fz["ansible-vault"]:
-        raise ErroGit("ansible-vault não está instalado no servidor do portal.")
-    ctx = _Ctx(r)
+def _vault_lib(r: dict):
+    """VaultLib do ansible-core (venv do portal) com a password do repositorio: cifrar/decifrar sem ficheiros nem sudo."""
+    if not r.get("vault_enc"):
+        raise ErroGit("Defina a password do vault na configuração do repositório.")
     try:
-        if not ctx.vault:
-            raise ErroGit("Defina a password do vault na configuração do repositório.")
-        cmd = [fz["ansible-vault"]] + args + ["--vault-password-file", ctx.vault] + ([ficheiro] if ficheiro else ["--output", "-"])
-        p = subprocess.run(ctx.cmd(cmd), capture_output=True, text=True, timeout=60, env=ctx.env, cwd=r["pasta"], input=entrada)
-        if p.returncode != 0:
-            raise ErroGit("ansible-vault: " + (p.stderr or p.stdout).strip()[-400:])
-        return p.stdout
-    finally:
-        ctx.fechar()
+        from ansible.parsing.vault import VaultLib, VaultSecret
+    except ImportError:
+        raise ErroGit("O ansible-core não está instalado no venv do portal (./instalar.sh --atualizar <instância>).") from None
+    return VaultLib([("default", VaultSecret(crypto.decrypt(r["vault_enc"]).encode()))])
+
+
+def vault_decifrar(r: dict, dados: bytes) -> str:
+    try:
+        return _vault_lib(r).decrypt(dados).decode("utf-8", errors="replace")
+    except ErroGit:
+        raise
+    except Exception as exc:  # noqa: BLE001 - AnsibleError (password errada, formato)
+        raise ErroGit(f"ansible-vault: {exc}") from None
+
+
+def vault_cifrar(r: dict, texto: str) -> bytes:
+    try:
+        return _vault_lib(r).encrypt(texto.encode("utf-8"))
+    except ErroGit:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise ErroGit(f"ansible-vault: {exc}") from None
 
 
 def gravar(r: dict, rel: str, conteudo: str, base_hash: str | None, vault: bool = False) -> dict:
@@ -616,10 +630,9 @@ def gravar(r: dict, rel: str, conteudo: str, base_hash: str | None, vault: bool 
         raise ErroGit("Conteúdo demasiado grande.")
     dados = conteudo.encode("utf-8")
     if vault:
-        cifrado = _vault(r, ["encrypt"], None, conteudo)
-        if not cifrado.lstrip().startswith("$ANSIBLE_VAULT"):
-            raise ErroGit("ansible-vault encrypt não devolveu um ficheiro cifrado: nada foi guardado.")
-        dados = cifrado.encode()
+        dados = vault_cifrar(r, conteudo)
+        if not e_vault(dados):
+            raise ErroGit("A cifragem do vault falhou: nada foi guardado.")
     _escrever(r, p, dados)
     return {"hash": _hash(dados), "avisos": validar_conteudo(rel, conteudo if not vault else "")}
 

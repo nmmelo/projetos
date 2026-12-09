@@ -804,3 +804,12 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** O portal corre com o utilizador do serviço (não é root): não pode dar a pasta a outro utilizador, e o `sudo -u <utilizador>` precisa de uma regra no sudoers. Novo `sudo ./instalar.sh --gitlab <instância> on <utilizador>` (também `off` e `status`): cria `/etc/sudoers.d/<instância>-gitlab` (git, tee, mkdir, mv, rm e os ansible do venv, validado com visudo) e uma ACL que deixa o utilizador criar e alterar os clones em `data/git` (só atravessa `data/`, sem ler a BD nem as chaves); apaga a pasta vazia da tentativa anterior. No portal deixou de se tentar mudar o dono da pasta: o clone é feito pelo próprio utilizador; criar, renomear, apagar e guardar ficheiros passam por `sudo -u` quando o portal não tem permissão; a password do vault vai por variável de ambiente (script sem segredo) e o `ansible-vault encrypt` lê do stdin, sem ficheiros temporários; com SSH usa as chaves de `~<utilizador>/.ssh`. Alternativa sem sudo: deixar o "Utilizador do sistema" vazio (git e ansible como o utilizador do portal).
 
+## 83. GitLab: "cannot exec '/tmp/portal-git-.../askpass.sh': Permission denied"
+
+**Pergunta:**
+> $ git clone --branch main https://<servidor>/<grupo>/ansible.git /opt/<instância>/data/git/ansible
+> fatal: cannot exec '/tmp/portal-git-xxxx/askpass.sh': Permission denied
+> fatal: could not read Username for 'https://<servidor>': terminal prompts disabled
+
+**Resposta:** O sudo já funciona (o clone corre como o utilizador do sistema), mas o git não conseguiu executar o script de credenciais no `/tmp` (montado com `noexec` no servidor). O token passa a ir por um *credential helper* inline do git (`-c credential.helper='!f() {...}'`, corrido por `sh -c`, com o token só numa variável de ambiente): não há ficheiros executáveis. A password do vault também deixou de usar script: nas verificações vai pelo stdin (`--vault-password-file /dev/stdin`) e desencriptar/cifrar usa a biblioteca do ansible-core no portal. A mensagem de erro deixou de confundir este caso com falta de permissão na pasta.
+
