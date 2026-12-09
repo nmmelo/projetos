@@ -240,6 +240,8 @@ GRANTS = [
     ("ALTER ANY INDEX", "shrink: REBUILD de índices"),
     ("ALTER SYSTEM", "cancelar uma execução (ALTER SYSTEM KILL SESSION)"),
     ("DROP ANY TABLE", "recyclebin: PURGE dos objetos apagados de outros schemas"),
+    ("SELECT ANY TABLE", "compact LOB: contar os dados reais dos LOBs (full scan das tabelas de outros schemas)"),
+    ("ANALYZE ANY", "compact LOB: estatísticas das tabelas compactadas (DBMS_STATS)"),
 ]
 NOME_RE = re.compile(r"^(C##)?[A-Z][A-Z0-9_$#]{0,29}$")
 

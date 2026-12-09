@@ -781,3 +781,10 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** A mensagem vem da ligação direta do portal (modo thin; o portal não tem cliente Oracle), não do agente. Para resolver: na BD, `ALTER SYSTEM SET sec_case_sensitive_logon = TRUE SCOPE = BOTH` (dinâmico, sem reinício); ou associar a BD ao cliente (servidor da BD) com os pedidos pelo agente 1.8.6, que passa ao modo thick. O erro passa a dizer se a ligação foi feita pelo portal e porque não foi pelo agente (BD sem cliente associado, ou o motivo do agente indisponível).
 
+## 80. Compact LOB com o DBOPERATOR: "ORA-01031: insufficient privileges" na contagem
+
+**Pergunta:**
+> quando tenho fazer um compact lob com o utilizador dboperator, -- ERRO na contagem de <SCHEMA>.<TABELA>.<COLUNA>: ORA-01031: insufficient privileges
+
+**Resposta:** A contagem dos dados reais lê as tabelas dos outros schemas (`SELECT COUNT(*), SUM(DBMS_LOB.GETLENGTH(...))`) e precisa de `SELECT ANY TABLE`. O `SELECT ANY DICTIONARY` do DBOPERATOR só dá as vistas do dicionário. Para executar com estatísticas é preciso também `ANALYZE ANY`. Os dois entram no script do utilizador do portal (Oracle → Definições → utilizador do portal). O Compact LOB passa a verificar os privilégios no início (`SESSION_PRIVS`) e avisa com o `GRANT` a correr; o erro ORA-01031 na contagem diz qual o GRANT em falta.
+

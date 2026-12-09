@@ -23,6 +23,9 @@ DECLARE
   c_resize  CONSTANT BOOLEAN       := UPPER(TRIM('&p_resize')) = 'S';
   c_forcar  CONSTANT BOOLEAN       := UPPER(TRIM('&p_forcar')) = 'S';
   c_par     CONSTANT PLS_INTEGER   := &p_paralelo;
+  c_exec_s  CONSTANT VARCHAR2(1)   := CASE WHEN UPPER(TRIM('&p_modo')) = 'EXECUTAR' THEN 'S' ELSE 'N' END;
+  c_stats_s CONSTANT VARCHAR2(1)   := UPPER(TRIM('&p_stats'));
+  c_resize_s CONSTANT VARCHAR2(1)  := UPPER(TRIM('&p_resize'));
   c_margem  CONSTANT NUMBER        := 10;           -- MB acima do HWM no resize
   c_major   CONSTANT PLS_INTEGER   := DBMS_DB_VERSION.VERSION;
 
@@ -43,6 +46,7 @@ DECLARE
   v_est_tot  NUMBER := 0;
   v_resize_ok NUMBER := 0;
   v_falhou   BOOLEAN;
+  v_sem_priv VARCHAR2(400);
 
   TYPE r_lob IS RECORD (owner VARCHAR2(128), tab VARCHAR2(128), col VARCHAR2(4000), seg VARCHAR2(128),
                         part VARCHAR2(128), lpart VARCHAR2(128), dtype VARCHAR2(30), sf VARCHAR2(3),
@@ -233,6 +237,21 @@ BEGIN
     p('-- ERRO: requer Oracle 12.2 ou superior');
     RETURN;
   END IF;
+  -- privilegios do utilizador da ligacao (SYS/SYSDBA tem tudo)
+  FOR pr IN (SELECT 'SELECT ANY TABLE' priv, 'contar os dados reais (sem ele so as tabelas com GRANT SELECT)' uso FROM dual
+             UNION ALL SELECT 'ALTER ANY TABLE', 'SHRINK SPACE / MOVE LOB' FROM dual WHERE c_exec_s = 'S'
+             UNION ALL SELECT 'ALTER ANY INDEX', 'REBUILD dos indices' FROM dual WHERE c_exec_s = 'S'
+             UNION ALL SELECT 'ANALYZE ANY', 'estatisticas (DBMS_STATS)' FROM dual WHERE c_exec_s = 'S' AND c_stats_s = 'S'
+             UNION ALL SELECT 'ALTER DATABASE', 'resize dos datafiles' FROM dual WHERE c_exec_s = 'S' AND c_resize_s = 'S') LOOP
+    DECLARE v_t PLS_INTEGER;
+    BEGIN
+      SELECT COUNT(*) INTO v_t FROM session_privs WHERE privilege = TRIM(pr.priv);
+      IF v_t = 0 THEN
+        v_sem_priv := SUBSTR(v_sem_priv || TRIM(pr.priv) || ', ', 1, 400);
+        p('-- AVISO: ' || USER || ' nao tem ' || TRIM(pr.priv) || ' (' || TRIM(pr.uso) || '): GRANT ' || TRIM(pr.priv) || ' TO ' || USER || ';');
+      END IF;
+    END;
+  END LOOP;
 
   -- ===================================================================== 1. procura
   passo('1 procura dos LOBs', 2);
@@ -323,7 +342,9 @@ BEGIN
         ' dados=' || mb(L(i).dados) || ' MB segmento=' || mb(L(i).bytes) || ' MB libertavel=' || mb(L(i).lib) || ' MB');
     EXCEPTION WHEN OTHERS THEN
       L(i).est := 'erro na contagem';
-      p('     -- ERRO na contagem de ' || nome(i) || ': ' || SQLERRM);
+      p('     -- ERRO na contagem de ' || nome(i) || ': ' || SQLERRM ||
+        CASE WHEN SQLCODE = -1031 THEN ' (falta GRANT SELECT ANY TABLE TO ' || USER || ', ou GRANT SELECT ON ' ||
+                                       tab_ref(i) || ' TO ' || USER || ')' END);
       v_err := v_err + 1;
       L(i).erros := 1;
       v_falhou := TRUE;

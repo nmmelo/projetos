@@ -170,7 +170,7 @@ Nova aba **Compact LOB**, ao lado do Shrink. É o `compact_lob` (oracledb/script
 
 O cartão do resultado mostra o **ganho estimado** ou o **espaço libertado**, com o detalhe **Por LOB**, e da análise pode-se **▶ Executar agora** com os mesmos parâmetros. No **Shrink**, um tablespace de LOBs (nome com `_LOB`, ex. `TS_<NOME>_LOB`, ou com mais de metade do espaço em LOBs) fica marcado "· LOB". Ao escolhê-lo aparece o botão **📦 Compactar LOBs**, que abre o Compact LOB com esse tablespace. O shrink move os segmentos, mas o espaço vazio dentro dos LOBs só se recupera compactando-os.
 
-Usa as permissões do shrink (`oracle.shrink.analise` / `oracle.shrink.executar`). O bloco está em `app/modules/oracle/sql/compact_lob_block.sql`. Requer Oracle 12.2+; ONLINE só em Enterprise Edition.
+Usa as permissões do shrink (`oracle.shrink.analise` / `oracle.shrink.executar`). O utilizador Oracle precisa de `SELECT ANY TABLE` para contar os dados das tabelas de outros schemas (senão dá ORA-01031), e de `ALTER ANY TABLE`, `ALTER ANY INDEX` e `ANALYZE ANY` para executar. O output começa por avisar os privilégios em falta, com o `GRANT` a correr. O bloco está em `app/modules/oracle/sql/compact_lob_block.sql`. Requer Oracle 12.2+; ONLINE só em Enterprise Edition.
 
 | | |
 |---|---|
@@ -1822,7 +1822,7 @@ Ou, a partir do anfitrião, `docker-compose restart`.
 
 | O quê | Descrição |
 |---|---|
-| Privilégios | `CREATE SESSION`, `SELECT ANY DICTIONARY`, `ALTER DATABASE`, `ALTER ANY TABLE`, `ALTER ANY INDEX`, `ALTER SYSTEM`, `EXECUTE ON SYS.DBMS_PIPE` e `SELECT ON SYS.X_$KTFBUE` (com a vista), cada um com o motivo |
+| Privilégios | `CREATE SESSION`, `SELECT ANY DICTIONARY`, `ALTER DATABASE`, `ALTER ANY TABLE`, `ALTER ANY INDEX`, `ALTER SYSTEM`, `DROP ANY TABLE`, `SELECT ANY TABLE` e `ANALYZE ANY` (Compact LOB), `EXECUTE ON SYS.DBMS_PIPE` e `SELECT ON SYS.X_$KTFBUE` (com a vista), cada um com o motivo |
 | SQL | O script completo para uma PDB/BD sem multitenant e para o `CDB$ROOT` (utilizador comum `C##…`, `CONTAINER = ALL`), para correr como SYSDBA |
 | **Criar utilizador** | Corre o script pela ligação já guardada (SYSDBA, ou DBA com `WITH ADMIN OPTION`), mostra o resultado de cada comando (password escondida) e, se escolher, passa a ligação a usar o novo utilizador (tipo Normal). Fica registado como "criado pelo portal" e aparece destacado em Bases de dados → Schemas |
 
