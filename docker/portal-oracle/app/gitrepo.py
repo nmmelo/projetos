@@ -591,6 +591,9 @@ def op_testar(r, linha):
 
 def _explicar(out: str) -> str:
     o = out.lower()
+    if "cannot change to" in o and "permission denied" in o:
+        return ("O utilizador do sistema do repositório não consegue entrar na pasta do clone (permissões/ACL; acontece "
+                "durante um ./instalar.sh --atualizar antigo). Ver GitLab → Preparação do servidor.")
     if "cannot exec" in o:
         return "O git não conseguiu executar um programa auxiliar (/tmp com noexec?): " + out.strip().splitlines()[0][:200]
     if "not allowed to download code" in o or "not allowed to push code" in o or "error: 403" in o or "returned error: 403" in o:
@@ -1159,6 +1162,16 @@ def preparacao() -> dict:
             y = subprocess.run(["sudo", "-n", "-l", "-u", u, ans], capture_output=True, text=True, timeout=20)
             item(f"sudo -u {u} {os.path.basename(ans)}", y.returncode == 0,
                  ans if y.returncode == 0 else f"{ans} não está na regra do sudoers (ansible instalado depois?)", cmd_on)
+        for x in repos:      # o clone e do utilizador do sistema e ele consegue usa-lo?
+            if not os.path.isdir(os.path.join(x["pasta"], ".git")):
+                continue
+            dono = pwd.getpwuid(os.stat(x["pasta"]).st_uid).pw_name if os.path.exists(x["pasta"]) else "?"
+            g = subprocess.run(["sudo", "-n", "-u", u, fz["git"] or "git", "-c", f"safe.directory={x['pasta']}", "-C", x["pasta"],
+                                "rev-parse", "--git-dir"], capture_output=True, text=True, timeout=20)
+            ok_c = g.returncode == 0 and dono == u
+            det = ("ok" if ok_c else ((g.stderr.strip().splitlines() or [""])[-1][:160] if g.returncode else f"o clone é de {dono}, não de {u}"))
+            item(f"clone {x['nome']} ({x['pasta']}) usável por {u}", ok_c, det,
+                 f"sudo chown -R {u}: {x['pasta']} && {cmd_on}")
         for pasta in sorted({os.path.dirname(x["pasta"]) for x in repos}):
             teste = os.path.join(pasta, f".portal-teste-{os.getpid()}")
             z = subprocess.run(["sudo", "-n", "-u", u, "mkdir", "-p", teste], capture_output=True, text=True, timeout=20)

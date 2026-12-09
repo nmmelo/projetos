@@ -27,6 +27,7 @@ def index():
     repos = gitrepo.listar()
     for r in repos:
         if r["clonado"]:
+            gitrepo.fetch_auto(r["id"])       # indicador "por puxar" (no maximo de 5 em 5 minutos)
             try:
                 st = gitrepo.status(gitrepo.obter(r["id"], segredos=True))
                 r["st"] = {"branch": st["branch"], "ahead": st["ahead"], "behind": st["behind"],

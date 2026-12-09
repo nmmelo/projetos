@@ -1125,11 +1125,19 @@ chmod 755 "$DIR" "$DIR/app"
 chmod -R o+rX "$DIR/app/static"
 chmod 750 "$DIR"/instalar.sh "$DIR"/deploy/bd/*.sh
 # so os que nao sao de $UTIL; com o portal a correr, ficheiros que desaparecem a meio (ex. portal.sqlite3-wal) nao sao erro
-find "$DIR/data" "$DIR/.venv" -ignore_readdir_race ! \( -user "$UTIL" -group "$UTIL" \) -exec chown -h "$UTIL:$UTIL" {} + 2>/dev/null || true
-if f_err=$(find "$DIR/data" "$DIR/.venv" -ignore_readdir_race ! -user "$UTIL" -print -quit 2>/dev/null) && [[ -n $f_err ]]; then
+# data/git (clones do modulo GitLab) fica de fora: com 'Utilizador do sistema', os clones sao desse utilizador
+find "$DIR/data" "$DIR/.venv" -ignore_readdir_race -path "$DIR/data/git" -prune -o ! \( -user "$UTIL" -group "$UTIL" \) -exec chown -h "$UTIL:$UTIL" {} + 2>/dev/null || true
+if f_err=$(find "$DIR/data" "$DIR/.venv" -ignore_readdir_race -path "$DIR/data/git" -prune -o ! -user "$UTIL" -print -quit 2>/dev/null) && [[ -n $f_err ]]; then
     aviso "ficaram ficheiros que nao sao de $UTIL (ex. $f_err): sudo chown -R $UTIL:$UTIL $DIR/data $DIR/.venv"
 fi
-chmod 700 "$DIR/data"
+[[ -d $DIR/data/git ]] && chown "$UTIL:$UTIL" "$DIR/data/git"
+GL_U=$(gitlab_utilizador || true)
+if [[ -n $GL_U ]] && command -v setfacl >/dev/null; then
+    # modo 700 sem "buraco": um chmod 700 poria a mascara da ACL a --- e o git do $GL_U falharia ate a ACL voltar
+    setfacl -m u::rwx,g::---,o::---,m::--x "$DIR/data"
+else
+    chmod 700 "$DIR/data"
+fi
 GL_U=$(gitlab_utilizador || true); [[ -n $GL_U ]] && acl_gitlab "$GL_U" && ok "modulo GitLab: ACL de $GL_U em data/git reaplicada"
 chmod 640 "$DIR/.env"
 ok "permissoes: codigo do root (so leitura para $UTIL), data/ e .venv de $UTIL, app/static legivel pelo Nginx"
