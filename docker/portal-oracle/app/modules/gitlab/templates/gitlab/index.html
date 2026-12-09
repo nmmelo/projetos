@@ -3,10 +3,13 @@
 {% block content %}
 <div class="modulo-head"><h1>GitLab <small class="muted">— repositórios Ansible</small></h1>
   {% if user.can('gitlab.gerir') %}<a class="btn primary" href="{{ url_for('gitlab.config') }}">+ Novo repositório</a>{% endif %}</div>
+{% if not prep.ok %}<div class="flash error">O servidor do portal ainda não está preparado para o módulo GitLab
+  ({{ prep.itens|rejectattr('ok')|rejectattr('aviso')|map(attribute='nome')|join(', ') }}).
+  <a href="{{ url_for('gitlab.preparar') }}"><b>Ver o que falta e os comandos a executar</b></a></div>{% endif %}
 <div class="gl-fz">
   <span class="tag {{ 'ok' if fz.git else 'bad' }}" translate="no">{{ fz.git_versao or 'git não instalado' }}</span>
   <span class="tag {{ 'ok' if fz['ansible-playbook'] else 'warn' }}" translate="no">{{ fz.ansible_versao or 'ansible não instalado' }}</span>
-  {% if not fz['ansible-playbook'] %}<span class="hint">O ansible-core vem do requirements.txt do portal: <code>sudo ./instalar.sh --atualizar &lt;instância&gt;</code>.</span>{% endif %}
+  <a class="btn" href="{{ url_for('gitlab.preparar') }}">🛠 Preparação do servidor</a>
 </div>
 {% if not repos %}
 <section class="card"><p class="muted">Ainda não há repositórios.{% if user.can('gitlab.gerir') %} <a href="{{ url_for('gitlab.config') }}">Adicione o primeiro</a>: endereço do GitLab, branch, credenciais e a pasta onde fica clonado no servidor do portal.{% endif %}</p></section>

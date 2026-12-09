@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Traducoes do portal para ingles. Catalogo dos textos: cada <origem> e um texto do portal (portugues).
      Alteracoes feitas no portal (Configuracao > Aparencia > Linguagem) ficam na base de dados e tem prioridade. -->
-<lingua codigo="en" nome="English" textos="2463">
+<lingua codigo="en" nome="English" textos="2477">
   <texto>
     <origem>(ainda sem diálogo: a mensagem não foi enviada)</origem>
     <traducao>(no dialogue yet: the message was not sent)</traducao>
@@ -9853,5 +9853,61 @@
   <texto>
     <origem>Testar o acesso ao GitLab</origem>
     <traducao>Test GitLab access</traducao>
+  </texto>
+  <texto>
+    <origem>Preparação do servidor</origem>
+    <traducao>Server preparation</traducao>
+  </texto>
+  <texto>
+    <origem>— módulo GitLab</origem>
+    <traducao>— GitLab module</traducao>
+  </texto>
+  <texto>
+    <origem>🛠 Preparação do servidor</origem>
+    <traducao>🛠 Server preparation</traducao>
+  </texto>
+  <texto>
+    <origem>↻ Verificar de novo</origem>
+    <traducao>↻ Check again</traducao>
+  </texto>
+  <texto>
+    <origem>Está tudo pronto para o módulo GitLab.</origem>
+    <traducao>Everything is ready for the GitLab module.</traducao>
+  </texto>
+  <texto>
+    <origem>Falta preparar o servidor do portal: corra os comandos abaixo como root (ou com sudo) e carregue em “Verificar de novo”.</origem>
+    <traducao>The portal server is not ready yet: run the commands below as root (or with sudo) and click “Check again”.</traducao>
+  </texto>
+  <texto>
+    <origem>Comandos a executar (root / sudo)</origem>
+    <traducao>Commands to run (root / sudo)</traducao>
+  </texto>
+  <texto>
+    <origem>Pela ordem. No servidor do portal</origem>
+    <traducao>In order. On the portal server</traducao>
+  </texto>
+  <texto>
+    <origem>Verificações</origem>
+    <traducao>Checks</traducao>
+  </texto>
+  <texto>
+    <origem>Como resolver</origem>
+    <traducao>How to fix</traducao>
+  </texto>
+  <texto>
+    <origem>falta</origem>
+    <traducao>missing</traducao>
+  </texto>
+  <texto>
+    <origem>opcional</origem>
+    <traducao>optional</traducao>
+  </texto>
+  <texto>
+    <origem>O servidor do portal ainda não está preparado para o módulo GitLab</origem>
+    <traducao>The portal server is not yet prepared for the GitLab module</traducao>
+  </texto>
+  <texto>
+    <origem>Ver o que falta e os comandos a executar</origem>
+    <traducao>See what is missing and the commands to run</traducao>
   </texto>
 </lingua>

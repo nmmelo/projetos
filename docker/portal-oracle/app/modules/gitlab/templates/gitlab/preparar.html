@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}GitLab · Preparação do servidor{% endblock %}
+{% block content %}
+<div class="modulo-head"><h1>Preparação do servidor <small class="muted">— módulo GitLab</small></h1>
+  <div class="buttons"><a class="btn" href="{{ url_for('gitlab.preparar') }}">↻ Verificar de novo</a>
+  <a class="btn" href="{{ url_for('gitlab.index') }}">← Repositórios</a></div></div>
+
+{% if p.ok %}<div class="flash ok">Está tudo pronto para o módulo GitLab.</div>
+{% else %}<div class="flash error">Falta preparar o servidor do portal: corra os comandos abaixo como root (ou com sudo) e carregue em “Verificar de novo”.</div>{% endif %}
+
+{% if p.comandos %}
+<section class="card">
+  <h2>Comandos a executar (root / sudo)</h2>
+  <p class="hint">Pela ordem. No servidor do portal{% if p.docker %} (anfitrião do Docker){% endif %}.</p>
+  <div class="gl-cmds"><pre id="cmds" translate="no">{{ p.comandos|join('\n') }}</pre>
+  <button class="btn" type="button" id="copiar">Copiar</button></div>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Verificações</h2>
+  <table class="table">
+    <thead><tr><th></th><th>O quê</th><th>Estado</th><th>Como resolver</th></tr></thead>
+    <tbody>
+    {% for i in p.itens %}
+      <tr>
+        <td>{% if i.ok %}<span class="tag ok">OK</span>{% elif i.aviso %}<span class="tag warn">opcional</span>{% else %}<span class="tag bad">falta</span>{% endif %}</td>
+        <td>{{ i.nome }}</td>
+        <td class="small" translate="no">{{ i.detalhe }}</td>
+        <td>{% if i.cmd %}<code translate="no">{{ i.cmd }}</code>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <h2>Como funciona</h2>
+  <ul class="small">
+    <li>O git e o ansible correm com o utilizador do portal (<code translate="no">{{ p.utilizador }}</code>) ou, se o repositório tiver “Utilizador do sistema”, com esse utilizador por <code>sudo -n -u</code>.</li>
+    <li>Para outro utilizador: <code translate="no">sudo ./instalar.sh --gitlab {{ p.instancia }} on &lt;utilizador&gt;</code> cria a regra do sudoers e dá-lhe acesso à pasta dos clones (ACL); voltar a correr depois de instalar o ansible.</li>
+    <li>O ansible-core vem do venv do portal (<code>--atualizar</code>) ou do sistema (<code>{{ p.pkg }} install ansible-core</code>).</li>
+    <li>Acesso ao GitLab: token com <code>read_repository</code> e <code>write_repository</code>, de um utilizador com papel Reporter (ler) ou Developer/Maintainer (publicar). Use “Testar acesso” no repositório.</li>
+  </ul>
+</section>
+<script>
+(() => { const b = document.getElementById('copiar'); if (!b) return;
+  b.onclick = () => { navigator.clipboard.writeText(document.getElementById('cmds').textContent).then(() => { b.textContent = (window.t ? t('Copiado') : 'Copiado'); setTimeout(() => b.textContent = (window.t ? t('Copiar') : 'Copiar'), 1500); }); }; })();
+</script>
+{% endblock %}

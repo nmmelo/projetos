@@ -844,3 +844,13 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** Serve. O portal procura o `ansible-playbook`/`ansible-vault`/`ansible-inventory` primeiro no venv (requirements.txt) e depois no PATH (`/usr/bin`, do apt). As verificações já funcionavam assim; desencriptar/cifrar ficheiros vault usava só a biblioteca do venv e passa a usar também o `ansible-vault` do sistema (`decrypt`/`encrypt --output -`, texto pelo stdin, password por um pipe `/dev/fd/N`, sem ficheiros temporários nem sudo). O `instalar.sh --gitlab ... on <utilizador>` inclui no sudoers os `ansible-*` do venv e os do sistema: voltar a corrê-lo depois do `apt install`.
 
+## 88. Vault com outro utilizador ("/dev/stdin: Permission denied") e preparação do servidor
+
+**Pergunta:**
+> ansible-inventory --graph --vars -i inventory --vault-password-file /dev/stdin
+> [ERROR]: Could not read vault password file '/dev/stdin': [Errno 13] Permission denied: '/dev/stdin'
+>
+> Devia depois de ativar o modulo, dar para fazer a configuração de todo o ambiente para funcionar o modulo, instalar as dependencias, permissões, pelo menos indicar que comandos executar com o utilizador root ou sudo.
+
+**Resposta:** Com `sudo -u <utilizador>` o ansible reabre `/dev/stdin`, que é um pipe do utilizador do portal com modo 0600: o outro utilizador não o pode abrir. O pipe passa a ter leitura para os outros (`fchmod 0604`); só o próprio processo (ou root) lhe chega por `/proc/<pid>/fd`. Nova página **GitLab → 🛠 Preparação do servidor** (e aviso na lista de repositórios enquanto faltar algo): verifica git, cliente SSH, ansible-core, PyYAML, a pasta dos clones e, por utilizador do sistema dos repositórios, se existe, se o `sudo -n -u` funciona para o git e o ansible e se escreve na pasta do clone; mostra os comandos a correr como root/sudo (apt ou dnf conforme o sistema; no Docker, reconstruir a imagem), com botão Copiar.
+

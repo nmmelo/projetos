@@ -1283,3 +1283,6 @@ dialog.gl-dlg textarea { width: 100%; font-family: var(--mono); font-size: 13px;
 .hl-key { color: #7cc4ff; } .hl-str { color: #a8e08a; } .hl-com { color: #6d7a90; font-style: italic; } .hl-num { color: #f5b971; }
 .hl-bool { color: #ff9e64; } .hl-pun { color: #c792ea; } .hl-doc { color: #c792ea; font-weight: 700; } .hl-jin { color: #ffcb6b; background: rgba(255,203,107,.08); }
 .hl-tag { color: #f78c6c; } .hl-sec { color: #c792ea; font-weight: 700; } .hl-kw { color: #c792ea; }
+.gl-cmds { position: relative; }
+.gl-cmds pre { margin: 0; padding-right: 90px; white-space: pre-wrap; }
+.gl-cmds .btn { position: absolute; top: 8px; right: 8px; }

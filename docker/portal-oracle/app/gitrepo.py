@@ -444,6 +444,26 @@ def op_publicar(r, linha, mensagem: str, ficheiros: list):
     linha("publicado.")
 
 
+def _correr_com_stdin(cmd: list, texto: str, **kw) -> subprocess.CompletedProcess:
+    """Como subprocess.run(input=texto), mas o stdin e um pipe com permissao de leitura para os outros: com
+    'sudo -u <outro>' o ansible reabre /dev/stdin (--vault-password-file /dev/stdin) e um pipe 0600 do portal da
+    'Permission denied'. So o proprio processo (ou root) chega ao pipe por /proc/<pid>/fd."""
+    rp, wp = os.pipe()
+    try:
+        os.fchmod(rp, 0o604)
+        dados = texto.encode()
+        if len(dados) > 60000:
+            raise ErroGit("stdin demasiado grande")
+        os.write(wp, dados)
+        os.close(wp)
+        wp = -1
+        return subprocess.run(cmd, stdin=rp, capture_output=True, text=True, **kw)
+    finally:
+        os.close(rp)
+        if wp >= 0:
+            os.close(wp)
+
+
 def op_ansible(r, linha, tipo: str, alvo: str):
     """Verificacoes do Ansible: sintaxe de um playbook, hosts do inventario, tarefas de um playbook."""
     fz = ferramentas()
@@ -472,8 +492,7 @@ def op_ansible(r, linha, tipo: str, alvo: str):
         else:
             raise ErroGit("verificação desconhecida")
         linha("$ " + " ".join(os.path.basename(c) if i == 0 else c for i, c in enumerate(cmd)))
-        p = subprocess.run(ctx.cmd(cmd), capture_output=True, text=True, timeout=600, env=ctx.env, cwd=r["pasta"],
-                           input=(ctx.vault + "\n") if ctx.vault else "")
+        p = _correr_com_stdin(ctx.cmd(cmd), (ctx.vault + "\n") if ctx.vault else "", env=ctx.env, cwd=r["pasta"], timeout=600)
         linha((p.stdout + p.stderr).rstrip() or "(sem output)")
         if p.returncode != 0:
             raise ErroGit(f"terminou com o código {p.returncode}")
@@ -1071,3 +1090,88 @@ def fetch_auto(rid: int) -> bool:
     _estado(rid, fetch_em=store.now())      # evita lancar outro enquanto este corre
     threading.Thread(target=corre, daemon=True, name=f"git-fetch-auto-{rid}").start()
     return True
+
+
+# ============================================================================ preparacao do servidor (o que falta e como resolver)
+def preparacao() -> dict:
+    """Verifica o que o modulo precisa no servidor do portal e devolve os comandos (root/sudo) para o que falta."""
+    import getpass
+    import pwd
+    from . import sistema_info
+    inst = sistema_info.instancia() or "<instância>"
+    raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    docker = os.path.exists("/.dockerenv")
+    pkg = "apt" if shutil.which("apt-get") else ("dnf" if shutil.which("dnf") else ("yum" if shutil.which("yum") else "apt"))
+    inst_pkg = (lambda *p: f"sudo {pkg} install -y " + " ".join(p))
+    ssh_pkg = "openssh-client" if pkg == "apt" else "openssh-clients"
+    instalar = f"cd {raiz} && sudo ./instalar.sh"
+    atualizar = ("no anfitrião: sudo ./portal-docker.sh -d <pasta>   # reconstrói a imagem com o requirements.txt"
+                 if docker else f"{instalar} --atualizar {inst}")
+    fz = ferramentas()
+    itens, cmds = [], []
+
+    def item(nome, ok, detalhe="", cmd="", aviso=False):
+        itens.append({"nome": nome, "ok": ok, "aviso": aviso and not ok, "detalhe": detalhe, "cmd": cmd if not ok else ""})
+        if not ok and cmd and cmd not in cmds:
+            cmds.append(cmd)
+
+    item("git", bool(fz["git"]), fz["git_versao"] or "não encontrado", inst_pkg("git"))
+    item("cliente SSH (repositórios por SSH)", bool(shutil.which("ssh")), shutil.which("ssh") or "não encontrado",
+         inst_pkg(ssh_pkg), aviso=True)
+    ans = fz["ansible-playbook"]
+    item("ansible-core (ansible-playbook, ansible-vault, ansible-inventory)", bool(ans and fz["ansible-vault"]),
+         (fz["ansible_versao"] + f" — {os.path.dirname(ans)}") if ans else "não encontrado",
+         atualizar if docker else f"{atualizar}   # ou: " + inst_pkg("ansible-core"))
+    try:
+        import yaml  # noqa: F401
+        item("PyYAML (validação do YAML no editor)", True, "ok")
+    except ImportError:
+        item("PyYAML (validação do YAML no editor)", False, "não instalado no venv do portal", atualizar, aviso=True)
+    base = base_pasta()
+    try:
+        os.makedirs(base, exist_ok=True)
+        ok_base = os.access(base, os.W_OK | os.X_OK)
+    except OSError:
+        ok_base = False
+    item(f"pasta dos clones {base}", ok_base, "o portal escreve" if ok_base else "o portal não consegue escrever",
+         f"sudo install -d -o {getpass.getuser()} -m 0755 {base}")
+
+    # utilizadores do sistema usados pelos repositorios
+    with store.tx() as t:
+        usados = t.all("SELECT nome, pasta, utilizador_so FROM git_repos WHERE utilizador_so IS NOT NULL AND utilizador_so <> ''")
+    por_user: dict = {}
+    for x in usados:
+        por_user.setdefault(x["utilizador_so"], []).append(x)
+    for u, repos in sorted(por_user.items()):
+        nomes = ", ".join(x["nome"] for x in repos)
+        try:
+            pwd.getpwnam(u)
+        except KeyError:
+            item(f"utilizador {u} ({nomes})", False, "não existe neste servidor", f"sudo useradd -m {u}")
+            continue
+        cmd_on = f"{instalar} --gitlab {inst} on {u}"
+        if docker:
+            item(f"utilizador {u} ({nomes})", False, "no Docker o git e o ansible correm como o utilizador do portal: deixe "
+                 "'Utilizador do sistema' vazio")
+            continue
+        x = subprocess.run(["sudo", "-n", "-u", u, fz["git"] or "git", "--version"], capture_output=True, text=True, timeout=20)
+        item(f"sudo -u {u} sem password ({nomes})", x.returncode == 0,
+             "ok" if x.returncode == 0 else (x.stderr.strip().splitlines() or ["recusado"])[0][:160], cmd_on)
+        if x.returncode != 0:
+            continue
+        if ans:
+            y = subprocess.run(["sudo", "-n", "-l", "-u", u, ans], capture_output=True, text=True, timeout=20)
+            item(f"sudo -u {u} {os.path.basename(ans)}", y.returncode == 0,
+                 ans if y.returncode == 0 else f"{ans} não está na regra do sudoers (ansible instalado depois?)", cmd_on)
+        for pasta in sorted({os.path.dirname(x["pasta"]) for x in repos}):
+            teste = os.path.join(pasta, f".portal-teste-{os.getpid()}")
+            z = subprocess.run(["sudo", "-n", "-u", u, "mkdir", "-p", teste], capture_output=True, text=True, timeout=20)
+            if z.returncode == 0:
+                subprocess.run(["sudo", "-n", "-u", u, "rm", "-r", "--", teste], capture_output=True, timeout=20)
+            alt = (f"{cmd_on}   # ou uma pasta do {u}: sudo install -d -o {u} -g {u} -m 0755 /srv/ansible"
+                   if pasta.startswith(base) else f"sudo install -d -o {u} -g {u} -m 0755 {pasta}")
+            item(f"{u} escreve em {pasta}", z.returncode == 0,
+                 "ok" if z.returncode == 0 else (z.stderr.strip().splitlines() or ["sem permissão"])[-1][:200], alt)
+    falta = [i for i in itens if not i["ok"] and not i["aviso"]]
+    return {"itens": itens, "comandos": cmds, "ok": not falta, "instancia": inst, "docker": docker, "pkg": pkg,
+            "utilizador": getpass.getuser()}

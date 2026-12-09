@@ -33,7 +33,13 @@ def index():
                            "alterados": len(st["alterados"]), "ultimo": st.get("ultimo")}
             except gitrepo.ErroGit as exc:
                 r["st"] = {"erro": str(exc)[:200]}
-    return render_template("gitlab/index.html", repos=repos, fz=gitrepo.ferramentas())
+    return render_template("gitlab/index.html", repos=repos, fz=gitrepo.ferramentas(), prep=gitrepo.preparacao())
+
+
+@bp.route("/preparar")
+@auth.requires(MODULO.acesso)
+def preparar():
+    return render_template("gitlab/preparar.html", p=gitrepo.preparacao())
 
 
 @bp.route("/novo", methods=["GET", "POST"])

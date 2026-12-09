@@ -827,6 +827,8 @@ Módulo **GitLab** (desligado por omissão: Configuração → Módulos). Reposi
 | Registo | Clone, fetch, pull, publicar e verificações correm em segundo plano com a saída na página (tabela `git_ops`). |
 | Testar acesso | `git ls-remote` e a API do GitLab: nome, âmbitos e validade do token, dono do token e papel no projeto (Reporter para clonar; Developer/Maintainer para publicar). Aparece sozinho quando um clone, fetch ou publicar falha com 401/403. |
 
+**Preparação do servidor** (botão 🛠 na lista; aviso automático depois de ativar o módulo): verifica git, cliente SSH, ansible-core, PyYAML, a pasta dos clones e, para cada utilizador do sistema usado nos repositórios, se existe, se o `sudo -n -u` funciona (git e ansible) e se consegue escrever na pasta do clone; mostra os comandos a executar como root/sudo, pela ordem, com botão Copiar.
+
 Permissões: acesso ao módulo (ver), `gitlab.editar`, `gitlab.publicar`, `gitlab.ansible` (verificações e desencriptar vault), `gitlab.gerir` (repositórios e credenciais).
 
 Instalação: o `git` e o cliente SSH vêm do `instalar.sh` / Dockerfile; o `ansible-core` e o `pyyaml` vêm do `requirements.txt` (venv do portal: `sudo ./instalar.sh --atualizar <instância>`). Também serve o do sistema (`apt install ansible-core` / `dnf install ansible-core`): o portal usa o do venv se existir, senão o do PATH; com utilizador do sistema, voltar a correr `--gitlab <instância> on <utilizador>` para o sudoers incluir `/usr/bin/ansible-*`.
