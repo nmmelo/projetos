@@ -813,3 +813,11 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** O sudo já funciona (o clone corre como o utilizador do sistema), mas o git não conseguiu executar o script de credenciais no `/tmp` (montado com `noexec` no servidor). O token passa a ir por um *credential helper* inline do git (`-c credential.helper='!f() {...}'`, corrido por `sh -c`, com o token só numa variável de ambiente): não há ficheiros executáveis. A password do vault também deixou de usar script: nas verificações vai pelo stdin (`--vault-password-file /dev/stdin`) e desencriptar/cifrar usa a biblioteca do ansible-core no portal. A mensagem de erro deixou de confundir este caso com falta de permissão na pasta.
 
+## 84. GitLab: "could not create leading directories ... Permission denied"
+
+**Pergunta:**
+> $ git clone --branch main https://<servidor>/<grupo>/ansible.git /opt/<instância>/data/git/ansible
+> fatal: could not create leading directories of '/opt/<instância>/data/git/ansible': Permission denied
+
+**Resposta:** As credenciais já passam; falha o acesso do utilizador do sistema à pasta: não consegue atravessar `data/`. Causa: o `instalar.sh` (instalação e `--atualizar`) faz `chmod 700 data`, o que põe a máscara da ACL a `---` e anula a entrada do utilizador (ou o `setfacl` não existia). Correções: o `instalar.sh` reaplica a ACL do módulo GitLab depois de cada instalação/atualização; o `--gitlab ... on` instala o pacote `acl` se faltar e verifica como o próprio utilizador se consegue escrever em `data/git` (o `status` também), mostrando as permissões do caminho se não; o erro do clone no portal mostra o modo/dono/ACL de cada pasta do caminho e a alternativa sem ACL (pasta do utilizador, ex. `/srv/ansible/<repositório>`).
+

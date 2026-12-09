@@ -343,12 +343,45 @@ def op_clonar(r, linha):
     if rc != 0:
         if r.get("utilizador_so") and ("could not create work tree" in out.lower() or "could not create leading" in out.lower()
                                        or re.search(r"(mkdir|create).*permission denied", out.lower())):
-            raise ErroGit(f"O utilizador {r['utilizador_so']} não pode criar {p}: autorize-o no servidor com "
-                          f"'sudo ./instalar.sh --gitlab <instância> on {r['utilizador_so']}' (dá-lhe a pasta data/git) "
-                          f"ou escolha uma pasta dele (ex. /home/{r['utilizador_so']}/ansible).")
+            u = r["utilizador_so"]
+            linha(f"Permissões do caminho (o utilizador {u} tem de atravessar cada pasta e escrever na última):")
+            for x in _permissoes(os.path.dirname(p)):
+                linha("  " + x)
+            raise ErroGit(f"O utilizador {u} não pode criar {p}. No servidor: 'sudo ./instalar.sh --gitlab <instância> on {u}' "
+                          f"(ACL em data/git; o --status diz se {u} já consegue escrever lá). Alternativa sem ACL: "
+                          f"'sudo install -d -o {u} -g {u} -m 0755 /srv/ansible' e, na configuração do repositório, "
+                          f"pasta /srv/ansible/{os.path.basename(p)}.")
         raise ErroGit(_explicar(out) or f"git clone terminou com o código {rc}")
     _estado(r["id"], fetch_em=store.now(), fetch_erro="")
     linha("clonado.")
+
+
+def _permissoes(p: str) -> list[str]:
+    """Como o 'namei -l': modo, dono e grupo de cada pasta do caminho ('+' = tem ACL)."""
+    import grp
+    import pwd
+    out, atual = [], "/"
+    for parte in [""] + [x for x in p.split("/") if x]:
+        atual = os.path.join(atual, parte) if parte else "/"
+        try:
+            st = os.stat(atual)
+        except OSError as exc:
+            out.append(f"?????????? {atual} ({exc.strerror})")
+            break
+        try:
+            acl = "+" if "system.posix_acl_access" in os.listxattr(atual) else " "
+        except OSError:
+            acl = " "
+        try:
+            dono = pwd.getpwuid(st.st_uid).pw_name
+        except KeyError:
+            dono = str(st.st_uid)
+        try:
+            grupo = grp.getgrgid(st.st_gid).gr_name
+        except KeyError:
+            grupo = str(st.st_gid)
+        out.append(f"{stat.filemode(st.st_mode)}{acl} {dono:<10} {grupo:<10} {atual}")
+    return out
 
 
 def op_fetch(r, linha):

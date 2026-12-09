@@ -606,6 +606,19 @@ gerir_firewall() {   # --firewall NOME on|off|status
     exit 0
 }
 
+# ACL para o utilizador do sistema do modulo GitLab: atravessa $DIR e data/, cria e altera em data/git.
+# Reaplicada depois de cada instalacao/atualizacao: o 'chmod 700 data' poe a mascara da ACL a --- e corta o acesso.
+acl_gitlab() {   # acl_gitlab UTILIZADOR
+    local u=$1 base="$DIR/data/git"
+    [[ -n $u ]] && id "$u" >/dev/null 2>&1 || return 0
+    command -v setfacl >/dev/null || { aviso "setfacl nao existe (pacote acl): o modulo GitLab nao pode usar $base com o utilizador $u"; return 0; }
+    install -d -o "$UTIL" -g "$UTIL" -m 0755 "$base"
+    setfacl -m "u:$u:x" "$DIR" "$DIR/data" \
+        && setfacl -m "u:$u:rwx" -m "d:u:$u:rwx" -m "d:u:$UTIL:rwx" "$base" \
+        || aviso "setfacl falhou em $base (sistema de ficheiros sem ACL?)"
+}
+gitlab_utilizador() { [[ -f /etc/sudoers.d/$NOME-gitlab ]] && sed -n 's/^[^#].* ALL=(\([^)]*\)).*/\1/p' "/etc/sudoers.d/$NOME-gitlab" | head -1; }
+
 # ============================================================================ gitlab (modulo GitLab: git/ansible com outro utilizador)
 gerir_gitlab() {   # --gitlab NOME on UTILIZADOR | off | status
     DIR=${DIR:-/opt/$NOME}
@@ -615,6 +628,11 @@ gerir_gitlab() {   # --gitlab NOME on UTILIZADOR | off | status
         status)
             if [[ -f $f ]]; then ok "autorizado ($f):"; sed 's/^/     /' "$f"; else info "sem utilizador do sistema autorizado (sem $f): o git e o ansible correm como $UTIL"; fi
             command -v getfacl >/dev/null && [[ -d $base ]] && getfacl -p "$base" 2>/dev/null | sed 's/^/     /'
+            if [[ -f $f && -d $base ]]; then
+                u=$(gitlab_utilizador)
+                if [[ -n $u ]] && runuser -u "$u" -- test -w "$base" -a -x "$base"; then ok "$u pode criar clones em $base"
+                elif [[ -n $u ]]; then aviso "$u NAO consegue escrever em $base:"; namei -l "$base" 2>/dev/null | sed 's/^/     /'; fi
+            fi
             info "Ativar: sudo $0 --gitlab $NOME on <utilizador>   |   desativar: sudo $0 --gitlab $NOME off" ;;
         off)
             rm -f "$f"; ok "autorizacao removida ($f)"
@@ -639,16 +657,21 @@ gerir_gitlab() {   # --gitlab NOME on UTILIZADOR | off | status
             fi
             mv "$tmp" "$f"
             ok "autorizado: $f"
-            # pasta dos clones: '$u' pode criar la os repositorios; so atravessa data/ (nao le a BD nem as chaves)
+            # pasta dos clones: '$u' pode criar la os repositorios; so atravessa $DIR e data/ (nao le a BD nem as chaves)
             install -d -o "$UTIL" -g "$UTIL" -m 0755 "$base"
-            if command -v setfacl >/dev/null; then
-                setfacl -m "u:$u:x" "$DIR" "$DIR/data" && setfacl -m "u:$u:rwx" -m "d:u:$u:rwx" -m "d:u:$UTIL:rwx" "$base" \
-                    && ok "ACL: $u cria e altera clones em $base"
-            else
-                aviso "setfacl nao existe (pacote acl): use uma pasta do utilizador $u, ex. /home/$u/ansible, como 'Pasta no servidor do portal'"
-            fi
+            command -v setfacl >/dev/null || instalar_pacotes acl || true
+            acl_gitlab "$u"
             # pasta vazia que ficou de uma tentativa anterior (criada pelo portal): o git do '$u' volta a cria-la
             find "$base" -mindepth 1 -maxdepth 1 -type d -user "$UTIL" -empty -delete 2>/dev/null || true
+            # verificar como o proprio utilizador
+            if runuser -u "$u" -- test -w "$base" -a -x "$base"; then
+                ok "$u pode criar clones em $base"
+            else
+                aviso "$u NAO consegue escrever em $base. Permissoes do caminho:"
+                namei -l "$base" 2>/dev/null | sed 's/^/     /' || ls -ld "$DIR" "$DIR/data" "$base"
+                aviso "Alternativa: uma pasta do $u fora de data/, ex.:"
+                info "  sudo install -d -o $u -g $u -m 0755 /srv/ansible   e no portal 'Pasta no servidor do portal' = /srv/ansible/<repositorio>"
+            fi
             info "No portal, em cada repositorio: 'Utilizador do sistema' = $u. Com SSH, o git usa as chaves de ~$u/.ssh." ;;
     esac
     exit 0
@@ -1099,6 +1122,7 @@ chmod -R o+rX "$DIR/app/static"
 chmod 750 "$DIR"/instalar.sh "$DIR"/deploy/bd/*.sh
 chown -R "$UTIL:$UTIL" "$DIR/data" "$DIR/.venv"
 chmod 700 "$DIR/data"
+GL_U=$(gitlab_utilizador || true); [[ -n $GL_U ]] && acl_gitlab "$GL_U" && ok "modulo GitLab: ACL de $GL_U em data/git reaplicada"
 chmod 640 "$DIR/.env"
 ok "permissoes: codigo do root (so leitura para $UTIL), data/ e .venv de $UTIL, app/static legivel pelo Nginx"
 case $DIR in /home/*|/root/*) aviso "pastas em /home ou /root costumam nao ser acessiveis ao Nginx (static).";; esac
