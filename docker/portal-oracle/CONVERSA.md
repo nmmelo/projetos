@@ -821,3 +821,11 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** As credenciais já passam; falha o acesso do utilizador do sistema à pasta: não consegue atravessar `data/`. Causa: o `instalar.sh` (instalação e `--atualizar`) faz `chmod 700 data`, o que põe a máscara da ACL a `---` e anula a entrada do utilizador (ou o `setfacl` não existia). Correções: o `instalar.sh` reaplica a ACL do módulo GitLab depois de cada instalação/atualização; o `--gitlab ... on` instala o pacote `acl` se faltar e verifica como o próprio utilizador se consegue escrever em `data/git` (o `status` também), mostrando as permissões do caminho se não; o erro do clone no portal mostra o modo/dono/ACL de cada pasta do caminho e a alternativa sem ACL (pasta do utilizador, ex. `/srv/ansible/<repositório>`).
 
+## 85. instalar.sh --atualizar: "chown: changing ownership of 'data/portal.sqlite3-wal': No such file or directory"
+
+**Pergunta:**
+> chown: changing ownership of '/opt/<instância>/data/portal.sqlite3-wal': No such file or directory
+> ERRO na linha 1123: chown -R "$UTIL:$UTIL" "$DIR/data" "$DIR/.venv"
+
+**Resposta:** Com o portal a correr, o SQLite apaga o `-wal` entre a listagem e o `chown -R`, e o `set -e` parava a atualização. O `instalar.sh` passa a mudar o dono só dos ficheiros que não são do utilizador de serviço (`find -ignore_readdir_race ... -exec chown`), ignora os que desaparecem a meio e no fim avisa se ficou algum com outro dono. Voltar a correr o `--atualizar` (que também reaplica a ACL do módulo GitLab).
+

@@ -1120,7 +1120,11 @@ find "$DIR" \( -path "$DIR/data" -o -path "$DIR/.venv" \) -prune -o \
 chmod 755 "$DIR" "$DIR/app"
 chmod -R o+rX "$DIR/app/static"
 chmod 750 "$DIR"/instalar.sh "$DIR"/deploy/bd/*.sh
-chown -R "$UTIL:$UTIL" "$DIR/data" "$DIR/.venv"
+# so os que nao sao de $UTIL; com o portal a correr, ficheiros que desaparecem a meio (ex. portal.sqlite3-wal) nao sao erro
+find "$DIR/data" "$DIR/.venv" -ignore_readdir_race ! \( -user "$UTIL" -group "$UTIL" \) -exec chown -h "$UTIL:$UTIL" {} + 2>/dev/null || true
+if f_err=$(find "$DIR/data" "$DIR/.venv" -ignore_readdir_race ! -user "$UTIL" -print -quit 2>/dev/null) && [[ -n $f_err ]]; then
+    aviso "ficaram ficheiros que nao sao de $UTIL (ex. $f_err): sudo chown -R $UTIL:$UTIL $DIR/data $DIR/.venv"
+fi
 chmod 700 "$DIR/data"
 GL_U=$(gitlab_utilizador || true); [[ -n $GL_U ]] && acl_gitlab "$GL_U" && ok "modulo GitLab: ACL de $GL_U em data/git reaplicada"
 chmod 640 "$DIR/.env"
