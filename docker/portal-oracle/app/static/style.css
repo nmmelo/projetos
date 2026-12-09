@@ -1193,3 +1193,93 @@ tr.zbx-it { cursor: pointer; } tr.zbx-it:hover td { background: var(--hover); }
 .lob-box { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 14px;
   border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .tag.lob { background: color-mix(in srgb, var(--accent) 15%, transparent); }
+
+/* ===== Modulo GitLab: lista de repositorios e IDE (arvore + editor) ===== */
+.gl-fz { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.gl-repos { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.gl-repo { display: flex; flex-direction: column; gap: 6px; color: inherit; text-decoration: none; }
+.gl-repo:hover { border-color: var(--accent); }
+.gl-repo-h { display: flex; justify-content: space-between; gap: 8px; }
+.gl-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.gl-barra { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.gl-barra .gl-esp { flex: 1; }
+.gl-barra select { min-width: 160px; }
+.gl-aviso-pull { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-radius: 8px; margin-bottom: 10px;
+  background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn); }
+.gl-ide { display: grid; grid-template-columns: 300px 1fr; gap: 0; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--card); height: calc(100vh - 230px); min-height: 460px; overflow: hidden; }
+.gl-lado { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.gl-lado-abas { display: flex; border-bottom: 1px solid var(--line); }
+.gl-lado-abas button { flex: 1; border: 0; background: none; padding: 8px 4px; font-size: 12px; cursor: pointer; color: var(--muted);
+  border-bottom: 2px solid transparent; }
+.gl-lado-abas button.on { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+.gl-lado-abas .n { font-size: 10px; background: var(--accent); color: var(--accent-ink); border-radius: 8px; padding: 0 5px; margin-left: 3px; }
+.gl-filtro { margin: 6px; }
+.gl-filtro input { width: 100%; font-size: 12px; padding: 4px 8px; }
+.gl-lista { flex: 1; overflow: auto; font-size: 12.5px; padding: 2px 0 10px; }
+.gl-no { display: flex; align-items: center; gap: 4px; padding: 2px 8px; cursor: pointer; white-space: nowrap; user-select: none; }
+.gl-no:hover { background: var(--hover); }
+.gl-no.sel { background: var(--info-bg); }
+.gl-no .ic { width: 16px; text-align: center; flex: none; font-size: 11px; color: var(--muted); }
+.gl-no .nm { overflow: hidden; text-overflow: ellipsis; }
+.gl-no .st { margin-left: auto; font-size: 10px; font-weight: 700; }
+.gl-no .st.alterado { color: var(--warn); } .gl-no .st.novo { color: var(--ok); } .gl-no .st.apagado { color: var(--danger); }
+.gl-no .acs { margin-left: auto; display: none; gap: 2px; padding-left: 6px; }
+.gl-no .st + .acs { margin-left: 4px; }
+.gl-no:hover .acs { display: inline-flex; }
+.gl-no .acs button { border: 0; background: none; cursor: pointer; padding: 0 3px; color: var(--muted); font-size: 12px; }
+.gl-sec { padding: 8px 10px 2px; font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--muted); letter-spacing: .03em; }
+.gl-sec small { font-weight: 400; text-transform: none; }
+.gl-lado-pe { border-top: 1px solid var(--line); padding: 6px; display: flex; gap: 4px; flex-wrap: wrap; }
+.gl-lado-pe button { font-size: 11.5px; padding: 3px 8px; }
+.gl-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.gl-tabs { display: flex; overflow-x: auto; border-bottom: 1px solid var(--line); background: var(--th-bg); min-height: 33px; }
+.gl-tab { display: flex; align-items: center; gap: 6px; padding: 6px 10px; font-size: 12.5px; border-right: 1px solid var(--line);
+  cursor: pointer; white-space: nowrap; color: var(--muted); }
+.gl-tab.on { background: var(--card); color: var(--ink); box-shadow: inset 0 2px 0 var(--accent); }
+.gl-tab .x { border: 0; background: none; cursor: pointer; color: var(--muted); padding: 0 2px; }
+.gl-tab.sujo .nm::after { content: " ●"; color: var(--warn); }
+.gl-ferr { display: flex; gap: 6px; align-items: center; padding: 5px 8px; border-bottom: 1px solid var(--line); font-size: 12px; flex-wrap: wrap; }
+.gl-ferr .cam { font-family: var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 120px; }
+.gl-ferr button { font-size: 12px; padding: 3px 9px; }
+.gl-vazio { flex: 1; display: flex; flex-direction: column; gap: 6px; align-items: center; justify-content: center; color: var(--muted); text-align: center; padding: 20px; }
+.gl-ed { flex: 1; min-height: 0; }
+.gl-diff { flex: 1; min-height: 0; overflow: auto; margin: 0; border-radius: 0; }
+.gl-diff .a { color: #7ee2a8; } .gl-diff .r { color: #ff9b94; } .gl-diff .h { color: #8fb8ff; } .gl-diff .m { color: #c3a6ff; }
+.gl-estado { display: flex; gap: 12px; padding: 3px 10px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--muted); background: var(--th-bg); }
+.gl-estado .av { color: var(--danger); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gl-estado .okv { color: var(--ok); }
+.gl-saida { border-top: 1px solid var(--line); }
+.gl-saida-h { display: flex; gap: 8px; align-items: center; padding: 4px 10px; font-size: 12px; background: var(--th-bg); cursor: pointer; }
+.gl-saida pre { margin: 0; border-radius: 0; max-height: 220px; font-size: 11.5px; }
+.gl-pub-fs { max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 12.5px; }
+.gl-pub-fs label { display: flex; flex-direction: row; justify-content: flex-start; gap: 8px; align-items: center; font-family: var(--mono); margin: 3px 0; text-align: left; }
+.gl-pub-fs label input { width: auto; margin: 0; }
+dialog.gl-dlg h2 { margin-top: 0; }
+dialog.gl-dlg { border: 1px solid var(--line); border-radius: 12px; padding: 18px; width: min(640px, 94vw); background: var(--card); color: var(--ink); }
+dialog.gl-dlg::backdrop { background: rgba(0, 0, 0, .35); }
+dialog.gl-dlg textarea { width: 100%; font-family: var(--mono); font-size: 13px; padding: 8px; border: 1px solid var(--input-line); border-radius: 6px; background: var(--input-bg); color: var(--ink); }
+@media (max-width: 900px) { .gl-ide { grid-template-columns: 1fr; height: auto; } .gl-lado { max-height: 300px; border-right: 0; border-bottom: 1px solid var(--line); } .gl-ed { min-height: 420px; } }
+
+/* Editor de codigo (static/editor.js) */
+.ped { position: relative; display: flex; background: var(--pre-bg); color: var(--pre-ink); font: 13px/1.5 var(--mono); overflow: hidden; tab-size: 2; }
+.ped-num { flex: none; min-width: 44px; padding: 8px 8px 8px 4px; text-align: right; color: #5d6b82; overflow: hidden; user-select: none;
+  border-right: 1px solid rgba(255,255,255,.07); background: rgba(0,0,0,.15); }
+.ped-num div { height: 1.5em; }
+.ped-num .ped-err { color: #fff; background: #b42318; border-radius: 3px; cursor: help; padding-right: 3px; }
+.ped-area { position: relative; flex: 1; min-width: 0; }
+.ped-pre, .ped-ta { position: absolute; inset: 0; margin: 0; padding: 8px 10px; font: inherit; line-height: 1.5; white-space: pre; overflow: auto;
+  border: 0; border-radius: 0; tab-size: 2; letter-spacing: normal; word-spacing: normal; }
+.ped-pre { background: transparent; color: inherit; pointer-events: none; overflow: hidden; }
+.ped-pre code { font: inherit; background: none; padding: 0; color: inherit; }
+.ped-ta { background: transparent; color: transparent; caret-color: #fff; resize: none; outline: none; z-index: 1; }
+.ped-ta::selection { background: rgba(91, 156, 245, .35); color: transparent; }
+.ped-ro .ped-ta { caret-color: transparent; }
+.ped-procurar { position: absolute; top: 6px; right: 14px; z-index: 2; display: flex; gap: 4px; align-items: center; background: var(--card);
+  border: 1px solid var(--line); border-radius: 6px; padding: 4px; box-shadow: 0 4px 12px rgba(0,0,0,.25); color: var(--ink); font: 12px system-ui, sans-serif; }
+.ped-procurar input { width: 180px; font-size: 12px; padding: 3px 6px; }
+.ped-procurar button { border: 0; background: none; cursor: pointer; color: var(--ink); padding: 2px 5px; }
+.ped-procurar .ped-n { color: var(--muted); min-width: 18px; }
+.hl-key { color: #7cc4ff; } .hl-str { color: #a8e08a; } .hl-com { color: #6d7a90; font-style: italic; } .hl-num { color: #f5b971; }
+.hl-bool { color: #ff9e64; } .hl-pun { color: #c792ea; } .hl-doc { color: #c792ea; font-weight: 700; } .hl-jin { color: #ffcb6b; background: rgba(255,203,107,.08); }
+.hl-tag { color: #f78c6c; } .hl-sec { color: #c792ea; font-weight: 700; } .hl-kw { color: #c792ea; }

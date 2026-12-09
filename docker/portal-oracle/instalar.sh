@@ -985,13 +985,13 @@ info "configuracao guardada em $ESTADO_DIR/$NOME.conf"
 titulo "Pacotes"
 if [[ $PKG == apt ]]; then
     apt-get update -q >/dev/null
-    PKGS=(python3 python3-venv python3-pip nginx git curl openssl tar iproute2)
+    PKGS=(python3 python3-venv python3-pip nginx git openssh-client curl openssl tar iproute2)
     [[ $BD_OPCAO == mariadb-local ]] && ! command -v mariadb >/dev/null && ! command -v mysqld >/dev/null && PKGS+=(mariadb-server)
     [[ $BD_OPCAO == postgresql-local ]] && ! command -v psql >/dev/null && PKGS+=(postgresql)
     [[ $SSL_MODO == letsencrypt ]] && PKGS+=(certbot python3-certbot-nginx)
     [[ $CRON_BACKUP == 1 ]] && PKGS+=(cron)
 else
-    PKGS=(nginx git curl openssl tar iproute)
+    PKGS=(nginx git openssh-clients curl openssl tar iproute)
     [[ $BD_OPCAO == mariadb-local ]] && ! command -v mariadb >/dev/null && PKGS+=(mariadb-server)
     [[ $BD_OPCAO == postgresql-local ]] && ! command -v psql >/dev/null && PKGS+=(postgresql-server)
     [[ $SSL_MODO == letsencrypt ]] && PKGS+=(certbot python3-certbot-nginx)

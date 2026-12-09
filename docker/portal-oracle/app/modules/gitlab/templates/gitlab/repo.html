@@ -1,0 +1,490 @@
+{% extends "base.html" %}
+{% block title %}GitLab · {{ r.nome }}{% endblock %}
+{% block content %}
+<div class="modulo-head"><h1>{{ r.nome }} <small class="muted" translate="no">{{ r.url }}</small></h1>
+  <div class="buttons"><a class="btn" href="{{ url_for('gitlab.index') }}">← Repositórios</a>
+  {% if pode_gerir %}<a class="btn" href="{{ url_for('gitlab.config', rid=r.id) }}">⚙ Configuração</a>{% endif %}</div></div>
+
+<div id="naoClonado" class="card" hidden>
+  <p>O repositório ainda não está clonado em <code translate="no">{{ r.pasta }}</code>.</p>
+  {% if pode_publicar %}<button class="primary" id="btClonar">Clonar agora</button>{% endif %}
+</div>
+
+<div id="glBarra" class="gl-barra" hidden>
+  <label class="inline">⎇ <select id="selBranch" aria-label="Branch" translate="no"></select></label>
+  {% if pode_publicar %}<button class="btn" id="btNovoBranch" title="Criar um branch a partir do atual">+ Branch</button>{% endif %}
+  <span id="chips" class="gl-chips"></span>
+  <span class="gl-esp"></span>
+  <small class="muted" id="ultimoCommit"></small>
+  <button class="btn" id="btFetch" title="Ver se há novidades na origem (git fetch)">⟳ Fetch</button>
+  {% if pode_publicar %}<button class="btn" id="btPull" title="Trazer os commits da origem (git pull)">↓ Pull</button>
+  <button class="btn primary" id="btPublicar" title="Commit + push para o GitLab">↑ Publicar</button>{% endif %}
+</div>
+<div id="avisoPull" class="gl-aviso-pull" hidden></div>
+
+<div id="glIde" class="gl-ide" hidden>
+  <aside class="gl-lado">
+    <div class="gl-lado-abas" role="tablist">
+      <button data-v="arvore" class="on">Ficheiros</button>
+      <button data-v="ansible">Ansible</button>
+      <button data-v="alter">Alterações<span class="n" id="nAlter" hidden></span></button>
+    </div>
+    <div class="gl-filtro"><input id="filtro" type="search" placeholder="Filtrar ficheiros…" aria-label="Filtrar ficheiros"></div>
+    <div class="gl-lista" id="lista"></div>
+    {% if pode_editar %}<div class="gl-lado-pe">
+      <button class="btn" id="btNovoF">+ Ficheiro</button><button class="btn" id="btNovaP">+ Pasta</button>
+      {% if pode_ansible %}<button class="btn" id="btInv" title="ansible-inventory --graph">Inventário</button>{% endif %}
+    </div>{% elif pode_ansible %}<div class="gl-lado-pe"><button class="btn" id="btInv">Inventário</button></div>{% endif %}
+  </aside>
+  <section class="gl-main">
+    <div class="gl-tabs" id="tabs"></div>
+    <div class="gl-ferr" id="ferr" hidden>
+      <span class="cam" id="cam" translate="no"></span>
+      {% if pode_editar %}<button class="btn primary" id="btGuardar" title="Ctrl+S">Guardar</button>{% endif %}
+      <button class="btn" id="btDiff" title="Diferenças para o último commit">Diff</button>
+      {% if pode_editar %}<button class="btn" id="btDescartar" title="Voltar ao que está no último commit">Desfazer alterações</button>{% endif %}
+      {% if pode_ansible %}<button class="btn" id="btSintaxe" hidden title="ansible-playbook --syntax-check">Verificar sintaxe</button>
+      <button class="btn" id="btTarefas" hidden title="ansible-playbook --list-tasks --list-tags">Tarefas</button>
+      <button class="btn" id="btHosts" hidden title="ansible-playbook --list-hosts">Hosts</button>
+      <button class="btn" id="btVault" hidden title="Desencriptar com a password do vault (ansible-vault view)">🔒 Desencriptar</button>{% endif %}
+    </div>
+    <div class="gl-vazio" id="vazio"><span>Escolha um ficheiro à esquerda.</span><small>Ctrl+S guarda · Ctrl+F procura · Ctrl+/ comenta · Tab / Shift+Tab indenta</small></div>
+    <div class="gl-ed" id="ed" hidden></div>
+    <pre class="gl-diff" id="diff" hidden></pre>
+    <div class="gl-estado" id="estado" hidden><span id="pos">1:1</span><span id="lang"></span><span id="avisos"></span><span class="gl-esp"></span><span id="info"></span></div>
+  </section>
+</div>
+
+<div class="gl-saida card" id="saida" hidden style="margin-top:12px;padding:0">
+  <div class="gl-saida-h" id="saidaH"><b id="saidaT">Saída</b><span id="saidaE" class="tag"></span><span class="gl-esp" style="flex:1"></span><small class="muted">clique para fechar</small></div>
+  <pre id="saidaP" translate="no"></pre>
+</div>
+
+<dialog class="gl-dlg" id="dlgPub">
+  <form method="dialog" class="stack">
+    <h2>Publicar no GitLab</h2>
+    <p class="small muted">Commit no branch <b id="pubBranch" translate="no"></b> e push para a origem.</p>
+    <label>Comentário do commit <textarea id="pubMsg" rows="3" required></textarea>
+      <span class="hint">Sugestão do portal a partir dos ficheiros alterados: altere à vontade.</span></label>
+    <div><b class="small">Ficheiros</b> <small class="muted">(<a href="#" id="pubTodos">todos</a> / <a href="#" id="pubNenhum">nenhum</a>)</small></div>
+    <div class="gl-pub-fs" id="pubFs"></div>
+    <div class="buttons"><button value="nao" class="btn" formnovalidate>Cancelar</button><button value="sim" class="btn primary" id="pubOk">Publicar</button></div>
+  </form>
+</dialog>
+
+<script src="{{ url_for('static', filename='editor.js') }}"></script>
+<script>
+(() => {
+  'use strict';
+  const RID = {{ r.id }}, BASE = "{{ url_for('gitlab.repo', rid=r.id) }}", OP = "{{ url_for('gitlab.api_op_estado', oid=0) }}".replace(/0$/, '');
+  const CSRF = (document.querySelector('meta[name=csrf]') || {}).content || '';
+  const PODE = {editar: {{ pode_editar|tojson }}, publicar: {{ pode_publicar|tojson }}, ansible: {{ pode_ansible|tojson }}};
+  const T = s => (window.t ? window.t(s) : s);
+  const $ = s => document.getElementById(s);
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  const dlg = window.PortalDialogo;
+  const aviso = (m, titulo) => dlg ? dlg.aviso(m, {titulo}) : alert(m);
+  const confirmar = (m, o) => dlg ? dlg.confirmar(m, o) : Promise.resolve(window.confirm(m));
+
+  async function api(caminho, corpo) {
+    const op = corpo === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF': CSRF}, body: JSON.stringify(corpo)};
+    const r = await fetch(BASE + caminho, op);
+    let j; try { j = await r.json(); } catch (e) { j = {ok: false, erro: `${r.status} ${r.statusText}`}; }
+    j._http = r.status;
+    return j;
+  }
+
+  /* ---------------- estado ---------------- */
+  let ST = null, ARV = [], ANS = null, vista = 'arvore', opAtual = null;
+  const alterados = () => new Map((ST?.alterados || []).map(a => [a.caminho, a]));
+
+  async function estado(auto) {
+    const j = await api('api/estado' + (auto ? '?auto=1' : ''));
+    if (!j.ok) { aviso(j.erro); return; }
+    if (!j.clonado) {
+      $('naoClonado').hidden = false; $('glBarra').hidden = $('glIde').hidden = true;
+      if (j.op) seguir(j.op);
+      return;
+    }
+    $('naoClonado').hidden = true; $('glBarra').hidden = $('glIde').hidden = false;
+    ST = j.status; ST.estado = j.estado;
+    const c = [];
+    if (!ST.upstream) c.push(`<span class="tag warn">${T('branch só local')}</span>`);
+    if (ST.behind) c.push(`<span class="tag warn">↓ ${ST.behind} ${T('por puxar')}</span>`);
+    if (ST.ahead) c.push(`<span class="tag">↑ ${ST.ahead} ${T('por enviar')}</span>`);
+    if (ST.alterados.length) c.push(`<span class="tag lob">● ${ST.alterados.length} ${T('alterado(s)')}</span>`);
+    if (ST.upstream && !ST.behind && !ST.ahead && !ST.alterados.length) c.push(`<span class="tag ok">${T('em dia')}</span>`);
+    if (j.estado.fetch_erro) c.push(`<span class="tag bad" title="${esc(j.estado.fetch_erro)}">${T('fetch falhou')}</span>`);
+    $('chips').innerHTML = c.join(' ');
+    $('ultimoCommit').textContent = ST.ultimo ? `${ST.ultimo.hash} · ${ST.ultimo.assunto} · ${ST.ultimo.autor} · ${ST.ultimo.data}` : '';
+    $('ultimoCommit').title = j.estado.fetch_em ? `${T('origem verificada')}: ${j.estado.fetch_em}` : '';
+    const ap = $('avisoPull');
+    ap.hidden = !ST.behind;
+    if (ST.behind) ap.innerHTML = `<span>⬇ ${T('A origem tem')} <b>${ST.behind}</b> ${T('commit(s) novos em')} <b translate="no">${esc(ST.upstream)}</b>.</span>` +
+      (PODE.publicar ? ` <button class="btn" id="btPull2">${T('Fazer pull')}</button>` : '');
+    if ($('btPull2')) $('btPull2').onclick = pull;
+    if ($('btPublicar')) $('btPublicar').textContent = `↑ ${T('Publicar')}` + (ST.alterados.length || ST.ahead ? ` (${ST.alterados.length || ST.ahead})` : '');
+    $('nAlter').hidden = !ST.alterados.length; $('nAlter').textContent = ST.alterados.length;
+    if (j.op && j.op !== opAtual) seguir(j.op);
+    desenhar();
+    abas();
+  }
+
+  async function carregarArvore() {
+    const j = await api('api/arvore');
+    if (!j.ok) return;
+    ARV = j.arvore; ANS = j.ansible; desenhar();
+  }
+
+  async function carregarBranches() {
+    const j = await api('api/branches');
+    if (!j.ok) return;
+    const s = $('selBranch'), atual = ST?.branch;
+    s.innerHTML = '<optgroup label="' + T('Locais') + '">' + j.locais.map(b => `<option value="${esc(b.nome)}">${esc(b.nome)}</option>`).join('') + '</optgroup>' +
+      (j.remotos.length ? '<optgroup label="' + T('Na origem') + '">' + j.remotos.map(b => `<option value="${esc(b.nome)}">${esc(b.nome)} (origin)</option>`).join('') + '</optgroup>' : '');
+    if (atual) s.value = atual;
+  }
+
+  /* ---------------- lado esquerdo ---------------- */
+  const abertas = new Set(JSON.parse(sessionStorage.getItem(`gl-ab-${RID}`) || '[]'));
+  document.querySelectorAll('.gl-lado-abas button').forEach(b => b.onclick = () => {
+    vista = b.dataset.v; document.querySelectorAll('.gl-lado-abas button').forEach(x => x.classList.toggle('on', x === b)); desenhar();
+  });
+  $('filtro').oninput = () => desenhar();
+
+  function icone(p, d) {
+    if (d) return abertas.has(p) ? '▾' : '▸';
+    if (/\.(ya?ml)$/.test(p)) return 'Y';
+    if (/\.(j2|jinja2?)$/.test(p)) return 'J';
+    if (/\.(sh|py)$/.test(p)) return '$';
+    if (/\.(cfg|ini|conf)$/.test(p)) return '⚙';
+    return '·';
+  }
+  const SIGLA = {alterado: 'M', novo: 'A', apagado: 'D', renomeado: 'R'};
+  function no(p, opts = {}) {
+    const alt = alterados().get(p), nome = opts.nome || p.split('/').pop(), nivel = opts.nivel || 0;
+    const acs = PODE.editar && !opts.sem_acoes ? `<span class="acs"><button data-a="ren" title="${T('Renomear')}">✎</button><button data-a="del" title="${T('Apagar')}">🗑</button></span>` : '';
+    return `<div class="gl-no${opts.d ? ' dir' : ''}${atualP === p ? ' sel' : ''}" data-p="${esc(p)}"${opts.d ? ' data-d="1"' : ''} style="padding-left:${8 + nivel * 14}px" title="${esc(opts.titulo || p)}">` +
+      `<span class="ic">${opts.ic || icone(p, opts.d)}</span><span class="nm">${esc(nome)}</span>${opts.extra || ''}` +
+      (alt ? `<span class="st ${alt.tipo}" title="${T(alt.tipo)}">${SIGLA[alt.tipo]}</span>` : '') + acs + '</div>';
+  }
+
+  function desenhar() {
+    const el = $('lista'), f = $('filtro').value.trim().toLowerCase();
+    let h = '';
+    if (vista === 'arvore') {
+      if (f) {
+        h = ARV.filter(x => !x.d && !x.x && x.p.toLowerCase().includes(f)).slice(0, 400).map(x => no(x.p, {nome: x.p})).join('');
+      } else {
+        for (const x of ARV) {
+          if (x.x) { h += `<div class="gl-sec"><small>${esc(x.p)}</small></div>`; continue; }
+          const partes = x.p.split('/'), pai = partes.slice(0, -1);
+          let visivel = true;
+          for (let i = 1; i <= pai.length; i++) if (!abertas.has(pai.slice(0, i).join('/'))) { visivel = false; break; }
+          if (visivel) h += no(x.p, {d: x.d, nivel: pai.length});
+        }
+      }
+      if (!h) h = `<p class="muted small" style="padding:8px">${T(f ? 'Nada encontrado.' : 'Repositório vazio.')}</p>`;
+    } else if (vista === 'ansible') {
+      if (!ANS) { el.innerHTML = '…'; return; }
+      const filtra = a => !f || a.toLowerCase().includes(f);
+      const sec = (t, n) => `<div class="gl-sec">${T(t)} <small>(${n})</small></div>`;
+      const pbs = ANS.playbooks.filter(p => filtra(p.caminho + ' ' + p.nome));
+      h += sec('Playbooks', pbs.length) + pbs.map(p => no(p.caminho, {nome: p.caminho, ic: '▶', titulo: `${p.nome}\nhosts: ${p.hosts}`,
+        extra: p.hosts ? ` <small class="muted" translate="no">${esc(p.hosts)}</small>` : ''})).join('');
+      const rls = ANS.roles.filter(r => filtra(r.nome));
+      h += sec('Roles', rls.length);
+      for (const r of rls) {
+        const ab = abertas.has('§' + r.caminho);
+        h += `<div class="gl-no dir" data-role="${esc(r.caminho)}" style="padding-left:8px"><span class="ic">${ab ? '▾' : '▸'}</span><span class="nm">◆ ${esc(r.nome)}</span>` +
+          `<small class="muted" style="margin-left:6px">${Object.keys(r.partes).join(' · ')}</small></div>`;
+        if (ab) for (const x of ARV) if (!x.d && x.p.startsWith(r.caminho + '/')) h += no(x.p, {nome: x.p.slice(r.caminho.length + 1), nivel: 1});
+      }
+      const inv = ANS.inventarios.filter(filtra), vars = ANS.vars.filter(filtra), vlt = ANS.vault.filter(filtra);
+      h += sec('Inventários', inv.length) + inv.map(p => no(p, {nome: p, ic: '⌂'})).join('');
+      h += sec('group_vars / host_vars', vars.length) + vars.map(p => no(p, {nome: p, ic: '≡'})).join('');
+      h += sec('Vault', vlt.length) + vlt.map(p => no(p, {nome: p, ic: '🔒'})).join('');
+      if (ANS.cfg) h += sec('Configuração', 1) + no(ANS.cfg, {ic: '⚙'});
+    } else {
+      const al = (ST?.alterados || []).filter(a => !f || a.caminho.toLowerCase().includes(f));
+      h = al.length ? al.map(a => no(a.caminho, {nome: a.caminho, sem_acoes: true, extra: PODE.editar ?
+        `<span class="acs"><button data-a="diff" title="Diff">±</button><button data-a="desc" title="${T('Desfazer alterações')}">↺</button></span>` : ''})).join('')
+        : `<p class="muted small" style="padding:8px">${T('Sem alterações por publicar.')}</p>`;
+      if (ST?.ahead) h += `<p class="small" style="padding:8px">↑ ${ST.ahead} ${T('commit(s) por enviar: use Publicar.')}</p>`;
+    }
+    el.innerHTML = h;
+  }
+
+  $('lista').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-a]'), n = e.target.closest('.gl-no');
+    if (!n) return;
+    if (n.dataset.role) { const k = '§' + n.dataset.role; abertas.has(k) ? abertas.delete(k) : abertas.add(k); guardarAbertas(); desenhar(); return; }
+    const p = n.dataset.p;
+    if (b) {
+      e.stopPropagation();
+      if (b.dataset.a === 'diff') return verDiff(p);
+      if (b.dataset.a === 'desc') return descartar(p);
+      if (b.dataset.a === 'del') {
+        if (!await confirmar(`${T('Apagar')} ${p}?`, {perigo: true})) return;
+        const j = await api('api/ficheiros', {acao: 'apagar', p});
+        if (!j.ok) return aviso(j.erro);
+        fecharTab(p, true); return recarregar();
+      }
+      if (b.dataset.a === 'ren') {
+        const novo = prompt(T('Novo caminho'), p);
+        if (!novo || novo === p) return;
+        const j = await api('api/ficheiros', {acao: 'renomear', p, novo});
+        if (!j.ok) return aviso(j.erro);
+        fecharTab(p, true); return recarregar();
+      }
+      return;
+    }
+    if (n.dataset.d) { abertas.has(p) ? abertas.delete(p) : abertas.add(p); guardarAbertas(); desenhar(); return; }
+    if (vista === 'alter' && (alterados().get(p) || {}).tipo === 'apagado') return verDiff(p);
+    abrir(p);
+  });
+  const guardarAbertas = () => sessionStorage.setItem(`gl-ab-${RID}`, JSON.stringify([...abertas]));
+
+  /* ---------------- separadores e editor ---------------- */
+  const tabs = new Map();   /* caminho -> {conteudo, hash, sujo, vault, desenc, avisos, ro} */
+  let atualP = null;
+  const ed = new PortalEditor($('ed'), {
+    aoGuardar: () => guardar(),
+    aoMudar: () => { const t = tabs.get(atualP); if (!t) return; t.conteudo = ed.valor(); t.sujo = true; abas(); validarDepois(); },
+    aoCursor: (l, c) => { $('pos').textContent = `${l}:${c}`; },
+  });
+
+  function abas() {
+    const nomes = {};
+    for (const p of tabs.keys()) { const n = p.split('/').pop(); nomes[n] = (nomes[n] || 0) + 1; }
+    const rotulo = p => { const ps = p.split('/'); return nomes[ps[ps.length - 1]] > 1 && ps.length > 1 ? ps.slice(-3).join('/') : ps[ps.length - 1]; };
+    $('tabs').innerHTML = [...tabs.entries()].map(([p, t]) => `<div class="gl-tab${p === atualP ? ' on' : ''}${t.sujo ? ' sujo' : ''}" data-p="${esc(p)}" title="${esc(p)}">` +
+      `<span class="nm">${t.desenc ? '🔓 ' : ''}${esc(rotulo(p))}</span><button class="x" data-x="1" aria-label="${T('Fechar')}">×</button></div>`).join('');
+  }
+  $('tabs').addEventListener('click', async e => {
+    const tab = e.target.closest('.gl-tab'); if (!tab) return;
+    if (e.target.dataset.x) { await fecharTab(tab.dataset.p); return; }
+    mostrar(tab.dataset.p);
+  });
+  $('tabs').addEventListener('auxclick', e => { const tab = e.target.closest('.gl-tab'); if (tab && e.button === 1) fecharTab(tab.dataset.p); });
+
+  async function fecharTab(p, forcar) {
+    const t = tabs.get(p); if (!t) return;
+    if (t.sujo && !forcar && !await confirmar(`${p}: ${T('há alterações por guardar. Fechar e perdê-las?')}`, {perigo: true})) return;
+    tabs.delete(p);
+    if (atualP === p) { const resto = [...tabs.keys()]; resto.length ? mostrar(resto[resto.length - 1]) : vazio(); }
+    abas();
+  }
+  function vazio() {
+    atualP = null; $('ed').hidden = $('diff').hidden = $('ferr').hidden = $('estado').hidden = true; $('vazio').hidden = false; desenhar();
+  }
+
+  async function abrir(p, vaultDesenc) {
+    if (tabs.has(p) && !vaultDesenc) return mostrar(p);
+    const j = await api('api/ficheiro?p=' + encodeURIComponent(p) + (vaultDesenc ? '&vault=1' : ''));
+    if (!j.ok) return aviso(j.erro);
+    if (j.binario) return aviso(`${p}: ${T('ficheiro binário, não abre no editor.')}`);
+    tabs.set(p, {conteudo: j.conteudo, hash: j.hash, sujo: false, vault: j.vault, desenc: !!j.desencriptado, avisos: j.avisos || [],
+                 ro: !PODE.editar || (j.vault && !j.desencriptado)});
+    mostrar(p);
+  }
+
+  function mostrar(p, manterCursor) {
+    const t = tabs.get(p); if (!t) return;
+    atualP = p;
+    $('vazio').hidden = $('diff').hidden = true; $('ed').hidden = $('ferr').hidden = $('estado').hidden = false;
+    if (!manterCursor) ed.abrir(t.conteudo, p, t.ro);
+    ed.erros(t.avisos);
+    $('cam').textContent = p;
+    const lang = PortalEditor.linguagem(p);
+    $('lang').textContent = {yaml: 'YAML', jinja: 'Jinja2', ini: 'INI', sh: 'Shell', json: 'JSON', py: 'Python', txt: T('Texto')}[lang] + (t.vault ? (t.desenc ? ' · vault (desencriptado)' : ' · vault') : '');
+    mostrarAvisos(t.avisos);
+    const pb = (ANS?.playbooks || []).some(x => x.caminho === p);
+    ['btSintaxe', 'btTarefas', 'btHosts'].forEach(id => { if ($(id)) $(id).hidden = !pb; });
+    if ($('btVault')) $('btVault').hidden = !t.vault || t.desenc;
+    if ($('btGuardar')) $('btGuardar').disabled = t.ro;
+    if ($('btDescartar')) $('btDescartar').hidden = !alterados().has(p);
+    $('info').textContent = t.ro && t.vault ? T('cifrado: desencripte para editar') : (t.ro ? T('só leitura') : '');
+    abas(); desenhar(); ed.focar();
+  }
+
+  function mostrarAvisos(av) {
+    const el = $('avisos');
+    if (!av || !av.length) { el.className = 'okv'; el.textContent = atualP && /\.(ya?ml|j2|jinja2?)$/.test(atualP) ? '✓ ' + T('sintaxe OK') : ''; el.onclick = null; return; }
+    el.className = 'av'; el.textContent = `⚠ ${av[0].linha ? T('linha') + ' ' + av[0].linha + ': ' : ''}${av[0].msg}` + (av.length > 1 ? ` (+${av.length - 1})` : '');
+    el.title = av.map(a => `${a.linha}: ${a.msg}`).join('\n');
+    el.onclick = () => av[0].linha && ed.irPara(av[0].linha);
+  }
+
+  let tVal = null;
+  function validarDepois() {
+    clearTimeout(tVal);
+    tVal = setTimeout(async () => {
+      const p = atualP, t = tabs.get(p); if (!t || t.vault && !t.desenc) return;
+      const j = await api('api/validar', {p, conteudo: t.conteudo});
+      if (j.ok && atualP === p) { t.avisos = j.avisos; ed.erros(j.avisos); mostrarAvisos(j.avisos); }
+    }, 700);
+  }
+
+  async function guardar() {
+    const p = atualP, t = tabs.get(p);
+    if (!t || t.ro || !PODE.editar) return;
+    const j = await api('api/guardar', {p, conteudo: t.conteudo, hash: t.hash, vault: t.desenc});
+    if (!j.ok) {
+      if (j._http === 409 && await confirmar(`${j.erro}\n\n${T('Reabrir o ficheiro (perde as suas alterações)?')}`)) { tabs.delete(p); abrir(p); }
+      else if (j._http !== 409) aviso(j.erro);
+      return;
+    }
+    t.hash = j.hash; t.sujo = false; t.avisos = j.avisos || [];
+    ed.erros(t.avisos); mostrarAvisos(t.avisos);
+    $('info').textContent = `${T('guardado')} ${new Date().toLocaleTimeString().slice(0, 5)}`;
+    abas(); estado();
+    if (t.avisos.length) aviso(`${T('Guardado, mas com avisos de sintaxe')}:\n${t.avisos.map(a => `${T('linha')} ${a.linha}: ${a.msg}`).join('\n')}`);
+  }
+  if ($('btGuardar')) $('btGuardar').onclick = guardar;
+
+  async function verDiff(p) {
+    const j = await api('api/diff' + (p ? '?p=' + encodeURIComponent(p) : ''));
+    if (!j.ok) return aviso(j.erro);
+    const d = $('diff');
+    d.innerHTML = (j.diff || T('(sem diferenças)')).split('\n').map(l => {
+      const c = /^(\+\+\+|---)/.test(l) ? 'm' : l[0] === '+' ? 'a' : l[0] === '-' ? 'r' : l.startsWith('@@') ? 'h' : /^(diff|index|novo)/.test(l) ? 'm' : '';
+      return c ? `<span class="${c}">${esc(l)}</span>` : esc(l);
+    }).join('\n');
+    $('vazio').hidden = $('ed').hidden = true; d.hidden = false; $('ferr').hidden = false; $('estado').hidden = true;
+    $('cam').textContent = (p || T('todas as alterações')) + ' — diff';
+    ['btSintaxe', 'btTarefas', 'btHosts', 'btVault'].forEach(id => { if ($(id)) $(id).hidden = true; });
+    if ($('btDescartar')) $('btDescartar').hidden = !p;
+    atualP = p && tabs.has(p) ? p : atualP;
+    if (p) atualDiff = p;
+  }
+  let atualDiff = null;
+  $('btDiff').onclick = () => {
+    if (!$('diff').hidden && atualP && tabs.has(atualP)) return mostrar(atualP);
+    verDiff(atualP || null);
+  };
+
+  async function descartar(p) {
+    p = p || atualP || atualDiff;
+    if (!p || !await confirmar(`${T('Desfazer as alterações em')} ${p}? ${T('Volta ao que está no último commit.')}`, {perigo: true})) return;
+    const j = await api('api/ficheiros', {acao: 'descartar', p});
+    if (!j.ok) return aviso(j.erro);
+    tabs.delete(p); await recarregar();
+    if (ARV.some(x => x.p === p)) abrir(p); else vazio();
+  }
+  if ($('btDescartar')) $('btDescartar').onclick = () => descartar();
+
+  async function novo(pasta) {
+    const base = atualP ? atualP.split('/').slice(0, -1).join('/') : '';
+    const p = prompt(pasta ? T('Nova pasta (caminho)') : T('Novo ficheiro (caminho)'), base ? base + '/' : '');
+    if (!p) return;
+    const j = await api('api/ficheiros', {acao: 'criar', p: p.replace(/^\/+/, ''), pasta});
+    if (!j.ok) return aviso(j.erro);
+    p.split('/').slice(0, -1).forEach((_, i, a) => abertas.add(p.split('/').slice(0, i + 1).join('/')));
+    await recarregar();
+    if (!pasta) abrir(p.replace(/^\/+/, ''));
+  }
+  if ($('btNovoF')) { $('btNovoF').onclick = () => novo(false); $('btNovaP').onclick = () => novo(true); }
+
+  async function recarregar() { await Promise.all([estado(), carregarArvore()]); }
+
+  /* ---------------- operacoes (segundo plano) ---------------- */
+  async function lancar(corpo, titulo) {
+    const j = await api('api/op', corpo);
+    if (!j.ok) return aviso(j.erro);
+    seguir(j.id, titulo);
+  }
+  async function seguir(id, titulo) {
+    if (opAtual === id) return;
+    opAtual = id;
+    const s = $('saida'); s.hidden = false; $('saidaT').textContent = titulo || T('Operação');
+    for (;;) {
+      const r = await fetch(OP + id); const j = await r.json().catch(() => ({}));
+      if (!j.ok) break;
+      $('saidaT').textContent = j.descricao || titulo; $('saidaP').textContent = j.output || '…';
+      $('saidaP').scrollTop = $('saidaP').scrollHeight;
+      const e = $('saidaE'); e.textContent = T(j.estado); e.className = 'tag ' + (j.estado === 'OK' ? 'ok' : j.estado === 'ERRO' ? 'bad' : 'live');
+      if (j.estado !== 'EM CURSO') {
+        opAtual = null;
+        if (['clone', 'pull', 'publicar', 'fetch'].includes(j.op)) {
+          await recarregar(); carregarBranches();
+          if (j.op === 'pull') for (const [p, t] of [...tabs]) if (!t.sujo) { tabs.delete(p); if (p === atualP) abrir(p); }
+        }
+        break;
+      }
+      await new Promise(ok => setTimeout(ok, 1000));
+    }
+  }
+  $('saidaH').onclick = () => { $('saida').hidden = true; };
+
+  const sujos = () => [...tabs.entries()].filter(([, t]) => t.sujo).map(([p]) => p);
+  async function pull() {
+    if (sujos().length && !await confirmar(`${T('Há ficheiros por guardar')}: ${sujos().join(', ')}. ${T('Continuar com o pull?')}`)) return;
+    lancar({op: 'pull'}, 'Pull');
+  }
+  $('btFetch').onclick = () => lancar({op: 'fetch'}, 'Fetch');
+  if ($('btPull')) $('btPull').onclick = pull;
+  if ($('btClonar')) $('btClonar').onclick = () => lancar({op: 'clonar'}, T('Clonar'));
+
+  if ($('btPublicar')) $('btPublicar').onclick = async () => {
+    if (sujos().length) {
+      if (!await confirmar(`${T('Há ficheiros por guardar')}: ${sujos().join(', ')}. ${T('Guardar antes de publicar?')}`)) return;
+      for (const p of sujos()) { atualP = p; await guardar(); }
+    }
+    await estado();
+    if (!ST.alterados.length && !ST.ahead) return aviso(T('Não há alterações para publicar.'));
+    $('pubBranch').textContent = ST.branch;
+    $('pubMsg').value = ST.sugestao || '';
+    $('pubFs').innerHTML = ST.alterados.length ? ST.alterados.map(a => `<label><input type="checkbox" checked value="${esc(a.caminho)}"> ` +
+      `<span class="tag">${T(a.tipo)}</span> ${esc(a.caminho)}</label>`).join('') : `<p class="small muted">${T('Só commits por enviar')} (${ST.ahead}).</p>`;
+    const d = $('dlgPub'); d.showModal(); $('pubMsg').focus();
+  };
+  $('pubTodos').onclick = e => { e.preventDefault(); $('pubFs').querySelectorAll('input').forEach(i => i.checked = true); };
+  $('pubNenhum').onclick = e => { e.preventDefault(); $('pubFs').querySelectorAll('input').forEach(i => i.checked = false); };
+  $('dlgPub').addEventListener('close', () => {
+    if ($('dlgPub').returnValue !== 'sim') return;
+    const fs = [...$('pubFs').querySelectorAll('input:checked')].map(i => i.value);
+    if (ST.alterados.length && !fs.length) return aviso(T('Escolha pelo menos um ficheiro.'));
+    lancar({op: 'publicar', mensagem: $('pubMsg').value, ficheiros: fs}, T('Publicar'));
+  });
+
+  /* ---------------- branches ---------------- */
+  $('selBranch').onchange = async () => {
+    const nome = $('selBranch').value;
+    if (nome === ST.branch) return;
+    if (sujos().length || ST.alterados.length) { $('selBranch').value = ST.branch; return aviso(T('Há alterações por publicar: publique-as ou desfaça-as antes de mudar de branch.')); }
+    const j = await api('api/branch', {nome});
+    if (!j.ok) { $('selBranch').value = ST.branch; return aviso(j.erro); }
+    tabs.clear(); vazio(); abas(); await recarregar(); carregarBranches();
+  };
+  if ($('btNovoBranch')) $('btNovoBranch').onclick = async () => {
+    const nome = prompt(`${T('Nome do novo branch (a partir de')} ${ST.branch})`, 'feature/');
+    if (!nome) return;
+    const j = await api('api/branch', {nome, novo: true});
+    if (!j.ok) return aviso(j.erro);
+    await recarregar(); carregarBranches();
+    aviso(T('Branch criado. Fica no GitLab quando publicar.'));
+  };
+
+  /* ---------------- ansible ---------------- */
+  const ans = (tipo, alvo, t) => lancar({op: 'ansible', tipo, alvo}, t);
+  if ($('btSintaxe')) {
+    $('btSintaxe').onclick = () => ans('sintaxe', atualP, 'Syntax check');
+    $('btTarefas').onclick = () => ans('tarefas', atualP, 'Tarefas');
+    $('btHosts').onclick = () => ans('hosts', atualP, 'Hosts');
+    $('btVault').onclick = () => { const p = atualP; tabs.delete(p); abrir(p, true); };
+  }
+  if ($('btInv')) $('btInv').onclick = () => ans('inventario', '', T('Inventário'));
+
+  window.addEventListener('beforeunload', e => { if (sujos().length) { e.preventDefault(); e.returnValue = ''; } });
+
+  /* arranque: estado (com fetch automatico se a ultima verificacao tiver mais de 5 min) + arvore + branches */
+  (async () => {
+    await estado(true);
+    if (ST) { await carregarArvore(); carregarBranches(); }
+    {% if op %}seguir({{ op }});{% endif %}
+    setInterval(() => { if (!document.hidden && !opAtual) estado(true); }, 60000);
+  })();
+})();
+</script>
+{% endblock %}

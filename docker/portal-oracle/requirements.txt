@@ -7,3 +7,5 @@ pymysql>=1.1          # MariaDB / MySQL (opcional)
 psycopg[binary]>=3.2.10  # PostgreSQL (opcional)
 ldap3>=2.9            # Autenticacao LDAP / Active Directory (modulo Autenticacao)
 psutil>=5.9           # Sistema -> Agentes / Analise (processos e recursos)
+pyyaml>=6.0           # Modulo GitLab: validar YAML no editor
+ansible-core>=2.18    # Modulo GitLab: ansible-playbook / ansible-vault / ansible-inventory (no venv do portal)

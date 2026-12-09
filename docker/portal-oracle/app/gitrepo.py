@@ -1,0 +1,881 @@
+"""Modulo GitLab: repositorios Git (Ansible) clonados no servidor do portal, com editor, publicar (commit +
+push), pull, branches, vault e verificacoes do Ansible.
+
+Os comandos git/ansible correm com o utilizador do servico do portal, ou com outro utilizador do sistema
+(utilizador_so) por 'sudo -n -u <utilizador>' (regra no sudoers: ver pagina do repositorio). As credenciais
+(token HTTPS ou chave SSH) e a password do vault ficam cifradas na BD do portal e so passam ao git/ansible
+por variaveis de ambiente ou ficheiros temporarios 0600 apagados no fim (nunca na linha de comandos).
+"""
+import hashlib
+import json
+import logging
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+
+from . import crypto, settings, store
+
+log = logging.getLogger(__name__)
+
+NOME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,99}$")
+BRANCH_RE = re.compile(r"^(?!.*\.\.)(?!/)(?!.*//)[A-Za-z0-9._/-]{1,200}(?<!/)(?<!\.lock)$")
+USER_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
+URL_RE = re.compile(r"^(https?://[^\s'\"]+|ssh://[^\s'\"]+|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:[^\s'\"]+)$")
+PROIBIDAS = ("/", "/etc", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/boot", "/proc", "/sys", "/dev", "/root", "/var",
+             "/opt", "/home", "/srv", "/tmp", "/run")
+MAX_FICH = 2 * 1024 * 1024
+MAX_ARVORE = 8000
+TEXTO_EXT = (".yml", ".yaml", ".j2", ".jinja", ".jinja2", ".cfg", ".ini", ".txt", ".md", ".json", ".sh", ".py", ".conf",
+             ".service", ".xml", ".sql", ".ps1", ".toml", ".env", ".csv", ".repo", ".pem", ".crt", ".properties", "")
+
+
+class ErroGit(Exception):
+    pass
+
+
+def base_pasta() -> str:
+    return os.path.join(settings.DATA_DIR, "git")
+
+
+def ferramentas() -> dict:
+    """git e ansible disponiveis (o ansible-core vem do venv do portal: requirements.txt)."""
+    venv_bin = os.path.dirname(sys.executable)
+    def onde(n):
+        p = os.path.join(venv_bin, n)
+        return p if os.access(p, os.X_OK) else shutil.which(n)
+    out = {"git": shutil.which("git"), "ansible-playbook": onde("ansible-playbook"), "ansible-vault": onde("ansible-vault"),
+           "ansible-inventory": onde("ansible-inventory"), "ansible-lint": onde("ansible-lint")}
+    try:
+        out["git_versao"] = subprocess.run(["git", "--version"], capture_output=True, text=True, timeout=10).stdout.strip() \
+            if out["git"] else ""
+    except (OSError, subprocess.SubprocessError):
+        out["git_versao"] = ""
+    try:
+        out["ansible_versao"] = subprocess.run([out["ansible-playbook"], "--version"], capture_output=True, text=True,
+                                               timeout=30).stdout.splitlines()[0] if out["ansible-playbook"] else ""
+    except (OSError, subprocess.SubprocessError, IndexError):
+        out["ansible_versao"] = ""
+    return out
+
+
+# ============================================================================ repositorios (BD)
+def listar() -> list[dict]:
+    with store.tx() as t:
+        rs = t.all("SELECT * FROM git_repos ORDER BY nome")
+    return [_publico(r) for r in rs]
+
+
+def obter(rid: int, segredos: bool = False) -> dict | None:
+    with store.tx() as t:
+        r = t.one("SELECT * FROM git_repos WHERE id = ?", (rid,))
+    if not r:
+        return None
+    return r if segredos else _publico(r)
+
+
+def _publico(r: dict) -> dict:
+    d = {k: v for k, v in r.items() if not k.endswith("_enc")}
+    d["tem_token"] = bool(r.get("token_enc"))
+    d["tem_chave"] = bool(r.get("ssh_key_enc"))
+    d["tem_vault"] = bool(r.get("vault_enc"))
+    try:
+        d["estado"] = json.loads(r.get("estado") or "{}")
+    except ValueError:
+        d["estado"] = {}
+    d["clonado"] = os.path.isdir(os.path.join(r["pasta"], ".git"))
+    return d
+
+
+def validar(f, rid: int | None = None) -> dict:
+    g = lambda k: str(f.get(k) or "").strip()  # noqa: E731
+    d = {"nome": g("nome"), "url": g("url"), "branch": g("branch") or "main", "pasta": g("pasta").rstrip("/"),
+         "auth_tipo": g("auth_tipo") or "token", "git_user": g("git_user")[:100], "tls_verificar": 0 if f.get("tls_inseguro") else 1,
+         "autor_nome": g("autor_nome")[:100], "autor_email": g("autor_email")[:200], "utilizador_so": g("utilizador_so"),
+         "inventario": g("inventario")[:500], "ansible_user": g("ansible_user")[:100], "descricao": g("descricao")[:500]}
+    if not NOME_RE.match(d["nome"]):
+        raise ErroGit("Nome inválido (letras, números, espaço, . _ -).")
+    if not URL_RE.match(d["url"]):
+        raise ErroGit("Endereço do repositório inválido (https://gitlab.exemplo/grupo/projeto.git ou git@gitlab.exemplo:grupo/projeto.git).")
+    if "@" in d["url"].split("://", 1)[-1].split("/", 1)[0] and d["url"].startswith("http"):
+        raise ErroGit("Não ponha o utilizador/token no endereço: use os campos de autenticação.")
+    if not BRANCH_RE.match(d["branch"]):
+        raise ErroGit("Branch inválido.")
+    if d["auth_tipo"] not in ("token", "ssh", "nenhuma"):
+        raise ErroGit("Autenticação inválida.")
+    if d["utilizador_so"] and not USER_RE.match(d["utilizador_so"]):
+        raise ErroGit("Utilizador do sistema inválido.")
+    if not d["pasta"]:
+        d["pasta"] = os.path.join(base_pasta(), re.sub(r"[^A-Za-z0-9._-]+", "-", d["nome"]).strip("-").lower())
+    p = os.path.realpath(d["pasta"])
+    if not os.path.isabs(d["pasta"]) or p in PROIBIDAS or any(p == x or p.startswith(x + "/") for x in ("/etc", "/usr", "/boot", "/proc", "/sys", "/dev", "/bin", "/sbin", "/lib")):
+        raise ErroGit("Pasta inválida: indique um caminho absoluto próprio (ex. /srv/ansible/infra ou deixe vazio).")
+    d["pasta"] = p
+    if d["autor_email"] and not re.match(r"^[^@\s]+@[^@\s]+$", d["autor_email"]):
+        raise ErroGit("Email do autor inválido.")
+    if d["inventario"] and (d["inventario"].startswith("/") or ".." in d["inventario"].split("/")):
+        raise ErroGit("Inventário: caminho relativo à raiz do repositório (ex. inventories/producao/hosts.yml).")
+    with store.tx() as t:
+        outro = t.one("SELECT id FROM git_repos WHERE (nome = ? OR pasta = ?) AND id <> ?", (d["nome"], d["pasta"], rid or 0))
+    if outro:
+        raise ErroGit("Já existe um repositório com esse nome ou essa pasta.")
+    return d
+
+
+def guardar(f, por: str, rid: int | None = None) -> int:
+    d = validar(f, rid)
+    for campo, chave in (("token", "token_enc"), ("ssh_key", "ssh_key_enc"), ("vault", "vault_enc")):
+        v = str(f.get(campo) or "")
+        if campo == "ssh_key":
+            v = v.strip().replace("\r\n", "\n") + ("\n" if v.strip() else "")
+        if v.strip():
+            d[chave] = crypto.encrypt(v.strip() if campo != "ssh_key" else v)
+        elif f.get("limpar_" + campo):
+            d[chave] = ""
+    with store.tx() as t:
+        if rid:
+            t.update("git_repos", rid, d)
+        else:
+            d.update(criado_em=store.now(), criado_por=por, estado="{}")
+            rid = t.insert("git_repos", d)
+    return rid
+
+
+def apagar(rid: int, apagar_pasta: bool) -> None:
+    r = obter(rid)
+    if not r:
+        return
+    with store.tx() as t:
+        t.run("DELETE FROM git_repos WHERE id = ?", (rid,))
+        t.run("DELETE FROM git_ops WHERE repo_id = ?", (rid,))
+    if apagar_pasta and r["pasta"].startswith(base_pasta() + "/") and os.path.isdir(r["pasta"]):
+        shutil.rmtree(r["pasta"], ignore_errors=True)
+
+
+def _estado(rid: int, **kw) -> None:
+    r = obter(rid)
+    if r:
+        e = {**r["estado"], **kw}
+        with store.tx() as t:
+            t.run("UPDATE git_repos SET estado = ? WHERE id = ?", (json.dumps(e), rid))
+
+
+# ============================================================================ execucao de comandos
+_ASKPASS = '#!/bin/sh\ncase "$1" in\n  Username*|username*) printf "%s\\n" "$PORTAL_GIT_USER" ;;\n  *) printf "%s\\n" "$PORTAL_GIT_TOKEN" ;;\nesac\n'
+
+
+class _Ctx:
+    """Ambiente de um comando: credenciais em variaveis/ficheiros temporarios (apagados no fim)."""
+
+    def __init__(self, r: dict):
+        self.r, self.tmp = r, tempfile.mkdtemp(prefix="portal-git-")
+        os.chmod(self.tmp, 0o711 if r.get("utilizador_so") else 0o700)
+        self.env = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LC_ALL", "TZ", "HOME", "USER")}
+        self.env.update(GIT_TERMINAL_PROMPT="0", LC_ALL="C.UTF-8", LANG="C.UTF-8", GIT_EDITOR="true", ANSIBLE_FORCE_COLOR="0",
+                        ANSIBLE_NOCOLOR="1", PYTHONUNBUFFERED="1")
+        self.env["PATH"] = os.path.dirname(sys.executable) + ":" + self.env.get("PATH", "/usr/bin:/bin")
+        if r.get("autor_nome"):
+            self.env.update(GIT_AUTHOR_NAME=r["autor_nome"], GIT_COMMITTER_NAME=r["autor_nome"])
+        if r.get("autor_email"):
+            self.env.update(GIT_AUTHOR_EMAIL=r["autor_email"], GIT_COMMITTER_EMAIL=r["autor_email"])
+        if not r.get("tls_verificar", 1):
+            self.env["GIT_SSL_NO_VERIFY"] = "1"
+        if r.get("auth_tipo") == "token" and r.get("token_enc"):
+            ap = self._ficheiro("askpass.sh", _ASKPASS, 0o755 if r.get("utilizador_so") else 0o700)
+            self.env.update(GIT_ASKPASS=ap, PORTAL_GIT_USER=r.get("git_user") or "oauth2",
+                            PORTAL_GIT_TOKEN=crypto.decrypt(r["token_enc"]))
+        if r.get("auth_tipo") == "ssh" and r.get("ssh_key_enc"):
+            k = self._ficheiro("id_chave", crypto.decrypt(r["ssh_key_enc"]), 0o600)
+            kh = os.path.join(self.tmp, "known_hosts")
+            self.env["GIT_SSH_COMMAND"] = (f"ssh -i {k} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new "
+                                           f"-o UserKnownHostsFile={kh} -o BatchMode=yes")
+        self.vault = ""
+        if r.get("vault_enc"):
+            self.vault = self._ficheiro("vault.txt", crypto.decrypt(r["vault_enc"]) + "\n", 0o600)
+
+    def _ficheiro(self, nome, conteudo, modo) -> str:
+        p = os.path.join(self.tmp, nome)
+        fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, modo)
+        with os.fdopen(fd, "w") as f:
+            f.write(conteudo)
+        if self.r.get("utilizador_so"):         # o outro utilizador tem de ler (sudo): passa a ser dele
+            try:
+                import pwd
+                pw = pwd.getpwnam(self.r["utilizador_so"])
+                os.chown(p, pw.pw_uid, pw.pw_gid)
+            except (KeyError, PermissionError):
+                pass
+        return p
+
+    def cmd(self, args: list) -> list:
+        u = self.r.get("utilizador_so")
+        if not u:
+            return args
+        manter = ",".join(k for k in self.env if k.startswith(("GIT_", "PORTAL_GIT_", "ANSIBLE_", "LC_", "LANG", "PYTHON")))
+        return ["sudo", "-n", "-u", u, "-H", f"--preserve-env={manter}"] + args
+
+    def fechar(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+
+def _git(r: dict, args: list, ctx: _Ctx | None = None, timeout: int = 120, cwd: str | None = None,
+         entrada: str | None = None) -> tuple[int, str]:
+    proprio = ctx is None
+    ctx = ctx or _Ctx(r)
+    try:
+        base = ["git", "-c", f"safe.directory={r['pasta']}", "-c", "core.quotepath=off"]
+        if not os.path.isdir(os.path.join(r["pasta"], ".git")) and args and args[0] == "clone":
+            cmd = base + args
+        else:
+            cmd = base + ["-C", r["pasta"]] + args
+        p = subprocess.run(ctx.cmd(cmd), capture_output=True, text=True, timeout=timeout, env=ctx.env, cwd=cwd or "/",
+                           input=entrada)
+        return p.returncode, (p.stdout + p.stderr).replace(ctx.env.get("PORTAL_GIT_TOKEN") or "\0", "******")
+    except subprocess.TimeoutExpired:
+        return 124, f"git {args[0]}: sem resposta em {timeout} s"
+    except OSError as exc:
+        return 127, f"git: {exc}"
+    finally:
+        if proprio:
+            ctx.fechar()
+
+
+def git_ok(r: dict, args: list, **kw) -> str:
+    rc, out = _git(r, args, **kw)
+    if rc != 0:
+        raise ErroGit(out.strip() or f"git {args[0]} falhou ({rc})")
+    return out
+
+
+# ============================================================================ operacoes em segundo plano
+_travas: dict = {}
+
+
+def _trava(rid) -> threading.Lock:
+    return _travas.setdefault(rid, threading.Lock())
+
+
+def op_em_curso(rid: int) -> dict | None:
+    with store.tx() as t:
+        return t.one("SELECT * FROM git_ops WHERE repo_id = ? AND estado = 'EM CURSO' AND inicio >= ? ORDER BY id DESC",
+                     (rid, store.ago(minutes=30)))
+
+
+def op_obter(oid: int) -> dict | None:
+    with store.tx() as t:
+        return t.one("SELECT * FROM git_ops WHERE id = ?", (oid,))
+
+
+def op_lista(rid: int, n: int = 30) -> list[dict]:
+    with store.tx() as t:
+        return t.all(f"SELECT id, op, descricao, estado, inicio, fim, por FROM git_ops WHERE repo_id = ? ORDER BY id DESC LIMIT {int(n)}",
+                     (rid,))
+
+
+def lancar(rid: int, op: str, descricao: str, por: str, fn, *args) -> int:
+    """Corre fn(r, linha, *args) numa thread; as linhas ficam em git_ops.output. Uma operacao de cada vez por repo."""
+    if op_em_curso(rid):
+        raise ErroGit("Já há uma operação a correr neste repositório: espere que termine.")
+    with store.tx() as t:
+        oid = t.insert("git_ops", {"repo_id": rid, "op": op, "descricao": descricao[:500], "estado": "EM CURSO",
+                                   "output": "", "inicio": store.now(), "por": por})
+    linhas: list[str] = []
+
+    def linha(s: str):
+        linhas.extend(str(s).rstrip("\n").splitlines() or [""])
+        with store.tx() as t:
+            t.run("UPDATE git_ops SET output = ? WHERE id = ?", ("\n".join(linhas[-4000:]), oid))
+
+    def corre():
+        estado = "OK"
+        with _trava(rid):
+            try:
+                r = obter(rid, segredos=True)
+                fn(r, linha, *args)
+            except ErroGit as exc:
+                linha(f"ERRO: {exc}")
+                estado = "ERRO"
+            except Exception as exc:  # noqa: BLE001
+                log.exception("git op")
+                linha(f"ERRO: {exc}")
+                estado = "ERRO"
+        with store.tx() as t:
+            t.run("UPDATE git_ops SET estado = ?, fim = ?, output = ? WHERE id = ?",
+                  (estado, store.now(), "\n".join(linhas[-4000:]), oid))
+    threading.Thread(target=corre, daemon=True, name=f"git-{op}-{rid}").start()
+    return oid
+
+
+def _passo(r, linha, args, ctx=None, timeout=600, falha_ok=False) -> tuple[int, str]:
+    linha("$ git " + " ".join(args))
+    rc, out = _git(r, args, ctx=ctx, timeout=timeout)
+    if out.strip():
+        linha(out.rstrip())
+    if rc != 0 and not falha_ok:
+        raise ErroGit(f"git {args[0]} terminou com o código {rc}")
+    return rc, out
+
+
+def op_clonar(r, linha):
+    p = r["pasta"]
+    if os.path.isdir(os.path.join(p, ".git")):
+        linha(f"{p} já é um repositório git: a atualizar a origem e o branch")
+        _passo(r, linha, ["remote", "set-url", "origin", r["url"]])
+        _passo(r, linha, ["fetch", "--prune", "origin"])
+        return
+    if os.path.isdir(p) and os.listdir(p):
+        raise ErroGit(f"A pasta {p} existe e não está vazia.")
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    if r.get("utilizador_so"):
+        os.makedirs(p, exist_ok=True)
+        try:
+            import pwd
+            pw = pwd.getpwnam(r["utilizador_so"])
+            os.chown(p, pw.pw_uid, pw.pw_gid)
+        except (KeyError, PermissionError) as exc:
+            linha(f"aviso: não foi possível dar a pasta a {r['utilizador_so']}: {exc}")
+    linha(f"$ git clone --branch {r['branch']} {r['url']} {p}")
+    rc, out = _git(r, ["clone", "--branch", r["branch"], "--origin", "origin", r["url"], p], timeout=1800)
+    linha(out.rstrip())
+    if rc != 0:
+        raise ErroGit(_explicar(out) or f"git clone terminou com o código {rc}")
+    _estado(r["id"], fetch_em=store.now(), fetch_erro="")
+    linha("clonado.")
+
+
+def op_fetch(r, linha):
+    rc, out = _passo(r, linha, ["fetch", "--prune", "origin"], falha_ok=True, timeout=300)
+    _estado(r["id"], fetch_em=store.now(), fetch_erro="" if rc == 0 else (_explicar(out) or out.strip()[-300:]))
+    if rc != 0:
+        raise ErroGit(_explicar(out) or "fetch falhou")
+    st = status(r)
+    linha(f"{st['branch']}: {st['behind']} commit(s) por puxar, {st['ahead']} por enviar")
+
+
+def op_pull(r, linha):
+    _passo(r, linha, ["fetch", "--prune", "origin"], timeout=300)
+    st = status(r)
+    if not st["upstream"]:
+        raise ErroGit(f"O branch {st['branch']} não existe na origem (ainda não foi publicado).")
+    if st["behind"] == 0:
+        linha("já está atualizado.")
+        return
+    if st["ahead"] == 0:
+        rc, out = _passo(r, linha, ["merge", "--ff-only", st["upstream"]], falha_ok=True)
+        if rc != 0:
+            raise ErroGit("Não foi possível atualizar: há alterações locais nos mesmos ficheiros. Publique-as ou "
+                          "desfaça-as primeiro.\n" + out.strip()[-500:])
+    else:
+        rc, out = _passo(r, linha, ["rebase", "--autostash", st["upstream"]], falha_ok=True)
+        if rc != 0:
+            _git(r, ["rebase", "--abort"])
+            raise ErroGit("Conflito entre os commits locais e os da origem: o pull foi anulado (nada mudou). "
+                          "Resolva fora do portal ou desfaça os commits locais.\n" + out.strip()[-500:])
+    _estado(r["id"], fetch_em=store.now(), fetch_erro="")
+    linha(f"atualizado: {st['behind']} commit(s) recebidos.")
+
+
+def op_publicar(r, linha, mensagem: str, ficheiros: list):
+    if ficheiros:
+        _passo(r, linha, ["add", "-A", "--"] + ficheiros)
+    else:
+        _passo(r, linha, ["add", "-A"])
+    rc, out = _git(r, ["diff", "--cached", "--quiet"])
+    if rc == 0:
+        linha("nada para publicar (sem alterações).")
+    else:
+        if not r.get("autor_nome") or not r.get("autor_email"):
+            raise ErroGit("Defina o nome e o email do autor dos commits na configuração do repositório.")
+        _passo(r, linha, ["commit", "-m", mensagem])
+    st = status(r)
+    if st["upstream"]:
+        rc, out = _passo(r, linha, ["push", "origin", f"HEAD:{st['branch']}"], falha_ok=True, timeout=600)
+    else:
+        rc, out = _passo(r, linha, ["push", "-u", "origin", st["branch"]], falha_ok=True, timeout=600)
+    if rc != 0:
+        if "rejected" in out or "non-fast-forward" in out or "fetch first" in out:
+            raise ErroGit("A origem tem commits que não estão aqui: faça Pull primeiro (o commit local fica guardado).")
+        raise ErroGit(_explicar(out) or "push falhou (o commit local fica guardado: tente publicar de novo)")
+    _estado(r["id"], fetch_em=store.now(), fetch_erro="")
+    linha("publicado.")
+
+
+def op_ansible(r, linha, tipo: str, alvo: str):
+    """Verificacoes do Ansible: sintaxe de um playbook, hosts do inventario, tarefas de um playbook."""
+    fz = ferramentas()
+    if not fz["ansible-playbook"]:
+        raise ErroGit("O ansible não está instalado no servidor do portal (ansible-core no requirements.txt: "
+                      "./instalar.sh --atualizar <instância>).")
+    ctx = _Ctx(r)
+    try:
+        inv = ["-i", r["inventario"]] if r.get("inventario") else []
+        vault = ["--vault-password-file", ctx.vault] if ctx.vault else []
+        usr = ["-u", r["ansible_user"]] if r.get("ansible_user") else []
+        if tipo == "sintaxe":
+            cmd = [fz["ansible-playbook"], "--syntax-check"] + inv + vault + [alvo]
+        elif tipo == "tarefas":
+            cmd = [fz["ansible-playbook"], "--list-tasks", "--list-tags"] + inv + vault + [alvo]
+        elif tipo == "hosts":
+            cmd = [fz["ansible-playbook"], "--list-hosts"] + inv + vault + usr + [alvo]
+        elif tipo == "inventario":
+            if not fz["ansible-inventory"]:
+                raise ErroGit("ansible-inventory não encontrado")
+            cmd = [fz["ansible-inventory"], "--graph", "--vars"] + inv + vault
+        elif tipo == "lint":
+            if not fz["ansible-lint"]:
+                raise ErroGit("ansible-lint não está instalado (pip install ansible-lint no venv do portal)")
+            cmd = [fz["ansible-lint"], "--nocolor", alvo]
+        else:
+            raise ErroGit("verificação desconhecida")
+        linha("$ " + " ".join(os.path.basename(c) if i == 0 else c for i, c in enumerate(cmd)).replace(ctx.vault or "\0", "<vault>"))
+        p = subprocess.run(ctx.cmd(cmd), capture_output=True, text=True, timeout=600, env=ctx.env, cwd=r["pasta"])
+        linha((p.stdout + p.stderr).rstrip() or "(sem output)")
+        if p.returncode != 0:
+            raise ErroGit(f"terminou com o código {p.returncode}")
+    finally:
+        ctx.fechar()
+
+
+def _explicar(out: str) -> str:
+    o = out.lower()
+    if "authentication failed" in o or "invalid username or password" in o or "http basic: access denied" in o:
+        return "Autenticação recusada pelo GitLab: confirme o utilizador e o token (Personal/Project Access Token com read_repository / write_repository)."
+    if "could not read username" in o or "terminal prompts disabled" in o:
+        return "O GitLab pediu credenciais: configure o token (ou a chave SSH) no repositório."
+    if "ssl certificate problem" in o or "unable to get local issuer" in o:
+        return "Certificado do GitLab não confiável: instale a CA no servidor do portal ou marque 'não verificar o certificado'."
+    if "permission denied (publickey)" in o:
+        return "Chave SSH recusada: adicione a chave pública ao GitLab (Deploy key com escrita, ou chave do utilizador)."
+    if "remote branch" in o and "not found" in o:
+        return "O branch não existe no repositório remoto."
+    if "could not resolve host" in o:
+        return "O servidor do portal não resolve o nome do GitLab (DNS)."
+    if "sudo: a password is required" in o or "sudo: a terminal is required" in o:
+        return "O sudo pediu password: falta a regra no sudoers para o utilizador do sistema (ver a configuração do repositório)."
+    return ""
+
+
+# ============================================================================ estado, ficheiros e arvore
+def status(r: dict) -> dict:
+    rc, out = _git(r, ["status", "--porcelain=v1", "-b", "-uall"], timeout=60)
+    if rc != 0:
+        raise ErroGit(out.strip() or "git status falhou")
+    st = {"branch": "", "upstream": "", "ahead": 0, "behind": 0, "alterados": []}
+    for ln in out.splitlines():
+        if ln.startswith("## "):
+            cab = ln[3:]
+            m = re.match(r"(No commits yet on |Initial commit on )?([^.\s]+(?:\.(?!\.)[^.\s]*)*)(?:\.\.\.(\S+))?(?: \[(.*)\])?", cab)
+            if m:
+                st["branch"], st["upstream"] = m.group(2), m.group(3) or ""
+                for parte in (m.group(4) or "").split(","):
+                    parte = parte.strip()
+                    if parte.startswith("ahead "):
+                        st["ahead"] = int(parte[6:])
+                    elif parte.startswith("behind "):
+                        st["behind"] = int(parte[7:])
+            if "HEAD (no branch)" in cab:
+                st["branch"] = "HEAD"
+        elif len(ln) > 3:
+            x, y, cam = ln[0], ln[1], ln[3:]
+            antigo = ""
+            if " -> " in cam:
+                antigo, cam = cam.split(" -> ", 1)
+            tipo = "novo" if x == "?" or x == "A" else ("apagado" if "D" in (x, y) else ("renomeado" if x == "R" else "alterado"))
+            st["alterados"].append({"caminho": cam.strip('"'), "antigo": antigo.strip('"'), "tipo": tipo, "xy": x + y})
+    rc, out = _git(r, ["log", "-1", "--format=%h%x1f%an%x1f%ar%x1f%s%x1f%ci"], timeout=30)
+    if rc == 0 and out.strip():
+        h, a, quando, s, data = (out.strip().split("\x1f") + [""] * 5)[:5]
+        st["ultimo"] = {"hash": h, "autor": a, "quando": quando, "assunto": s, "data": data[:16]}
+    return st
+
+
+def branches(r: dict) -> dict:
+    rc, out = _git(r, ["for-each-ref", "--sort=-committerdate", "--format=%(refname)%1f%(objectname:short)%1f%(committerdate:relative)",
+                       "refs/heads", "refs/remotes/origin"], timeout=30)
+    loc, rem = [], []
+    for ln in out.splitlines():
+        n, h, q = (ln.split("\x1f") + ["", ""])[:3]
+        if n.startswith("refs/heads/"):
+            loc.append({"nome": n[11:], "hash": h, "quando": q})
+        elif n.startswith("refs/remotes/origin/") and n != "refs/remotes/origin/HEAD":
+            rem.append({"nome": n[20:], "hash": h, "quando": q})
+    nomes = {b["nome"] for b in loc}
+    return {"locais": loc, "remotos": [b for b in rem if b["nome"] not in nomes], "todos_remotos": rem}
+
+
+def _caminho(r: dict, rel: str, existir: bool = True) -> str:
+    rel = (rel or "").strip().lstrip("/")
+    if not rel or "\0" in rel:
+        raise ErroGit("Caminho inválido.")
+    partes = rel.split("/")
+    if ".." in partes or partes[0] == ".git":
+        raise ErroGit("Caminho fora do repositório.")
+    base = os.path.realpath(r["pasta"])
+    p = os.path.realpath(os.path.join(base, rel))
+    if not p.startswith(base + os.sep):
+        raise ErroGit("Caminho fora do repositório.")
+    if existir and not os.path.exists(p):
+        raise ErroGit("O ficheiro não existe.")
+    return p
+
+
+def arvore(r: dict) -> list[dict]:
+    base = r["pasta"]
+    out = []
+    for raiz, dirs, fichs in os.walk(base):
+        dirs[:] = sorted(d for d in dirs if d != ".git")
+        rel = os.path.relpath(raiz, base)
+        rel = "" if rel == "." else rel
+        for d in dirs:
+            out.append({"p": f"{rel}/{d}" if rel else d, "d": 1})
+        for f in sorted(fichs):
+            fp = os.path.join(raiz, f)
+            try:
+                tam = os.lstat(fp).st_size
+            except OSError:
+                tam = 0
+            out.append({"p": f"{rel}/{f}" if rel else f, "s": tam})
+        if len(out) > MAX_ARVORE:
+            break
+    # ordem de arvore: cada pasta seguida do seu conteudo (pastas primeiro, depois ficheiros, por nome)
+    out.sort(key=lambda x: [(0, c.lower()) for c in x["p"].split("/")[:-1]] + [(0 if x.get("d") else 1, x["p"].split("/")[-1].lower())])
+    if len(out) > MAX_ARVORE:
+        out.append({"p": "(…demasiados ficheiros: mostra os primeiros)", "x": 1})
+    return out
+
+
+def _hash(b: bytes) -> str:
+    return hashlib.sha256(b).hexdigest()[:20]
+
+
+def e_vault(b: bytes) -> bool:
+    return b.lstrip()[:14] == b"$ANSIBLE_VAULT"
+
+
+def ler(r: dict, rel: str, desencriptar: bool = False) -> dict:
+    p = _caminho(r, rel)
+    if os.path.isdir(p):
+        raise ErroGit("É uma pasta.")
+    if os.path.getsize(p) > MAX_FICH:
+        raise ErroGit(f"Ficheiro com mais de {MAX_FICH // 1048576} MB: não abre no editor.")
+    with open(p, "rb") as f:
+        b = f.read()
+    d = {"caminho": rel, "hash": _hash(b), "vault": e_vault(b), "tamanho": len(b), "binario": b"\0" in b[:8000]}
+    if d["binario"]:
+        d["conteudo"] = ""
+        return d
+    if d["vault"] and desencriptar:
+        d["conteudo"] = _vault(r, ["view"], p)
+        d["desencriptado"] = True
+    else:
+        d["conteudo"] = b.decode("utf-8", errors="replace")
+    return d
+
+
+def _vault(r: dict, args: list, ficheiro: str, entrada: str | None = None) -> str:
+    fz = ferramentas()
+    if not fz["ansible-vault"]:
+        raise ErroGit("ansible-vault não está instalado no servidor do portal.")
+    ctx = _Ctx(r)
+    try:
+        if not ctx.vault:
+            raise ErroGit("Defina a password do vault na configuração do repositório.")
+        p = subprocess.run(ctx.cmd([fz["ansible-vault"]] + args + ["--vault-password-file", ctx.vault, ficheiro]),
+                           capture_output=True, text=True, timeout=60, env=ctx.env, cwd=r["pasta"], input=entrada)
+        if p.returncode != 0:
+            raise ErroGit("ansible-vault: " + (p.stderr or p.stdout).strip()[-400:])
+        return p.stdout
+    finally:
+        ctx.fechar()
+
+
+def gravar(r: dict, rel: str, conteudo: str, base_hash: str | None, vault: bool = False) -> dict:
+    """Guarda (com controlo de concorrencia pelo hash). vault=True: o conteudo vem desencriptado e volta a ser cifrado."""
+    p = _caminho(r, rel, existir=False)
+    if os.path.isdir(p):
+        raise ErroGit("É uma pasta.")
+    if os.path.exists(p):
+        with open(p, "rb") as f:
+            atual = f.read()
+        if base_hash and _hash(atual) != base_hash:
+            raise ErroGit("O ficheiro mudou desde que o abriu (pull ou outra pessoa): reabra-o antes de guardar.")
+    elif base_hash:
+        raise ErroGit("O ficheiro foi apagado entretanto.")
+    if len(conteudo.encode()) > MAX_FICH:
+        raise ErroGit("Conteúdo demasiado grande.")
+    dados = conteudo.encode("utf-8")
+    if vault:
+        tmpd = tempfile.mkdtemp(prefix="portal-vault-")
+        try:
+            tp = os.path.join(tmpd, "f")
+            fd = os.open(tp, os.O_WRONLY | os.O_CREAT, 0o600)
+            with os.fdopen(fd, "wb") as f:
+                f.write(dados)
+            if r.get("utilizador_so"):
+                import pwd
+                pw = pwd.getpwnam(r["utilizador_so"])
+                os.chown(tmpd, pw.pw_uid, pw.pw_gid)
+                os.chown(tp, pw.pw_uid, pw.pw_gid)
+            _vault(r, ["encrypt"], tp)
+            with open(tp, "rb") as f:
+                dados = f.read()
+        finally:
+            shutil.rmtree(tmpd, ignore_errors=True)
+    _escrever(r, p, dados)
+    return {"hash": _hash(dados), "avisos": validar_conteudo(rel, conteudo if not vault else "")}
+
+
+def _escrever(r: dict, p: str, dados: bytes) -> None:
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    try:
+        modo = stat.S_IMODE(os.stat(p).st_mode) if os.path.exists(p) else 0o644
+        tmp = p + ".portal-tmp"
+        with open(tmp, "wb") as f:
+            f.write(dados)
+        os.chmod(tmp, modo)
+        os.replace(tmp, p)
+    except PermissionError:
+        if not r.get("utilizador_so"):
+            raise ErroGit(f"Sem permissão para escrever em {p}: a pasta tem de ser do utilizador do portal.") from None
+        x = subprocess.run(["sudo", "-n", "-u", r["utilizador_so"], "tee", p], input=dados, capture_output=True, timeout=30)
+        if x.returncode != 0:
+            raise ErroGit(f"Sem permissão para escrever em {p} (sudo -u {r['utilizador_so']} tee): "
+                          + x.stderr.decode(errors="replace").strip()[-300:]) from None
+
+
+def criar(r: dict, rel: str, pasta: bool) -> None:
+    p = _caminho(r, rel, existir=False)
+    if os.path.exists(p):
+        raise ErroGit("Já existe.")
+    if pasta:
+        os.makedirs(p)
+        _escrever(r, os.path.join(p, ".gitkeep"), b"")
+    else:
+        _escrever(r, p, b"---\n" if p.endswith((".yml", ".yaml")) else b"")
+
+
+def renomear(r: dict, rel: str, novo: str) -> None:
+    a, b = _caminho(r, rel), _caminho(r, novo, existir=False)
+    if os.path.exists(b):
+        raise ErroGit("O destino já existe.")
+    os.makedirs(os.path.dirname(b), exist_ok=True)
+    os.rename(a, b)
+
+
+def apagar_ficheiro(r: dict, rel: str) -> None:
+    p = _caminho(r, rel)
+    if os.path.isdir(p):
+        if os.listdir(p) and set(os.listdir(p)) != {".gitkeep"}:
+            raise ErroGit("A pasta não está vazia.")
+        shutil.rmtree(p)
+    else:
+        os.unlink(p)
+
+
+def descartar(r: dict, rel: str) -> None:
+    """Volta ao que esta no ultimo commit (ou apaga, se for um ficheiro novo)."""
+    _caminho(r, rel, existir=False)
+    rc, out = _git(r, ["ls-files", "--error-unmatch", "--", rel])
+    if rc == 0:
+        git_ok(r, ["checkout", "HEAD", "--", rel])
+    else:
+        p = _caminho(r, rel)
+        os.unlink(p) if os.path.isfile(p) else shutil.rmtree(p)
+
+
+def diff(r: dict, rel: str | None = None) -> str:
+    args = ["diff", "HEAD", "--no-color", "--stat=200", "-p"] + (["--", rel] if rel else [])
+    rc, out = _git(r, args, timeout=60)
+    if rel:
+        rc2, _ = _git(r, ["ls-files", "--error-unmatch", "--", rel])
+        if rc2 != 0:      # ficheiro novo (nao seguido): mostra-o todo como adicionado
+            try:
+                d = ler(r, rel)
+                out = f"novo ficheiro: {rel}\n" + "".join("+" + ln + "\n" for ln in d["conteudo"].splitlines())
+            except ErroGit as exc:
+                out = str(exc)
+    return out
+
+
+def checkout(r: dict, branch: str, novo: bool = False) -> str:
+    if not BRANCH_RE.match(branch):
+        raise ErroGit("Nome de branch inválido.")
+    st = status(r)
+    if st["alterados"] and not novo:
+        raise ErroGit("Há alterações por publicar: publique-as ou desfaça-as antes de mudar de branch.")
+    if novo:
+        return git_ok(r, ["checkout", "-b", branch])
+    b = branches(r)
+    if any(x["nome"] == branch for x in b["locais"]):
+        return git_ok(r, ["checkout", branch])
+    if any(x["nome"] == branch for x in b["todos_remotos"]):
+        return git_ok(r, ["checkout", "-b", branch, "--track", f"origin/{branch}"])
+    raise ErroGit("O branch não existe (faça Fetch para ver os novos branches da origem).")
+
+
+# ============================================================================ Ansible: o que ha no repositorio
+class _CarregadorYaml:
+    """yaml.safe_load que aceita as tags do Ansible (!vault, !unsafe, ...)."""
+    _cls = None
+
+    @classmethod
+    def carregar(cls, texto: str):
+        import yaml
+        if cls._cls is None:
+            class L(yaml.SafeLoader):
+                pass
+            L.add_multi_constructor("!", lambda loader, sufixo, no: None)
+            cls._cls = L
+        return list(yaml.load_all(texto, Loader=cls._cls))
+
+
+def validar_conteudo(rel: str, texto: str) -> list[dict]:
+    """Avisos de sintaxe (YAML / Jinja) para mostrar no editor; [] se estiver bem ou nao se puder verificar."""
+    if not texto:
+        return []
+    av = []
+    if rel.endswith((".yml", ".yaml")) and not texto.lstrip().startswith("$ANSIBLE_VAULT"):
+        try:
+            _CarregadorYaml.carregar(texto)
+        except ImportError:
+            return []
+        except Exception as exc:  # noqa: BLE001 - yaml.YAMLError
+            m = getattr(exc, "problem_mark", None)
+            av.append({"linha": (m.line + 1) if m else 0, "coluna": (m.column + 1) if m else 0,
+                       "msg": f"YAML: {getattr(exc, 'problem', None) or exc}"})
+    if rel.endswith((".j2", ".jinja", ".jinja2")):
+        try:
+            import jinja2
+            jinja2.Environment(extensions=["jinja2.ext.do", "jinja2.ext.loopcontrols"]).parse(texto)
+        except ImportError:
+            pass
+        except Exception as exc:  # noqa: BLE001 - TemplateSyntaxError
+            av.append({"linha": getattr(exc, "lineno", 0) or 0, "coluna": 0, "msg": f"Jinja: {getattr(exc, 'message', exc)}"})
+    return av
+
+
+def ansible(r: dict) -> dict:
+    """Playbooks, roles, inventarios, vars e ficheiros vault do repositorio."""
+    base = r["pasta"]
+    out = {"playbooks": [], "roles": [], "inventarios": [], "vars": [], "vault": [], "cfg": ""}
+    if os.path.exists(os.path.join(base, "ansible.cfg")):
+        out["cfg"] = "ansible.cfg"
+    for raiz, dirs, fichs in os.walk(base):
+        dirs[:] = [d for d in dirs if d not in (".git", "node_modules", ".venv", "collections")]
+        rel = os.path.relpath(raiz, base)
+        rel = "" if rel == "." else rel
+        partes = rel.split("/") if rel else []
+        if partes and partes[-1] == "roles":
+            for d in sorted(dirs):
+                rp = os.path.join(raiz, d)
+                sub = {s: len([x for x in os.listdir(os.path.join(rp, s)) if not x.startswith(".")])
+                       for s in ("tasks", "handlers", "templates", "files", "defaults", "vars", "meta")
+                       if os.path.isdir(os.path.join(rp, s))}
+                if sub:
+                    out["roles"].append({"nome": d, "caminho": f"{rel}/{d}", "partes": sub,
+                                         "principal": f"{rel}/{d}/tasks/main.yml" if os.path.exists(os.path.join(rp, "tasks", "main.yml")) else ""})
+        if "roles" in partes:
+            continue
+        for f in fichs:
+            cam = f"{rel}/{f}" if rel else f
+            fp = os.path.join(raiz, f)
+            try:
+                if os.path.getsize(fp) > 512 * 1024:
+                    continue
+                with open(fp, "rb") as fh:
+                    cab = fh.read(64)
+            except OSError:
+                continue
+            if e_vault(cab):
+                out["vault"].append(cam)
+                continue
+            if any(x in ("group_vars", "host_vars") for x in partes):
+                out["vars"].append(cam)
+                continue
+            if any(x in ("inventory", "inventories", "inventario") for x in partes) or f in ("hosts", "hosts.ini", "hosts.yml", "inventory", "inventory.ini", "inventory.yml"):
+                out["inventarios"].append(cam)
+                continue
+            if f.endswith((".yml", ".yaml")) and len(partes) <= 2:
+                try:
+                    with open(fp, encoding="utf-8", errors="replace") as fh:
+                        docs = _CarregadorYaml.carregar(fh.read())
+                except Exception:  # noqa: BLE001
+                    continue
+                for d in docs:
+                    if isinstance(d, list) and d and isinstance(d[0], dict) and \
+                            any(k in d[0] for k in ("hosts", "import_playbook", "ansible.builtin.import_playbook")):
+                        hosts = ", ".join(str(x.get("hosts")) for x in d if isinstance(x, dict) and x.get("hosts"))
+                        out["playbooks"].append({"caminho": cam, "hosts": hosts[:120],
+                                                 "nome": next((str(x.get("name")) for x in d if isinstance(x, dict) and x.get("name")), "")})
+                        break
+        if len(out["playbooks"]) > 500:
+            break
+    if r.get("inventario") and r["inventario"] not in out["inventarios"]:
+        out["inventarios"].insert(0, r["inventario"])
+    for k in ("inventarios", "vars", "vault"):
+        out[k].sort()
+    out["playbooks"].sort(key=lambda x: x["caminho"])
+    return out
+
+
+# ============================================================================ mensagem sugerida para o commit
+def sugerir_mensagem(alterados: list[dict]) -> str:
+    if not alterados:
+        return ""
+    verbos = {"novo": "Adiciona", "apagado": "Remove", "alterado": "Atualiza", "renomeado": "Renomeia"}
+    grupos: dict = {}
+    for a in alterados:
+        grupos.setdefault(a["tipo"], []).append(a["caminho"])
+
+    def rot(c: str) -> str:
+        p = c.split("/")
+        if "roles" in p and p.index("roles") + 1 < len(p):
+            i = p.index("roles")
+            return f"role {p[i + 1]} ({'/'.join(p[i + 2:])})"
+        return c
+    if len(alterados) == 1:
+        a = alterados[0]
+        return f"{verbos[a['tipo']]} {rot(a['caminho'])}"
+    roles = {c.split("/")[c.split("/").index("roles") + 1] for a in alterados for c in [a["caminho"]]
+             if "roles" in c.split("/") and c.split("/").index("roles") + 1 < len(c.split("/"))}
+    if len(roles) == 1 and all("roles/" in a["caminho"] for a in alterados):
+        return f"Atualiza a role {roles.pop()} ({len(alterados)} ficheiros)"
+    partes = []
+    for t in ("alterado", "novo", "apagado", "renomeado"):
+        if t in grupos:
+            fs = grupos[t]
+            partes.append(f"{verbos[t].lower()} {rot(fs[0])}" + (f" e mais {len(fs) - 1}" if len(fs) > 1 else ""))
+    m = "; ".join(partes)
+    return m[0].upper() + m[1:]
+
+
+# ============================================================================ fetch automatico (indicador "por puxar")
+FETCH_AUTO_S = 300
+
+
+def fetch_auto(rid: int) -> bool:
+    """Fetch silencioso (sem registo em git_ops) se o ultimo tiver mais de FETCH_AUTO_S; devolve True se lancou."""
+    r = obter(rid)
+    if not r or not r["clonado"] or op_em_curso(rid):
+        return False
+    ult = r["estado"].get("fetch_em") or ""
+    if ult and ult > store.ago(seconds=FETCH_AUTO_S):
+        return False
+    trava = _trava(rid)
+    if not trava.acquire(blocking=False):
+        return False
+
+    def corre():
+        try:
+            rs = obter(rid, segredos=True)
+            rc, out = _git(rs, ["fetch", "--prune", "origin"], timeout=120)
+            _estado(rid, fetch_em=store.now(), fetch_erro="" if rc == 0 else (_explicar(out) or out.strip()[-300:]))
+        finally:
+            trava.release()
+    _estado(rid, fetch_em=store.now())      # evita lancar outro enquanto este corre
+    threading.Thread(target=corre, daemon=True, name=f"git-fetch-auto-{rid}").start()
+    return True

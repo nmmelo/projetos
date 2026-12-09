@@ -14,7 +14,8 @@ from . import aparencia, crypto, modulos, settings
 
 TABLES = ("settings", "oracle_dbs", "profiles", "users", "jobs", "backups", "system_actions",
           "notification_rules", "notifications", "email_queue", "traducoes", "agendamentos",
-          "agendamento_execucoes", "oracle_utilizadores", "clientes", "cliente_regras", "cliente_alarmes")
+          "agendamento_execucoes", "oracle_utilizadores", "clientes", "cliente_regras", "cliente_alarmes",
+          "git_repos")
 
 # Definicoes volateis (escritas pelo agente a cada poucos segundos): fora dos backups
 VOLATEIS = ("agente_estado", "sistema_metricas", "smtp_estado", "regras_iniciais", "regras_iniciais_2", "i18n_rev")
@@ -272,6 +273,39 @@ _SCHEMA = [
         resultado VARCHAR(10),
         detalhe TEXT,
         ip VARCHAR(64)
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS git_repos (
+        id {ID},
+        nome VARCHAR(100) NOT NULL UNIQUE,
+        url VARCHAR(500) NOT NULL,
+        branch VARCHAR(200) NOT NULL,
+        pasta VARCHAR(500) NOT NULL,
+        auth_tipo VARCHAR(10) NOT NULL,
+        git_user VARCHAR(100),
+        token_enc TEXT,
+        ssh_key_enc TEXT,
+        tls_verificar INTEGER NOT NULL DEFAULT 1,
+        autor_nome VARCHAR(100),
+        autor_email VARCHAR(200),
+        utilizador_so VARCHAR(64),
+        inventario VARCHAR(500),
+        vault_enc TEXT,
+        ansible_user VARCHAR(100),
+        descricao VARCHAR(500),
+        estado TEXT,
+        criado_em VARCHAR(19),
+        criado_por VARCHAR(64)
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS git_ops (
+        id {ID},
+        repo_id INTEGER NOT NULL,
+        op VARCHAR(30) NOT NULL,
+        descricao VARCHAR(500),
+        estado VARCHAR(12) NOT NULL,
+        output {LONGTEXT},
+        inicio VARCHAR(19),
+        fim VARCHAR(19),
+        por VARCHAR(64)
     ){SUFFIX}""",
     """CREATE TABLE IF NOT EXISTS seg_auditoria (
         id {ID},

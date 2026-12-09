@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Traducoes do portal para ingles. Catalogo dos textos: cada <origem> e um texto do portal (portugues).
      Alteracoes feitas no portal (Configuracao > Aparencia > Linguagem) ficam na base de dados e tem prioridade. -->
-<lingua codigo="en" nome="English" textos="2347">
+<lingua codigo="en" nome="English" textos="2461">
   <texto>
     <origem>(ainda sem diálogo: a mensagem não foi enviada)</origem>
     <traducao>(no dialogue yet: the message was not sent)</traducao>
@@ -9389,5 +9389,461 @@
   <texto>
     <origem>Compactação dos LOBs</origem>
     <traducao>LOB compaction</traducao>
+  </texto>
+  <texto>
+    <origem>GitLab</origem>
+    <traducao>GitLab</traducao>
+  </texto>
+  <texto>
+    <origem>— repositórios Ansible</origem>
+    <traducao>— Ansible repositories</traducao>
+  </texto>
+  <texto>
+    <origem>+ Novo repositório</origem>
+    <traducao>+ New repository</traducao>
+  </texto>
+  <texto>
+    <origem>Novo repositório</origem>
+    <traducao>New repository</traducao>
+  </texto>
+  <texto>
+    <origem>por clonar</origem>
+    <traducao>not cloned</traducao>
+  </texto>
+  <texto>
+    <origem>por puxar</origem>
+    <traducao>to pull</traducao>
+  </texto>
+  <texto>
+    <origem>alterado(s)</origem>
+    <traducao>changed</traducao>
+  </texto>
+  <texto>
+    <origem>em dia</origem>
+    <traducao>up to date</traducao>
+  </texto>
+  <texto>
+    <origem>último commit:</origem>
+    <traducao>last commit:</traducao>
+  </texto>
+  <texto>
+    <origem>origem verificada:</origem>
+    <traducao>remote checked:</traducao>
+  </texto>
+  <texto>
+    <origem>origem verificada</origem>
+    <traducao>remote checked</traducao>
+  </texto>
+  <texto>
+    <origem>Repositórios</origem>
+    <traducao>Repositories</traducao>
+  </texto>
+  <texto>
+    <origem>← Repositórios</origem>
+    <traducao>← Repositories</traducao>
+  </texto>
+  <texto>
+    <origem>⚙ Configuração</origem>
+    <traducao>⚙ Settings</traducao>
+  </texto>
+  <texto>
+    <origem>Clonar agora</origem>
+    <traducao>Clone now</traducao>
+  </texto>
+  <texto>
+    <origem>+ Branch</origem>
+    <traducao>+ Branch</traducao>
+  </texto>
+  <texto>
+    <origem>⟳ Fetch</origem>
+    <traducao>⟳ Fetch</traducao>
+  </texto>
+  <texto>
+    <origem>↓ Pull</origem>
+    <traducao>↓ Pull</traducao>
+  </texto>
+  <texto>
+    <origem>↑ Publicar</origem>
+    <traducao>↑ Publish</traducao>
+  </texto>
+  <texto>
+    <origem>Publicar</origem>
+    <traducao>Publish</traducao>
+  </texto>
+  <texto>
+    <origem>Ficheiros</origem>
+    <traducao>Files</traducao>
+  </texto>
+  <texto>
+    <origem>Ansible</origem>
+    <traducao>Ansible</traducao>
+  </texto>
+  <texto>
+    <origem>Alterações</origem>
+    <traducao>Changes</traducao>
+  </texto>
+  <texto>
+    <origem>Filtrar ficheiros…</origem>
+    <traducao>Filter files…</traducao>
+  </texto>
+  <texto>
+    <origem>+ Ficheiro</origem>
+    <traducao>+ File</traducao>
+  </texto>
+  <texto>
+    <origem>+ Pasta</origem>
+    <traducao>+ Folder</traducao>
+  </texto>
+  <texto>
+    <origem>Inventário</origem>
+    <traducao>Inventory</traducao>
+  </texto>
+  <texto>
+    <origem>Diff</origem>
+    <traducao>Diff</traducao>
+  </texto>
+  <texto>
+    <origem>Desfazer alterações</origem>
+    <traducao>Discard changes</traducao>
+  </texto>
+  <texto>
+    <origem>Verificar sintaxe</origem>
+    <traducao>Syntax check</traducao>
+  </texto>
+  <texto>
+    <origem>Hosts</origem>
+    <traducao>Hosts</traducao>
+  </texto>
+  <texto>
+    <origem>🔒 Desencriptar</origem>
+    <traducao>🔒 Decrypt</traducao>
+  </texto>
+  <texto>
+    <origem>Escolha um ficheiro à esquerda.</origem>
+    <traducao>Choose a file on the left.</traducao>
+  </texto>
+  <texto>
+    <origem>Ctrl+S guarda · Ctrl+F procura · Ctrl+/ comenta · Tab / Shift+Tab indenta</origem>
+    <traducao>Ctrl+S saves · Ctrl+F finds · Ctrl+/ comments · Tab / Shift+Tab indents</traducao>
+  </texto>
+  <texto>
+    <origem>Publicar no GitLab</origem>
+    <traducao>Publish to GitLab</traducao>
+  </texto>
+  <texto>
+    <origem>Comentário do commit</origem>
+    <traducao>Commit message</traducao>
+  </texto>
+  <texto>
+    <origem>Sugestão do portal a partir dos ficheiros alterados: altere à vontade.</origem>
+    <traducao>Suggested by the portal from the changed files: edit as you like.</traducao>
+  </texto>
+  <texto>
+    <origem>branch só local</origem>
+    <traducao>local-only branch</traducao>
+  </texto>
+  <texto>
+    <origem>fetch falhou</origem>
+    <traducao>fetch failed</traducao>
+  </texto>
+  <texto>
+    <origem>A origem tem</origem>
+    <traducao>The remote has</traducao>
+  </texto>
+  <texto>
+    <origem>commit(s) novos em</origem>
+    <traducao>new commit(s) on</traducao>
+  </texto>
+  <texto>
+    <origem>Fazer pull</origem>
+    <traducao>Pull now</traducao>
+  </texto>
+  <texto>
+    <origem>Locais</origem>
+    <traducao>Local</traducao>
+  </texto>
+  <texto>
+    <origem>Na origem</origem>
+    <traducao>On the remote</traducao>
+  </texto>
+  <texto>
+    <origem>Playbooks</origem>
+    <traducao>Playbooks</traducao>
+  </texto>
+  <texto>
+    <origem>Roles</origem>
+    <traducao>Roles</traducao>
+  </texto>
+  <texto>
+    <origem>Inventários</origem>
+    <traducao>Inventories</traducao>
+  </texto>
+  <texto>
+    <origem>Vault</origem>
+    <traducao>Vault</traducao>
+  </texto>
+  <texto>
+    <origem>Sem alterações por publicar.</origem>
+    <traducao>No changes to publish.</traducao>
+  </texto>
+  <texto>
+    <origem>Nada encontrado.</origem>
+    <traducao>Nothing found.</traducao>
+  </texto>
+  <texto>
+    <origem>Repositório vazio.</origem>
+    <traducao>Empty repository.</traducao>
+  </texto>
+  <texto>
+    <origem>Renomear</origem>
+    <traducao>Rename</traducao>
+  </texto>
+  <texto>
+    <origem>sintaxe OK</origem>
+    <traducao>syntax OK</traducao>
+  </texto>
+  <texto>
+    <origem>guardado</origem>
+    <traducao>saved</traducao>
+  </texto>
+  <texto>
+    <origem>só leitura</origem>
+    <traducao>read-only</traducao>
+  </texto>
+  <texto>
+    <origem>cifrado: desencripte para editar</origem>
+    <traducao>encrypted: decrypt to edit</traducao>
+  </texto>
+  <texto>
+    <origem>Novo caminho</origem>
+    <traducao>New path</traducao>
+  </texto>
+  <texto>
+    <origem>Nova pasta (caminho)</origem>
+    <traducao>New folder (path)</traducao>
+  </texto>
+  <texto>
+    <origem>Novo ficheiro (caminho)</origem>
+    <traducao>New file (path)</traducao>
+  </texto>
+  <texto>
+    <origem>Há ficheiros por guardar</origem>
+    <traducao>There are unsaved files</traducao>
+  </texto>
+  <texto>
+    <origem>Continuar com o pull?</origem>
+    <traducao>Continue with the pull?</traducao>
+  </texto>
+  <texto>
+    <origem>Guardar antes de publicar?</origem>
+    <traducao>Save before publishing?</traducao>
+  </texto>
+  <texto>
+    <origem>Não há alterações para publicar.</origem>
+    <traducao>There are no changes to publish.</traducao>
+  </texto>
+  <texto>
+    <origem>Escolha pelo menos um ficheiro.</origem>
+    <traducao>Choose at least one file.</traducao>
+  </texto>
+  <texto>
+    <origem>Só commits por enviar</origem>
+    <traducao>Only commits to push</traducao>
+  </texto>
+  <texto>
+    <origem>Branch criado. Fica no GitLab quando publicar.</origem>
+    <traducao>Branch created. It reaches GitLab when you publish.</traducao>
+  </texto>
+  <texto>
+    <origem>clique para fechar</origem>
+    <traducao>click to close</traducao>
+  </texto>
+  <texto>
+    <origem>Branch</origem>
+    <traducao>Branch</traducao>
+  </texto>
+  <texto>
+    <origem>Endereço</origem>
+    <traducao>URL</traducao>
+  </texto>
+  <texto>
+    <origem>Pasta no servidor do portal</origem>
+    <traducao>Folder on the portal server</traducao>
+  </texto>
+  <texto>
+    <origem>Autenticação no GitLab</origem>
+    <traducao>GitLab authentication</traducao>
+  </texto>
+  <texto>
+    <origem>HTTPS com token</origem>
+    <traducao>HTTPS with token</traducao>
+  </texto>
+  <texto>
+    <origem>SSH com chave</origem>
+    <traducao>SSH with key</traducao>
+  </texto>
+  <texto>
+    <origem>Sem autenticação</origem>
+    <traducao>No authentication</traducao>
+  </texto>
+  <texto>
+    <origem>Utilizador do GitLab</origem>
+    <traducao>GitLab user</traducao>
+  </texto>
+  <texto>
+    <origem>Token</origem>
+    <traducao>Token</traducao>
+  </texto>
+  <texto>
+    <origem>Autor dos commits (nome)</origem>
+    <traducao>Commit author (name)</traducao>
+  </texto>
+  <texto>
+    <origem>Autor dos commits (email)</origem>
+    <traducao>Commit author (email)</traducao>
+  </texto>
+  <texto>
+    <origem>Utilizador do sistema para o git e o ansible-playbook</origem>
+    <traducao>OS user for git and ansible-playbook</traducao>
+  </texto>
+  <texto>
+    <origem>Utilizador remoto do Ansible (-u)</origem>
+    <traducao>Ansible remote user (-u)</traducao>
+  </texto>
+  <texto>
+    <origem>Password do vault</origem>
+    <traducao>Vault password</traducao>
+  </texto>
+  <texto>
+    <origem>Guardar e clonar</origem>
+    <traducao>Save and clone</traducao>
+  </texto>
+  <texto>
+    <origem>Remover do portal</origem>
+    <traducao>Remove from the portal</traducao>
+  </texto>
+  <texto>
+    <origem>Não mexe no GitLab.</origem>
+    <traducao>Does not touch GitLab.</traducao>
+  </texto>
+  <texto>
+    <origem>apagar o token guardado</origem>
+    <traducao>delete the stored token</traducao>
+  </texto>
+  <texto>
+    <origem>apagar a password guardada</origem>
+    <traducao>delete the stored password</traducao>
+  </texto>
+  <texto>
+    <origem>Branch de trabalho (pode mudar depois no editor).</origem>
+    <traducao>Working branch (can be changed later in the editor).</traducao>
+  </texto>
+  <texto>
+    <origem>Caminho relativo à raiz do repositório (ficheiro ou pasta).</origem>
+    <traducao>Path relative to the repository root (file or folder).</traducao>
+  </texto>
+  <texto>
+    <origem>Para abrir/editar os ficheiros cifrados (ansible-vault) e nas verificações.</origem>
+    <traducao>To open/edit encrypted files (ansible-vault) and for the checks.</traducao>
+  </texto>
+  <texto>
+    <origem>Fica cifrada no portal; o git usa-a por um ficheiro temporário (0600) apagado no fim.</origem>
+    <traducao>Stored encrypted in the portal; git uses it through a temporary file (0600) deleted afterwards.</traducao>
+  </texto>
+  <texto>
+    <origem>Não verificar o certificado HTTPS do GitLab (CA interna não instalada no servidor do portal)</origem>
+    <traducao>Do not verify the GitLab HTTPS certificate (internal CA not installed on the portal server)</traducao>
+  </texto>
+  <texto>
+    <origem>apagar também a pasta clonada (alterações por publicar perdem-se)</origem>
+    <traducao>also delete the cloned folder (unpublished changes are lost)</traducao>
+  </texto>
+  <texto>
+    <origem>Repositório guardado.</origem>
+    <traducao>Repository saved.</traducao>
+  </texto>
+  <texto>
+    <origem>novo</origem>
+    <traducao>new</traducao>
+  </texto>
+  <texto>
+    <origem>apagado</origem>
+    <traducao>deleted</traducao>
+  </texto>
+  <texto>
+    <origem>renomeado</origem>
+    <traducao>renamed</traducao>
+  </texto>
+  <texto>
+    <origem>Desfazer as alterações em</origem>
+    <traducao>Discard the changes in</traducao>
+  </texto>
+  <texto>
+    <origem>Volta ao que está no último commit.</origem>
+    <traducao>Goes back to the last commit.</traducao>
+  </texto>
+  <texto>
+    <origem>Há alterações por publicar: publique-as ou desfaça-as antes de mudar de branch.</origem>
+    <traducao>There are unpublished changes: publish or discard them before switching branch.</traducao>
+  </texto>
+  <texto>
+    <origem>Guardado, mas com avisos de sintaxe</origem>
+    <traducao>Saved, but with syntax warnings</traducao>
+  </texto>
+  <texto>
+    <origem>Reabrir o ficheiro (perde as suas alterações)?</origem>
+    <traducao>Reopen the file (your changes are lost)?</traducao>
+  </texto>
+  <texto>
+    <origem>há alterações por guardar. Fechar e perdê-las?</origem>
+    <traducao>there are unsaved changes. Close and lose them?</traducao>
+  </texto>
+  <texto>
+    <origem>todas as alterações</origem>
+    <traducao>all changes</traducao>
+  </texto>
+  <texto>
+    <origem>(sem diferenças)</origem>
+    <traducao>(no differences)</traducao>
+  </texto>
+  <texto>
+    <origem>ficheiro binário, não abre no editor.</origem>
+    <traducao>binary file, does not open in the editor.</traducao>
+  </texto>
+  <texto>
+    <origem>commit(s) por enviar: use Publicar.</origem>
+    <traducao>commit(s) to push: use Publish.</traducao>
+  </texto>
+  <texto>
+    <origem>Nome do novo branch (a partir de</origem>
+    <traducao>Name of the new branch (from</traducao>
+  </texto>
+  <texto>
+    <origem>Clonar</origem>
+    <traducao>Clone</traducao>
+  </texto>
+  <texto>
+    <origem>Procurar…</origem>
+    <traducao>Find…</traducao>
+  </texto>
+  <texto>
+    <origem>Editar, criar, renomear e apagar ficheiros nos repositórios</origem>
+    <traducao>Edit, create, rename and delete files in the repositories</traducao>
+  </texto>
+  <texto>
+    <origem>Publicar (commit + push), pull, fetch e mudar/criar branches</origem>
+    <traducao>Publish (commit + push), pull, fetch and switch/create branches</traducao>
+  </texto>
+  <texto>
+    <origem>Correr as verificações do Ansible (sintaxe, hosts, tarefas, inventário) e ver ficheiros do vault</origem>
+    <traducao>Run the Ansible checks (syntax, hosts, tasks, inventory) and view vault files</traducao>
+  </texto>
+  <texto>
+    <origem>Adicionar, configurar e apagar repositórios (endereço, credenciais, pasta, vault, inventário)</origem>
+    <traducao>Add, configure and delete repositories (URL, credentials, folder, vault, inventory)</traducao>
+  </texto>
+  <texto>
+    <origem>Ainda não há repositórios.</origem>
+    <traducao>There are no repositories yet.</traducao>
   </texto>
 </lingua>

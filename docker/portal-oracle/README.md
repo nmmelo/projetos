@@ -809,6 +809,35 @@ journalctl -u agente-portal -f   # "servico Oracle a escutar...", "job ... inici
 
 ---
 
+## GitLab (repositórios Ansible)
+
+Módulo **GitLab** (desligado por omissão: Configuração → Módulos). Repositórios Git (GitLab) com Ansible, clonados no servidor do portal, para ver e editar playbooks, roles, inventários e vault — ao estilo do Semaphore / AWX, por agora sem agendamento.
+
+| Parte | O que faz |
+|---|---|
+| Repositórios | Vários. Por repositório: endereço (`https://…` ou `git@…:…`), branch, pasta no servidor (vazio = `data/git/<nome>`; se já houver lá um clone, é usado), autenticação, autor dos commits, utilizador do sistema, inventário, password do vault, utilizador remoto do Ansible. |
+| Autenticação | **HTTPS com token** (Personal/Project Access Token com `read_repository` e `write_repository`), **SSH com chave** (Deploy key com escrita) ou nenhuma. Token, chave e password do vault ficam cifrados na BD do portal; passam ao git/ansible por variáveis de ambiente ou ficheiros temporários 0600 apagados no fim (nunca na linha de comandos). Opção para não verificar o certificado (CA interna). |
+| Utilizador do sistema | Vazio = o utilizador do serviço do portal. Com outro, os comandos correm por `sudo -n -u <utilizador>`; a regra do sudoers aparece na configuração do repositório. |
+| Editor | Árvore de ficheiros e vista **Ansible** (playbooks com os hosts, roles com tasks/handlers/templates/…, inventários, group_vars/host_vars, ficheiros vault, ansible.cfg). Editor com realce de YAML, Jinja2, INI, shell e JSON, números de linha, separadores, Tab = 2 espaços, auto-indentação, Ctrl+S, Ctrl+F, Ctrl+/. Valida YAML e Jinja enquanto escreve (linha do erro a vermelho). Guardar verifica se o ficheiro mudou entretanto (pull ou outra pessoa). |
+| Vault | Os ficheiros `$ANSIBLE_VAULT` abrem só de leitura; **Desencriptar** (`ansible-vault view`) permite editar, e ao guardar o portal volta a cifrar (`ansible-vault encrypt`). |
+| Publicar | Commit + push com o comentário (o portal sugere um a partir dos ficheiros alterados, ex. "Atualiza a role web (3 ficheiros)") e escolha dos ficheiros. Se a origem tiver commits novos, pede pull primeiro. |
+| Pull | O portal faz fetch a cada 5 minutos com a página aberta (e no botão **Fetch**) e mostra "N commit(s) por puxar", na lista e no repositório. Pull sem alterações locais = fast-forward; com commits locais = rebase (se houver conflito, é anulado e nada muda). |
+| Branches | Mudar de branch (locais e da origem), criar a partir do atual (vai para o GitLab no primeiro Publicar). |
+| Ansible | `ansible-playbook --syntax-check`, `--list-tasks`, `--list-hosts` (no playbook aberto) e `ansible-inventory --graph` com o inventário e o vault do repositório. |
+| Registo | Clone, fetch, pull, publicar e verificações correm em segundo plano com a saída na página (tabela `git_ops`). |
+
+Permissões: acesso ao módulo (ver), `gitlab.editar`, `gitlab.publicar`, `gitlab.ansible` (verificações e desencriptar vault), `gitlab.gerir` (repositórios e credenciais).
+
+Instalação: o `git` e o cliente SSH vêm do `instalar.sh` / Dockerfile; o `ansible-core` e o `pyyaml` vêm do `requirements.txt` (venv do portal: `sudo ./instalar.sh --atualizar <instância>`).
+
+![GitLab - editor](docs/gitlab-editor.png)
+
+| Repositórios | Publicar |
+|---|---|
+| ![GitLab](docs/gitlab.png) | ![GitLab - publicar](docs/gitlab-publicar.png) |
+
+---
+
 ## Configuração → Agendamento → Eventos
 
 A página de Agendamento tem duas abas: **Geral** (estado, últimas execuções e as tarefas de cada módulo, como antes) e **Eventos**: todas as execuções das tarefas com filtros por tarefa, estado (sucesso, aviso, erro, a correr), período (24 h, 7, 30, 90 dias, todos) e texto; totais por estado, duração, origem (agendamento ou manual, com o utilizador) e a mensagem completa (expandir). Atualização automática como na Home.

@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}GitLab · {{ r.nome or 'Novo repositório' }}{% endblock %}
+{% block content %}
+<div class="modulo-head"><h1>{{ r.nome or 'Novo repositório' }}</h1>
+  <a class="btn" href="{{ url_for('gitlab.repo', rid=r.id) if r.id else url_for('gitlab.index') }}">← Voltar</a></div>
+<form method="post" class="stack wide-form" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <section class="card">
+    <h2>Repositório</h2>
+    <div class="grid2">
+      <label>Nome <input name="nome" value="{{ r.nome or '' }}" required maxlength="100" placeholder="ex. infra-ansible"></label>
+      <label>Branch <input name="branch" value="{{ r.branch or 'main' }}" required translate="no"><span class="hint">Branch de trabalho (pode mudar depois no editor).</span></label>
+    </div>
+    <label>Endereço <input name="url" value="{{ r.url or '' }}" required translate="no" placeholder="https://gitlab.exemplo.local/infra/ansible.git  ou  git@gitlab.exemplo.local:infra/ansible.git"></label>
+    <label>Pasta no servidor do portal <input name="pasta" value="{{ r.pasta or '' }}" translate="no" placeholder="{{ base }}/&lt;nome&gt;">
+      <span class="hint">Onde o repositório é clonado. Vazio = <code translate="no">{{ base }}/&lt;nome&gt;</code>. Se já existir lá um clone, é usado.</span></label>
+    <label>Descrição <input name="descricao" value="{{ r.descricao or '' }}" maxlength="500"></label>
+  </section>
+
+  <section class="card">
+    <h2>Autenticação no GitLab</h2>
+    <div class="seg-modos">
+      {% for k, t, d in [('token', 'HTTPS com token', 'Personal ou Project Access Token com read_repository e write_repository'),
+                         ('ssh', 'SSH com chave', 'Deploy key (com escrita) ou chave de um utilizador do GitLab'),
+                         ('nenhuma', 'Sem autenticação', 'repositório público (só leitura)')] %}
+      <label class="seg-modo"><input type="radio" name="auth_tipo" value="{{ k }}" {{ 'checked' if (r.auth_tipo or 'token') == k }}>
+        <span><b>{{ t }}</b><small>{{ d }}</small></span></label>{% endfor %}
+    </div>
+    <div class="grid2">
+      <label>Utilizador do GitLab <input name="git_user" value="{{ r.git_user or '' }}" translate="no" placeholder="ex. nuno.silva (ou oauth2)"></label>
+      <label>Token <input name="token" type="password" placeholder="{{ '•••••••• (guardado; vazio = manter)' if r.tem_token else 'glpat-…' }}" autocomplete="new-password">
+        {% if r.tem_token %}<label class="inline small"><input type="checkbox" name="limpar_token" value="1"> apagar o token guardado</label>{% endif %}</label>
+    </div>
+    <label>Chave SSH privada <textarea name="ssh_key" rows="3" class="mono" placeholder="{{ '(guardada; vazio = manter)' if r.tem_chave else '-----BEGIN OPENSSH PRIVATE KEY-----' }}"></textarea>
+      <span class="hint">Fica cifrada no portal; o git usa-a por um ficheiro temporário (0600) apagado no fim.</span></label>
+    <label class="inline"><input type="checkbox" name="tls_inseguro" value="1" {{ 'checked' if r.tls_verificar == 0 }}> Não verificar o certificado HTTPS do GitLab (CA interna não instalada no servidor do portal)</label>
+  </section>
+
+  <section class="card">
+    <h2>Utilizadores</h2>
+    <div class="grid2">
+      <label>Autor dos commits (nome) <input name="autor_nome" value="{{ r.autor_nome or '' }}" placeholder="ex. Portal DBA"></label>
+      <label>Autor dos commits (email) <input name="autor_email" value="{{ r.autor_email or '' }}" translate="no" placeholder="portal@exemplo.local"></label>
+      <label>Utilizador do sistema para o git e o ansible-playbook <input name="utilizador_so" value="{{ r.utilizador_so or '' }}" translate="no" placeholder="vazio = {{ utilizador_portal }} (o do portal)">
+        <span class="hint">Com outro utilizador o portal usa <code>sudo -n -u &lt;utilizador&gt;</code>. Regra em <code>/etc/sudoers.d/{{ instancia }}-git</code>:<br>
+        <code translate="no">{{ utilizador_portal }} ALL=(&lt;utilizador&gt;) NOPASSWD:SETENV: /usr/bin/git, /usr/bin/tee, /opt/{{ instancia }}/.venv/bin/ansible-playbook, /opt/{{ instancia }}/.venv/bin/ansible-vault, /opt/{{ instancia }}/.venv/bin/ansible-inventory</code></span></label>
+      <label>Utilizador remoto do Ansible (-u) <input name="ansible_user" value="{{ r.ansible_user or '' }}" translate="no" placeholder="vazio = o do inventário / ansible.cfg"></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Ansible</h2>
+    <div class="grid2">
+      <label>Inventário <input name="inventario" value="{{ r.inventario or '' }}" translate="no" placeholder="inventories/producao/hosts.yml">
+        <span class="hint">Caminho relativo à raiz do repositório (ficheiro ou pasta).</span></label>
+      <label>Password do vault <input name="vault" type="password" placeholder="{{ '•••••••• (guardada; vazio = manter)' if r.tem_vault else '' }}" autocomplete="new-password">
+        {% if r.tem_vault %}<label class="inline small"><input type="checkbox" name="limpar_vault" value="1"> apagar a password guardada</label>{% endif %}
+        <span class="hint">Para abrir/editar os ficheiros cifrados (ansible-vault) e nas verificações.</span></label>
+    </div>
+  </section>
+
+  <div class="buttons"><button class="primary">{{ 'Guardar' if r.id else 'Guardar e clonar' }}</button></div>
+</form>
+{% if r.id %}
+<section class="card">
+  <h2>Remover</h2>
+  <form method="post" class="row-form" onsubmit="return confirm('Remover o repositório {{ r.nome }} do portal?')">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="acao" value="apagar">
+    {% if r.pasta and r.pasta.startswith(base) %}<label class="inline"><input type="checkbox" name="apagar_pasta" value="1"> apagar também a pasta clonada (alterações por publicar perdem-se)</label>{% endif %}
+    <button class="danger">Remover do portal</button>
+  </form>
+  <p class="hint">Não mexe no GitLab.</p>
+</section>
+{% endif %}
+{% endblock %}
