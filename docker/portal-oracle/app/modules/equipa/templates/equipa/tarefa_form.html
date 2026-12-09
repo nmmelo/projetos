@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Editar tarefa #' ~ x.id if x.id else 'Nova tarefa' }}{% endblock %}
+{% block content %}
+{% include "equipa/_tabs.html" %}
+<form method="post" class="stack wide-form eq-form" id="fTarefa">
+  <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <section class="card">
+    <h2>{{ 'Editar tarefa #' ~ x.id if x.id else 'Nova tarefa' }}</h2>
+    <label>Tarefa <input name="titulo" value="{{ x.titulo or '' }}" required maxlength="200" placeholder="O que é preciso fazer" autofocus></label>
+    <div class="grid3">
+      <label>Equipa <select name="equipa_id" id="selEquipa" required>
+        <option value="">—</option>{% for q in equipas %}<option value="{{ q.id }}" {{ 'selected' if x.equipa_id == q.id }}>{{ q.nome }}</option>{% endfor %}</select>
+        {% if not equipas %}<span class="hint c-bad">Não pertence a nenhuma equipa: peça para o adicionarem (Equipas).</span>{% endif %}</label>
+      <label>Prioridade <select name="prioridade_id"><option value="">—</option>
+        {% for p in prioridades %}<option value="{{ p.id }}" {{ 'selected' if x.prioridade_id == p.id }}>{{ p.nome }}</option>{% endfor %}</select></label>
+      <label>Estado (workflow) <select name="estado_id">
+        {% for s in estados %}<option value="{{ s.id }}" {{ 'selected' if x.estado_id == s.id }}>{{ s.nome }}{{ ' ✓' if s.final }}</option>{% endfor %}</select></label>
+    </div>
+    <div class="grid3">
+      <label>Início <input type="date" name="inicio" value="{{ x.inicio or '' }}"></label>
+      <label>Prazo <input type="date" name="prazo" value="{{ x.prazo or '' }}"></label>
+      <label>Relacionada com <select name="relacionada_id"><option value="">— nenhuma —</option>
+        {% for o in outras %}<option value="{{ o.id }}" {{ 'selected' if x.relacionada_id == o.id }}>#{{ o.id }} {{ o.titulo[:70] }} ({{ o.equipa }})</option>{% endfor %}</select></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Quem</h2>
+    <div class="grid2">
+      <label>Responsável <select name="responsavel" id="selResp"><option value="">— sem responsável —</option></select></label>
+      <label class="inline" style="align-self:end"><input type="checkbox" name="toda_equipa" value="1" id="todaEquipa" {{ 'checked' if x.toda_equipa }}> A equipa inteira participa</label>
+    </div>
+    <div id="boxPart"><b class="small">Participantes</b>
+      <div class="eq-part" id="part"></div>
+      <span class="hint">Elementos da equipa escolhida. Recebem um email (SMTP) e uma notificação quando passam a estar atribuídos.</span></div>
+  </section>
+
+  <section class="card">
+    <h2>Detalhe</h2>
+    <label>Descrição <textarea name="descricao" rows="5">{{ x.descricao or '' }}</textarea></label>
+    <label>Meta <textarea name="meta" rows="2" placeholder="O resultado esperado (critério de sucesso)">{{ x.meta or '' }}</textarea>
+      <span class="hint">As fases (passos) da meta adicionam-se na página da tarefa; com fases, o % feito é calculado pelas fases concluídas.</span></label>
+    <label>Observações <textarea name="observacoes" rows="3">{{ x.observacoes or '' }}</textarea></label>
+    {% if not x.fases_n %}<label>% feito <span class="eq-range"><input type="range" name="progresso" min="0" max="100" step="5" value="{{ x.progresso or 0 }}" oninput="this.nextElementSibling.textContent=this.value+'%'"><b>{{ x.progresso or 0 }}%</b></span></label>{% endif %}
+  </section>
+  <div class="buttons"><button class="primary">Guardar</button>
+    <a class="btn" href="{{ url_for('equipa.tarefa', tid=x.id) if x.id else url_for('equipa.tarefas') }}">Cancelar</a></div>
+</form>
+<script>
+(() => {
+  const EQUIPAS = {{ equipas|tojson }};
+  const PART = new Set({{ (x.participantes or [])|tojson }}), RESP = {{ (x.responsavel or '')|tojson }};
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  const sel = document.getElementById('selEquipa'), resp = document.getElementById('selResp'), part = document.getElementById('part');
+  function membros() {
+    const q = EQUIPAS.find(e => String(e.id) === sel.value);
+    const ms = q ? q.membros : [];
+    const r = resp.value || RESP;
+    resp.innerHTML = '<option value="">— sem responsável —</option>' + ms.map(m => `<option value="${esc(m.username)}">${esc(m.nome || m.username)}${m.papel === 'gestor' ? ' ★' : ''}</option>`).join('');
+    if (r && !ms.some(m => m.username === r)) resp.insertAdjacentHTML('beforeend', `<option value="${esc(r)}">${esc(r)} (fora da equipa)</option>`);
+    resp.value = r;
+    part.innerHTML = ms.length ? ms.map(m => `<label class="inline"><input type="checkbox" name="participantes" value="${esc(m.username)}" ${PART.has(m.username) ? 'checked' : ''}> ${esc(m.nome || m.username)}</label>`).join('')
+      : '<span class="muted small">Escolha a equipa.</span>';
+    part.querySelectorAll('input').forEach(i => i.onchange = () => i.checked ? PART.add(i.value) : PART.delete(i.value));
+    toda();
+  }
+  function toda() { document.getElementById('boxPart').style.opacity = document.getElementById('todaEquipa').checked ? .45 : 1; }
+  sel.onchange = membros; document.getElementById('todaEquipa').onchange = toda;
+  membros();
+})();
+</script>
+{% endblock %}

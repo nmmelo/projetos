@@ -15,7 +15,8 @@ from . import aparencia, crypto, modulos, settings
 TABLES = ("settings", "oracle_dbs", "profiles", "users", "jobs", "backups", "system_actions",
           "notification_rules", "notifications", "email_queue", "traducoes", "agendamentos",
           "agendamento_execucoes", "oracle_utilizadores", "clientes", "cliente_regras", "cliente_alarmes",
-          "git_repos")
+          "git_repos", "eq_equipas", "eq_membros", "eq_prioridades", "eq_estados", "eq_tarefas", "eq_participantes",
+          "eq_fases", "eq_historico")
 
 # Definicoes volateis (escritas pelo agente a cada poucos segundos): fora dos backups
 VOLATEIS = ("agente_estado", "sistema_metricas", "smtp_estado", "regras_iniciais", "regras_iniciais_2", "i18n_rev")
@@ -306,6 +307,80 @@ _SCHEMA = [
         inicio VARCHAR(19),
         fim VARCHAR(19),
         por VARCHAR(64)
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS eq_equipas (
+        id {ID},
+        nome VARCHAR(100) NOT NULL UNIQUE,
+        descricao VARCHAR(500),
+        cor VARCHAR(9),
+        email_diario INTEGER NOT NULL DEFAULT 1,
+        criado_em VARCHAR(19),
+        criado_por VARCHAR(64)
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS eq_membros (
+        id {ID},
+        equipa_id INTEGER NOT NULL,
+        username VARCHAR(64) NOT NULL,
+        nome VARCHAR(150),
+        email VARCHAR(255),
+        origem VARCHAR(10),
+        papel VARCHAR(10) NOT NULL DEFAULT 'membro'
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS eq_prioridades (
+        id {ID},
+        nome VARCHAR(50) NOT NULL,
+        cor VARCHAR(9),
+        ordem INTEGER NOT NULL DEFAULT 0
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS eq_estados (
+        id {ID},
+        nome VARCHAR(50) NOT NULL,
+        cor VARCHAR(9),
+        ordem INTEGER NOT NULL DEFAULT 0,
+        final INTEGER NOT NULL DEFAULT 0
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS eq_tarefas (
+        id {ID},
+        equipa_id INTEGER NOT NULL,
+        titulo VARCHAR(200) NOT NULL,
+        descricao TEXT,
+        observacoes TEXT,
+        meta TEXT,
+        responsavel VARCHAR(64),
+        toda_equipa INTEGER NOT NULL DEFAULT 0,
+        relacionada_id INTEGER,
+        prioridade_id INTEGER,
+        estado_id INTEGER,
+        progresso INTEGER NOT NULL DEFAULT 0,
+        inicio VARCHAR(10),
+        prazo VARCHAR(10),
+        concluida_em VARCHAR(19),
+        criado_em VARCHAR(19),
+        criado_por VARCHAR(64),
+        atualizado_em VARCHAR(19)
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS eq_participantes (
+        id {ID},
+        tarefa_id INTEGER NOT NULL,
+        username VARCHAR(64) NOT NULL
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS eq_fases (
+        id {ID},
+        tarefa_id INTEGER NOT NULL,
+        nome VARCHAR(200) NOT NULL,
+        ordem INTEGER NOT NULL DEFAULT 0,
+        feita INTEGER NOT NULL DEFAULT 0,
+        prazo VARCHAR(10),
+        responsavel VARCHAR(64),
+        feita_em VARCHAR(19)
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS eq_historico (
+        id {ID},
+        tarefa_id INTEGER NOT NULL,
+        quando VARCHAR(19) NOT NULL,
+        por VARCHAR(64),
+        tipo VARCHAR(12),
+        texto TEXT
     ){SUFFIX}""",
     """CREATE TABLE IF NOT EXISTS seg_auditoria (
         id {ID},

@@ -844,6 +844,34 @@ Instalação: o `git` e o cliente SSH vêm do `instalar.sh` / Dockerfile; o `ans
 
 ---
 
+## Tarefas de equipa
+
+Módulo **Tarefas** (desligado por omissão: Configuração → Módulos). Tarefas de equipa com dashboard, calendário, quadro (workflow) e gráficos.
+
+| Aba | O que tem |
+|---|---|
+| Dashboard | Contadores (por fazer, feitas, atrasadas, prazo nos próximos 7 dias, as minhas), lista do que está por fazer e do que foi feito, e o **calendário da equipa** (do início ao prazo, cor da prioridade, atrasadas a vermelho). Filtro por equipa. |
+| Tarefas | Lista (filtros por equipa, estado, prioridade, responsável, só as minhas, em aberto, atrasadas) ou **Quadro** por estado do workflow (arrastar o cartão muda o estado). Cada tarefa: equipa, responsável, participantes ou **a equipa inteira**, tarefa relacionada, prioridade, estado, início, prazo, descrição, **meta** com **fases**, observações e **% feito** (barra; com fases é calculado por elas; um estado final põe 100%). Página da tarefa com o workflow em passos, fases (marcar, ordenar, responsável e prazo por fase), tarefas relacionadas e histórico com comentários. |
+| Gráficos | Feitas / por fazer / atrasadas, por estado, em aberto por prioridade, criadas e concluídas por semana (12 semanas) e por responsável. |
+| Equipas | Equipas com cor, descrição e elementos: utilizadores do portal (locais ou do AD) ou pessoas do AD procuradas pelo utilizador (LDAP configurado), com email e papel (membro ou gestor). |
+| Definições | Graus de prioridade e estados do workflow (criar, editar, apagar com substituto; "final" = concluída) e os emails. |
+
+Emails (módulo SMTP ativo e envio ligado):
+- **Atribuição**: quem passa a ser responsável ou participante recebe um email e uma notificação no sininho (desligável nas Definições).
+- **Resumo diário** (Configuração → Agendamento → "Resumo diário das tarefas de equipa", 08:00, dias úteis por omissão): cada elemento recebe as suas tarefas em aberto (com atrasos) e as das suas equipas; por equipa pode desligar-se.
+
+Permissões: acesso ao módulo (ver as tarefas das suas equipas e atualizar as suas: estado, % feito, fases, comentários), `equipa.tarefas` (criar e editar nas suas equipas; os gestores da equipa também podem), `equipa.todas` (todas as equipas), `equipa.equipas` (equipas e elementos), `equipa.definicoes`.
+
+![Tarefas - dashboard](docs/tarefas-dashboard.png)
+
+| Quadro (workflow) | Tarefa |
+|---|---|
+| ![Tarefas - quadro](docs/tarefas-quadro.png) | ![Tarefas - tarefa](docs/tarefas-tarefa.png) |
+
+![Tarefas - gráficos](docs/tarefas-graficos.png)
+
+---
+
 ## Configuração → Agendamento → Eventos
 
 A página de Agendamento tem duas abas: **Geral** (estado, últimas execuções e as tarefas de cada módulo, como antes) e **Eventos**: todas as execuções das tarefas com filtros por tarefa, estado (sucesso, aviso, erro, a correr), período (24 h, 7, 30, 90 dias, todos) e texto; totais por estado, duração, origem (agendamento ou manual, com o utilizador) e a mensagem completa (expandir). Atualização automática como na Home.

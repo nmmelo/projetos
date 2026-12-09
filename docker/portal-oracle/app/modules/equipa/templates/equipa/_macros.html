@@ -1,0 +1,14 @@
+{% macro barra(p, final=false) -%}
+<span class="eq-pb{{ ' fim' if final }}" title="{{ p }}% feito"><span class="eq-barra"><i style="width:{{ p }}%"></i></span><b>{{ p }}%</b></span>
+{%- endmacro %}
+{% macro chip(nome, cor) -%}
+{% if nome %}<span class="eq-chip" style="--c:{{ cor }}">{{ nome }}</span>{% endif %}
+{%- endmacro %}
+{% macro prazo(x) -%}
+{% if x.prazo %}<span class="eq-prazo{{ ' atras' if x.atrasada }}{{ ' breve' if not x.atrasada and not x.final and x.dias is not none and x.dias <= 3 }}" title="{{ x.prazo }}">
+{{- x.prazo[8:10] }}/{{ x.prazo[5:7] }}{% if not x.final and x.dias is not none %} · {% if x.dias < 0 %}{{ -x.dias }} d atraso{% elif x.dias == 0 %}hoje{% else %}{{ x.dias }} d{% endif %}{% endif %}</span>{% else %}<span class="muted">—</span>{% endif %}
+{%- endmacro %}
+{% macro equipa_sel(equipas, e, url) -%}
+<label class="inline">Equipa <select onchange="location='{{ url }}' + (this.value ? '?e=' + this.value : '')">
+  <option value="">Todas as minhas</option>{% for q in equipas %}<option value="{{ q.id }}" {{ 'selected' if e == q.id }}>{{ q.nome }}</option>{% endfor %}</select></label>
+{%- endmacro %}

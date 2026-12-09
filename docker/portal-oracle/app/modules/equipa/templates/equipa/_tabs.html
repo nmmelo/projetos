@@ -1,0 +1,7 @@
+<div class="modulo-head"><h1>Tarefas de equipa</h1>
+  {% if pode_criar is defined and pode_criar %}<a class="btn primary" href="{{ url_for('equipa.tarefa_form', e=e if e is defined else None) }}">+ Nova tarefa</a>{% endif %}</div>
+<nav class="tabs">
+  {% for ep, r, perm in [('equipa.dashboard', 'Dashboard', None), ('equipa.tarefas', 'Tarefas', None), ('equipa.graficos', 'Gráficos', None),
+                         ('equipa.equipas', 'Equipas', None), ('equipa.definicoes', 'Definições', 'equipa.definicoes')] %}
+  {% if not perm or user.can(perm) %}<a href="{{ url_for(ep) }}" class="{{ 'on' if request.endpoint == ep or (ep == 'equipa.tarefas' and request.endpoint in ('equipa.tarefa', 'equipa.tarefa_form')) or (ep == 'equipa.equipas' and request.endpoint == 'equipa.equipa_form') }}">{{ r }}</a>{% endif %}{% endfor %}
+</nav>

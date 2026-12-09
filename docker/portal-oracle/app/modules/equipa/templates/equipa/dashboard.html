@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% from "equipa/_macros.html" import barra, chip, prazo, equipa_sel %}
+{% block title %}Tarefas · Dashboard{% endblock %}
+{% block content %}
+{% include "equipa/_tabs.html" %}
+<div class="eq-barra-topo">{{ equipa_sel(equipas, e, url_for('equipa.dashboard')) }}
+  {% if not equipas %}<span class="hint">Ainda não pertence a nenhuma equipa{% if user.can('equipa.equipas') %} — <a href="{{ url_for('equipa.equipa_form') }}">criar equipa</a>{% endif %}.</span>{% endif %}</div>
+
+<div class="eq-kpis">
+  <a class="eq-kpi" href="{{ url_for('equipa.tarefas', equipa=e, abertas=1) }}"><b>{{ d.kpi.abertas }}</b><span>Por fazer</span></a>
+  <a class="eq-kpi ok" href="{{ url_for('equipa.tarefas', equipa=e) }}"><b>{{ d.kpi.feitas }}</b><span>Feitas</span></a>
+  <a class="eq-kpi bad" href="{{ url_for('equipa.tarefas', equipa=e, atrasadas=1) }}"><b>{{ d.kpi.atrasadas }}</b><span>Atrasadas</span></a>
+  <a class="eq-kpi warn" href="{{ url_for('equipa.tarefas', equipa=e, abertas=1, ordem='prazo') }}"><b>{{ d.kpi.semana }}</b><span>Prazo nos próximos 7 dias</span></a>
+  <a class="eq-kpi info" href="{{ url_for('equipa.tarefas', equipa=e, minhas=1, abertas=1) }}"><b>{{ d.kpi.minhas }}</b><span>As minhas (em aberto)</span></a>
+</div>
+
+<div class="eq-dash">
+  <section class="card">
+    <h2>Por fazer <small class="muted">({{ d.abertas|length }})</small></h2>
+    {% if not d.abertas %}<p class="muted">Sem tarefas em aberto.</p>{% endif %}
+    <ul class="eq-lista">
+    {% for x in d.abertas[:25] %}
+      <li><a href="{{ url_for('equipa.tarefa', tid=x.id) }}">
+        <span class="eq-l1"><b>#{{ x.id }} {{ x.titulo }}</b>{{ chip(x.prioridade, x.prioridade_cor) }}</span>
+        <span class="eq-l2">{{ chip(x.estado, x.estado_cor) }} <span class="muted">{{ x.equipa }}{% if x.responsavel_nome %} · {{ x.responsavel_nome }}{% endif %}</span>
+          <span class="eq-esp"></span>{{ prazo(x) }} {{ barra(x.progresso) }}</span></a></li>
+    {% endfor %}
+    </ul>
+    {% if d.abertas|length > 25 %}<a href="{{ url_for('equipa.tarefas', equipa=e, abertas=1) }}">ver todas ({{ d.abertas|length }})</a>{% endif %}
+  </section>
+  <section class="card">
+    <h2>Feitas recentemente</h2>
+    {% if not d.feitas %}<p class="muted">Ainda não há tarefas concluídas.</p>{% endif %}
+    <ul class="eq-lista">
+    {% for x in d.feitas %}
+      <li><a href="{{ url_for('equipa.tarefa', tid=x.id) }}">
+        <span class="eq-l1"><s>#{{ x.id }} {{ x.titulo }}</s></span>
+        <span class="eq-l2"><span class="muted">{{ x.equipa }}{% if x.responsavel_nome %} · {{ x.responsavel_nome }}{% endif %}</span><span class="eq-esp"></span>
+          <span class="tag ok">✓ {{ (x.concluida_em or '')[8:10] }}/{{ (x.concluida_em or '')[5:7] }}</span></span></a></li>
+    {% endfor %}
+    </ul>
+  </section>
+</div>
+
+<section class="card eq-cal-card">
+  <div class="eq-cal-h"><h2>Calendário da equipa</h2>
+    <div class="buttons"><button class="btn" id="calAnt" aria-label="Mês anterior">‹</button><b id="calMes"></b>
+      <button class="btn" id="calSeg" aria-label="Mês seguinte">›</button><button class="btn" id="calHoje">Hoje</button></div></div>
+  <div class="eq-cal" id="cal"></div>
+  <p class="hint">Cada tarefa aparece do início ao prazo (ou só no prazo), com a cor da prioridade. Riscadas = concluídas; contorno vermelho = atrasadas.</p>
+</section>
+<script>
+(() => {
+  'use strict';
+  const API = "{{ url_for('equipa.api_calendario') }}", E = {{ (e or '')|tojson }}, VER = "{{ url_for('equipa.tarefa', tid=0) }}".replace(/0$/, '');
+  const T = s => (window.t ? window.t(s) : s);
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+  const DIAS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  let atual = new Date(); atual.setDate(1);
+  async function desenhar() {
+    const mes = iso(atual).slice(0, 7);
+    document.getElementById('calMes').textContent = `${T(MESES[atual.getMonth()])} ${atual.getFullYear()}`;
+    const j = await (await fetch(`${API}?mes=${mes}` + (E ? `&e=${E}` : ''))).json().catch(() => ({tarefas: []}));
+    const ini = new Date(atual); ini.setDate(1 - ((ini.getDay() + 6) % 7));
+    const hoje = iso(new Date());
+    let h = DIAS.map(d => `<div class="eq-cal-dn">${T(d)}</div>`).join('');
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(ini); d.setDate(ini.getDate() + i); const s = iso(d);
+      if (i >= 35 && d.getMonth() !== atual.getMonth()) break;
+      const ts = (j.tarefas || []).filter(x => x.inicio <= s && s <= x.prazo);
+      const fds = d.getDay() === 0 || d.getDay() === 6;
+      h += `<div class="eq-cal-d${d.getMonth() !== atual.getMonth() ? ' fora' : ''}${s === hoje ? ' hoje' : ''}${fds ? ' fds' : ''}"><span class="n">${d.getDate()}</span>` +
+        ts.slice(0, 4).map(x => `<a href="${VER}${x.id}" class="eq-cal-t${x.final ? ' fim' : ''}${x.atrasada ? ' atras' : ''}${s === x.prazo ? ' prazo' : ''}" style="--c:${x.cor}" ` +
+          `title="#${x.id} ${esc(x.titulo)}\n${esc(x.equipa)} · ${esc(x.responsavel)}\n${esc(x.estado)} · ${x.progresso}%\n${x.inicio === x.prazo ? T('prazo') + ' ' + x.prazo : x.inicio + ' → ' + x.prazo}">` +
+          `${s === x.prazo ? '⚑ ' : ''}${esc(x.titulo)}</a>`).join('') +
+        (ts.length > 4 ? `<small class="muted">+${ts.length - 4}</small>` : '') + '</div>';
+    }
+    document.getElementById('cal').innerHTML = h;
+  }
+  document.getElementById('calAnt').onclick = () => { atual.setMonth(atual.getMonth() - 1); desenhar(); };
+  document.getElementById('calSeg').onclick = () => { atual.setMonth(atual.getMonth() + 1); desenhar(); };
+  document.getElementById('calHoje').onclick = () => { atual = new Date(); atual.setDate(1); desenhar(); };
+  desenhar();
+})();
+</script>
+{% endblock %}

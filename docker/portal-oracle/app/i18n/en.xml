@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Traducoes do portal para ingles. Catalogo dos textos: cada <origem> e um texto do portal (portugues).
      Alteracoes feitas no portal (Configuracao > Aparencia > Linguagem) ficam na base de dados e tem prioridade. -->
-<lingua codigo="en" nome="English" textos="2492">
+<lingua codigo="en" nome="English" textos="2593">
   <texto>
     <origem>(ainda sem diálogo: a mensagem não foi enviada)</origem>
     <traducao>(no dialogue yet: the message was not sent)</traducao>
@@ -9969,5 +9969,409 @@
   <texto>
     <origem>Grupos, hosts e variáveis de cada host (administradores)</origem>
     <traducao>Groups, hosts and each host's variables (administrators)</traducao>
+  </texto>
+  <texto>
+    <origem>Tarefas de equipa</origem>
+    <traducao>Team tasks</traducao>
+  </texto>
+  <texto>
+    <origem>Dashboard</origem>
+    <traducao>Dashboard</traducao>
+  </texto>
+  <texto>
+    <origem>Equipas</origem>
+    <traducao>Teams</traducao>
+  </texto>
+  <texto>
+    <origem>+ Nova tarefa</origem>
+    <traducao>+ New task</traducao>
+  </texto>
+  <texto>
+    <origem>Nova tarefa</origem>
+    <traducao>New task</traducao>
+  </texto>
+  <texto>
+    <origem>Todas as minhas</origem>
+    <traducao>All mine</traducao>
+  </texto>
+  <texto>
+    <origem>Por fazer</origem>
+    <traducao>To do</traducao>
+  </texto>
+  <texto>
+    <origem>Feitas</origem>
+    <traducao>Done</traducao>
+  </texto>
+  <texto>
+    <origem>Atrasadas</origem>
+    <traducao>Overdue</traducao>
+  </texto>
+  <texto>
+    <origem>Prazo nos próximos 7 dias</origem>
+    <traducao>Due in the next 7 days</traducao>
+  </texto>
+  <texto>
+    <origem>As minhas (em aberto)</origem>
+    <traducao>Mine (open)</traducao>
+  </texto>
+  <texto>
+    <origem>Feitas recentemente</origem>
+    <traducao>Recently done</traducao>
+  </texto>
+  <texto>
+    <origem>Sem tarefas em aberto.</origem>
+    <traducao>No open tasks.</traducao>
+  </texto>
+  <texto>
+    <origem>Ainda não há tarefas concluídas.</origem>
+    <traducao>No completed tasks yet.</traducao>
+  </texto>
+  <texto>
+    <origem>Calendário da equipa</origem>
+    <traducao>Team calendar</traducao>
+  </texto>
+  <texto>
+    <origem>Hoje</origem>
+    <traducao>Today</traducao>
+  </texto>
+  <texto>
+    <origem>Equipa: todas</origem>
+    <traducao>Team: all</traducao>
+  </texto>
+  <texto>
+    <origem>Estado: todos</origem>
+    <traducao>Status: all</traducao>
+  </texto>
+  <texto>
+    <origem>Prioridade: todas</origem>
+    <traducao>Priority: all</traducao>
+  </texto>
+  <texto>
+    <origem>Responsável: todos</origem>
+    <traducao>Owner: all</traducao>
+  </texto>
+  <texto>
+    <origem>Ordenar por prazo</origem>
+    <traducao>Sort by due date</traducao>
+  </texto>
+  <texto>
+    <origem>por prioridade</origem>
+    <traducao>by priority</traducao>
+  </texto>
+  <texto>
+    <origem>mais recentes</origem>
+    <traducao>newest</traducao>
+  </texto>
+  <texto>
+    <origem>só as minhas</origem>
+    <traducao>only mine</traducao>
+  </texto>
+  <texto>
+    <origem>só em aberto</origem>
+    <traducao>only open</traducao>
+  </texto>
+  <texto>
+    <origem>atrasadas</origem>
+    <traducao>overdue</traducao>
+  </texto>
+  <texto>
+    <origem>☰ Lista</origem>
+    <traducao>☰ List</traducao>
+  </texto>
+  <texto>
+    <origem>▥ Quadro</origem>
+    <traducao>▥ Board</traducao>
+  </texto>
+  <texto>
+    <origem>Arraste um cartão para outra coluna para mudar o estado (workflow).</origem>
+    <traducao>Drag a card to another column to change its status (workflow).</traducao>
+  </texto>
+  <texto>
+    <origem>Equipa</origem>
+    <traducao>Team</traducao>
+  </texto>
+  <texto>
+    <origem>Responsável</origem>
+    <traducao>Owner</traducao>
+  </texto>
+  <texto>
+    <origem>Prioridade</origem>
+    <traducao>Priority</traducao>
+  </texto>
+  <texto>
+    <origem>Prazo</origem>
+    <traducao>Due date</traducao>
+  </texto>
+  <texto>
+    <origem>Feito</origem>
+    <traducao>Done</traducao>
+  </texto>
+  <texto>
+    <origem>Estado (workflow)</origem>
+    <traducao>Status (workflow)</traducao>
+  </texto>
+  <texto>
+    <origem>Relacionada com</origem>
+    <traducao>Related to</traducao>
+  </texto>
+  <texto>
+    <origem>— nenhuma —</origem>
+    <traducao>— none —</traducao>
+  </texto>
+  <texto>
+    <origem>Quem</origem>
+    <traducao>Who</traducao>
+  </texto>
+  <texto>
+    <origem>— sem responsável —</origem>
+    <traducao>— no owner —</traducao>
+  </texto>
+  <texto>
+    <origem>A equipa inteira participa</origem>
+    <traducao>The whole team takes part</traducao>
+  </texto>
+  <texto>
+    <origem>Participantes</origem>
+    <traducao>Participants</traducao>
+  </texto>
+  <texto>
+    <origem>Meta</origem>
+    <traducao>Goal</traducao>
+  </texto>
+  <texto>
+    <origem>Observações</origem>
+    <traducao>Notes</traducao>
+  </texto>
+  <texto>
+    <origem>% feito</origem>
+    <traducao>% done</traducao>
+  </texto>
+  <texto>
+    <origem>Workflow</origem>
+    <traducao>Workflow</traducao>
+  </texto>
+  <texto>
+    <origem>Meta e fases</origem>
+    <traducao>Goal and phases</traducao>
+  </texto>
+  <texto>
+    <origem>Nova fase…</origem>
+    <traducao>New phase…</traducao>
+  </texto>
+  <texto>
+    <origem>+ Fase</origem>
+    <traducao>+ Phase</traducao>
+  </texto>
+  <texto>
+    <origem>Histórico e comentários</origem>
+    <traducao>History and comments</traducao>
+  </texto>
+  <texto>
+    <origem>Escrever um comentário…</origem>
+    <traducao>Write a comment…</traducao>
+  </texto>
+  <texto>
+    <origem>Comentar</origem>
+    <traducao>Comment</traducao>
+  </texto>
+  <texto>
+    <origem>+ Tarefa relacionada</origem>
+    <traducao>+ Related task</traducao>
+  </texto>
+  <texto>
+    <origem>Relacionadas</origem>
+    <traducao>Related</traducao>
+  </texto>
+  <texto>
+    <origem>Início · Prazo</origem>
+    <traducao>Start · Due</traducao>
+  </texto>
+  <texto>
+    <origem>Concluída</origem>
+    <traducao>Completed</traducao>
+  </texto>
+  <texto>
+    <origem>calculado pelas fases</origem>
+    <traducao>calculated from the phases</traducao>
+  </texto>
+  <texto>
+    <origem>Feitas e por fazer</origem>
+    <traducao>Done and to do</traducao>
+  </texto>
+  <texto>
+    <origem>Por estado (workflow)</origem>
+    <traducao>By status (workflow)</traducao>
+  </texto>
+  <texto>
+    <origem>Em aberto por prioridade</origem>
+    <traducao>Open by priority</traducao>
+  </texto>
+  <texto>
+    <origem>Criadas e concluídas por semana</origem>
+    <traducao>Created and completed per week</traducao>
+  </texto>
+  <texto>
+    <origem>Por responsável</origem>
+    <traducao>By owner</traducao>
+  </texto>
+  <texto>
+    <origem>Criadas</origem>
+    <traducao>Created</traducao>
+  </texto>
+  <texto>
+    <origem>Concluídas</origem>
+    <traducao>Completed</traducao>
+  </texto>
+  <texto>
+    <origem>em aberto</origem>
+    <traducao>open</traducao>
+  </texto>
+  <texto>
+    <origem>tarefas</origem>
+    <traducao>tasks</traducao>
+  </texto>
+  <texto>
+    <origem>+ Nova equipa</origem>
+    <traducao>+ New team</traducao>
+  </texto>
+  <texto>
+    <origem>Nova equipa</origem>
+    <traducao>New team</traducao>
+  </texto>
+  <texto>
+    <origem>Elementos</origem>
+    <traducao>Members</traducao>
+  </texto>
+  <texto>
+    <origem>+ Adicionar</origem>
+    <traducao>+ Add</traducao>
+  </texto>
+  <texto>
+    <origem>Do AD (utilizador)</origem>
+    <traducao>From AD (username)</traducao>
+  </texto>
+  <texto>
+    <origem>Procurar no AD e adicionar</origem>
+    <traducao>Look up in AD and add</traducao>
+  </texto>
+  <texto>
+    <origem>Membro</origem>
+    <traducao>Member</traducao>
+  </texto>
+  <texto>
+    <origem>Gestor</origem>
+    <traducao>Manager</traducao>
+  </texto>
+  <texto>
+    <origem>gestor</origem>
+    <traducao>manager</traducao>
+  </texto>
+  <texto>
+    <origem>Resumo diário por email</origem>
+    <traducao>Daily email summary</traducao>
+  </texto>
+  <texto>
+    <origem>Apagar equipa</origem>
+    <traducao>Delete team</traducao>
+  </texto>
+  <texto>
+    <origem>Só sem tarefas.</origem>
+    <traducao>Only without tasks.</traducao>
+  </texto>
+  <texto>
+    <origem>Graus de prioridade</origem>
+    <traducao>Priority levels</traducao>
+  </texto>
+  <texto>
+    <origem>Estados do workflow</origem>
+    <traducao>Workflow statuses</traducao>
+  </texto>
+  <texto>
+    <origem>Ordem</origem>
+    <traducao>Order</traducao>
+  </texto>
+  <texto>
+    <origem>Final</origem>
+    <traducao>Final</traducao>
+  </texto>
+  <texto>
+    <origem>+ Criar</origem>
+    <traducao>+ Create</traducao>
+  </texto>
+  <texto>
+    <origem>Emails</origem>
+    <traducao>Emails</traducao>
+  </texto>
+  <texto>
+    <origem>sem prioridade</origem>
+    <traducao>no priority</traducao>
+  </texto>
+  <texto>
+    <origem>passar para…</origem>
+    <traducao>move to…</traducao>
+  </texto>
+  <texto>
+    <origem>Avisar por email (e no sininho) quem passa a ser responsável ou participante de uma tarefa</origem>
+    <traducao>Notify by email (and in the bell) whoever becomes owner or participant of a task</traducao>
+  </texto>
+  <texto>
+    <origem>Baixa</origem>
+    <traducao>Low</traducao>
+  </texto>
+  <texto>
+    <origem>Média</origem>
+    <traducao>Medium</traducao>
+  </texto>
+  <texto>
+    <origem>Alta</origem>
+    <traducao>High</traducao>
+  </texto>
+  <texto>
+    <origem>Urgente</origem>
+    <traducao>Urgent</traducao>
+  </texto>
+  <texto>
+    <origem>Em revisão</origem>
+    <traducao>In review</traducao>
+  </texto>
+  <texto>
+    <origem>Bloqueada</origem>
+    <traducao>Blocked</traducao>
+  </texto>
+  <texto>
+    <origem>Criar e editar tarefas nas equipas de que é membro</origem>
+    <traducao>Create and edit tasks in the teams you belong to</traducao>
+  </texto>
+  <texto>
+    <origem>Ver e gerir as tarefas de todas as equipas</origem>
+    <traducao>View and manage the tasks of all teams</traducao>
+  </texto>
+  <texto>
+    <origem>Criar, editar e apagar equipas e os seus elementos</origem>
+    <traducao>Create, edit and delete teams and their members</traducao>
+  </texto>
+  <texto>
+    <origem>Definições: graus de prioridade, estados do workflow e emails</origem>
+    <traducao>Settings: priority levels, workflow statuses and emails</traducao>
+  </texto>
+  <texto>
+    <origem>Resumo diário das tarefas de equipa</origem>
+    <traducao>Daily team task summary</traducao>
+  </texto>
+  <texto>
+    <origem>Subir</origem>
+    <traducao>Move up</traducao>
+  </texto>
+  <texto>
+    <origem>Descer</origem>
+    <traducao>Move down</traducao>
+  </texto>
+  <texto>
+    <origem>Apagar a fase?</origem>
+    <traducao>Delete the phase?</traducao>
+  </texto>
+  <texto>
+    <origem>atrasada(s)</origem>
+    <traducao>overdue</traducao>
   </texto>
 </lingua>

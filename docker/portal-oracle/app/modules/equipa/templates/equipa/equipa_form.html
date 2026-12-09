@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Tarefas · {{ e.nome or 'Nova equipa' }}{% endblock %}
+{% block content %}
+{% include "equipa/_tabs.html" %}
+<form method="post" class="stack wide-form eq-form" id="fEq">
+  <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <section class="card">
+    <h2>{{ e.nome or 'Nova equipa' }}</h2>
+    <div class="grid3">
+      <label>Nome <input name="nome" value="{{ e.nome or '' }}" required maxlength="100"></label>
+      <label>Cor <input type="color" name="cor" value="{{ e.cor or '#2563eb' }}"></label>
+      <label class="inline" style="align-self:end"><input type="checkbox" name="email_diario" value="1" {{ 'checked' if e.email_diario }}> Resumo diário por email</label>
+    </div>
+    <label>Descrição <input name="descricao" value="{{ e.descricao or '' }}" maxlength="500"></label>
+  </section>
+  <section class="card">
+    <h2>Elementos</h2>
+    <div class="eq-add">
+      <label>Utilizador do portal <select id="selU"><option value="">— escolher —</option>
+        {% for u, p in pessoas|dictsort %}<option value="{{ u }}">{{ p.nome }} ({{ u }}{{ ', AD' if p.origem == 'ad' }})</option>{% endfor %}</select></label>
+      <button type="button" class="btn" id="addU">+ Adicionar</button>
+      {% if ldap_ok %}<label>Do AD (utilizador) <input id="adU" placeholder="ex. joao.silva" translate="no"></label>
+      <button type="button" class="btn" id="addAd">Procurar no AD e adicionar</button>{% endif %}
+    </div>
+    {% if not ldap_ok %}<p class="hint">Para adicionar pessoas do AD que ainda não entraram no portal, configure o LDAP (Configuração → Autenticação). Os utilizadores do AD que já entraram aparecem na lista.</p>{% endif %}
+    <table class="table"><thead><tr><th>Nome</th><th>Utilizador</th><th>Email</th><th>Origem</th><th>Papel</th><th></th></tr></thead><tbody id="membros"></tbody></table>
+    <p class="hint">Gestor: cria e edita as tarefas da equipa mesmo sem a permissão "Criar e editar tarefas". O email é usado no resumo diário e nos avisos de atribuição.</p>
+  </section>
+  <div class="buttons"><button class="primary">Guardar</button><a class="btn" href="{{ url_for('equipa.equipas') }}">Cancelar</a></div>
+</form>
+{% if e.id %}<section class="card"><h2>Apagar</h2>
+  <form method="post" onsubmit="return confirm('Apagar a equipa {{ e.nome }}?')"><input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <input type="hidden" name="acao" value="apagar"><button class="btn danger">Apagar equipa</button> <span class="hint">Só sem tarefas.</span></form></section>{% endif %}
+<script>
+(() => {
+  'use strict';
+  const PESSOAS = {{ pessoas|tojson }}, AD = "{{ url_for('equipa.api_ad') }}";
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  const aviso = m => (window.PortalDialogo ? PortalDialogo.aviso(m) : alert(m));
+  let ms = {{ e.membros|tojson }};
+  const ORIG = {ad: 'AD', local: 'local', admin: 'administrador'};
+  function desenhar() {
+    document.getElementById('membros').innerHTML = ms.length ? ms.map((m, i) => `<tr>
+      <td><input type="hidden" name="m_username" value="${esc(m.username)}"><input type="hidden" name="m_origem" value="${esc(m.origem)}">
+        <input name="m_nome" value="${esc(m.nome || m.username)}" aria-label="Nome"></td>
+      <td translate="no">${esc(m.username)}</td>
+      <td><input name="m_email" type="email" value="${esc(m.email || '')}" aria-label="Email" placeholder="(sem email)"></td>
+      <td>${esc(ORIG[m.origem] || m.origem)}</td>
+      <td><select name="m_papel" aria-label="Papel"><option value="membro">Membro</option><option value="gestor" ${m.papel === 'gestor' ? 'selected' : ''}>Gestor</option></select></td>
+      <td><button type="button" class="btn small" data-i="${i}" aria-label="Remover">✕</button></td></tr>`).join('')
+      : '<tr><td colspan="6" class="muted">Sem elementos.</td></tr>';
+  }
+  function guardarEdicoes() {   /* manter o que foi escrito nos campos antes de redesenhar */
+    const ns = document.getElementsByName('m_nome'), es = document.getElementsByName('m_email'), ps = document.getElementsByName('m_papel');
+    ms = ms.map((m, i) => ({...m, nome: ns[i] ? ns[i].value : m.nome, email: es[i] ? es[i].value : m.email, papel: ps[i] ? ps[i].value : m.papel}));
+  }
+  function juntar(m) {
+    guardarEdicoes();
+    if (ms.some(x => x.username.toLowerCase() === m.username.toLowerCase())) return aviso(`${m.username}: já está na equipa.`);
+    ms.push({papel: 'membro', ...m}); desenhar();
+  }
+  document.getElementById('membros').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (!b) return; guardarEdicoes(); ms.splice(+b.dataset.i, 1); desenhar(); });
+  document.getElementById('addU').onclick = () => { const u = document.getElementById('selU').value; if (!u) return;
+    const p = PESSOAS[u]; juntar({username: u, nome: p.nome, email: p.email, origem: p.origem}); };
+  const ad = document.getElementById('addAd');
+  if (ad) ad.onclick = async () => {
+    const u = document.getElementById('adU').value.trim(); if (!u) return;
+    ad.disabled = true;
+    try {
+      const j = await (await fetch(`${AD}?u=${encodeURIComponent(u)}`)).json();
+      if (!j.ok) return aviso(j.error || j.erro);
+      juntar({username: j.utilizador || u, nome: j.nome || u, email: j.email || '', origem: 'ad'});
+      document.getElementById('adU').value = '';
+    } finally { ad.disabled = false; }
+  };
+  desenhar();
+})();
+</script>
+{% endblock %}

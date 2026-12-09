@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "equipa/_macros.html" import equipa_sel %}
+{% block title %}Tarefas · Gráficos{% endblock %}
+{% block content %}
+{% include "equipa/_tabs.html" %}
+<div class="eq-barra-topo">{{ equipa_sel(equipas, e, url_for('equipa.graficos')) }}</div>
+<div class="eq-kpis" id="kpis"></div>
+<div class="eq-graf">
+  <section class="card"><h2>Feitas e por fazer</h2><div id="gFeitas" class="eq-g"></div></section>
+  <section class="card"><h2>Por estado (workflow)</h2><div id="gEstado" class="eq-g"></div></section>
+  <section class="card"><h2>Em aberto por prioridade</h2><div id="gPrio" class="eq-g"></div></section>
+  <section class="card eq-larga"><h2>Criadas e concluídas por semana <small class="muted">(últimas 12)</small></h2><div id="gSemanas" class="eq-g"></div></section>
+  <section class="card eq-larga"><h2>Por responsável</h2><div id="gResp" class="eq-g"></div></section>
+</div>
+<script src="{{ url_for('static', filename='graficos.js') }}"></script>
+<script>
+(() => {
+  'use strict';
+  const API = "{{ url_for('equipa.api_graficos') }}", E = {{ (e or '')|tojson }};
+  const T = s => (window.t ? window.t(s) : s);
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  const COR = {feitas: '#16a34a', abertas: '#2563eb', atrasadas: '#dc2626', criadas: '#64748b'};
+
+  /* barras verticais agrupadas (SVG) */
+  function barras(el, rotulos, series) {
+    const W = Math.max(320, el.clientWidth || 600), H = 220, m = {e: 34, d: 8, c: 10, b: 34};
+    const max = Math.max(1, ...series.flatMap(s => s.valores));
+    const topo = Math.ceil(max / 4) * 4 || 4;
+    const gw = (W - m.e - m.d) / rotulos.length, bw = Math.max(4, Math.min(26, (gw - 8) / series.length));
+    let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" class="pg-svg" role="img">`;
+    for (let i = 0; i <= 4; i++) { const y = H - m.b - (H - m.b - m.c) * i / 4;
+      s += `<line x1="${m.e}" x2="${W - m.d}" y1="${y}" y2="${y}" class="pg-grid"/><text x="${m.e - 6}" y="${y + 4}" class="pg-lbl" text-anchor="end">${topo * i / 4}</text>`; }
+    rotulos.forEach((r, i) => {
+      const x0 = m.e + gw * i + (gw - bw * series.length) / 2;
+      series.forEach((se, k) => { const v = se.valores[i] || 0, h = (H - m.b - m.c) * v / topo;
+        s += `<rect x="${x0 + k * bw}" y="${H - m.b - h}" width="${bw - 2}" height="${h}" rx="2" fill="${se.cor}"><title>${esc(r)} · ${esc(se.nome)}: ${v}</title></rect>`; });
+      if (rotulos.length <= 16 || i % 2 === 0) s += `<text x="${m.e + gw * i + gw / 2}" y="${H - m.b + 14}" class="pg-lbl" text-anchor="middle">${esc(r.length > 14 ? r.slice(0, 13) + '…' : r)}</text>`;
+    });
+    s += '</svg><div class="eq-leg">' + series.map(se => `<span><i style="background:${se.cor}"></i>${esc(se.nome)}</span>`).join('') + '</div>';
+    el.innerHTML = s;
+  }
+  /* barras horizontais empilhadas por responsavel */
+  function horizontais(el, linhas) {
+    if (!linhas.length) { el.innerHTML = `<p class="muted">${T('Sem dados.')}</p>`; return; }
+    const max = Math.max(1, ...linhas.map(l => l.feitas + l.abertas));
+    el.innerHTML = '<div class="eq-hbar">' + linhas.map(l => `<div class="eq-hb-l"><span class="nm">${esc(l.nome)}</span>
+      <span class="eq-hb"><i style="width:${100 * l.feitas / max}%;background:${COR.feitas}" title="${T('Feitas')}: ${l.feitas}"></i><i style="width:${100 * l.abertas / max}%;background:${COR.abertas}" title="${T('Por fazer')}: ${l.abertas}"></i></span>
+      <span class="small">${l.feitas} / ${l.feitas + l.abertas}${l.atrasadas ? ` · <b class="c-bad">${l.atrasadas} ${T('atrasada(s)')}</b>` : ''}</span></div>`).join('') + '</div>' +
+      `<div class="eq-leg"><span><i style="background:${COR.feitas}"></i>${T('Feitas')}</span><span><i style="background:${COR.abertas}"></i>${T('Por fazer')}</span></div>`;
+  }
+  async function carregar() {
+    const d = await (await fetch(API + (E ? `?e=${E}` : ''))).json();
+    const abertas = d.total - d.feitas;
+    document.getElementById('kpis').innerHTML = `<div class="eq-kpi"><b>${d.total}</b><span>${T('Total')}</span></div>
+      <div class="eq-kpi ok"><b>${d.feitas}</b><span>${T('Feitas')}</span></div><div class="eq-kpi"><b>${abertas}</b><span>${T('Por fazer')}</span></div>
+      <div class="eq-kpi bad"><b>${d.atrasadas}</b><span>${T('Atrasadas')}</span></div>
+      <div class="eq-kpi info"><b>${d.total ? Math.round(100 * d.feitas / d.total) : 0}%</b><span>${T('Concluídas')}</span></div>`;
+    const vazio = el => { document.getElementById(el).innerHTML = `<p class="muted">${T('Sem dados.')}</p>`; };
+    d.total ? PortalGrafico.fatias(document.getElementById('gFeitas'), {itens: [{nome: T('Feitas'), valor: d.feitas, cor: COR.feitas}, {nome: T('Por fazer'), valor: abertas - d.atrasadas, cor: COR.abertas}, {nome: T('Atrasadas'), valor: d.atrasadas, cor: COR.atrasadas}], centro: T('tarefas')}) : vazio('gFeitas');
+    d.estado.length ? PortalGrafico.fatias(document.getElementById('gEstado'), {itens: d.estado, centro: T('tarefas')}) : vazio('gEstado');
+    d.prioridade.length ? PortalGrafico.fatias(document.getElementById('gPrio'), {itens: d.prioridade, centro: T('em aberto')}) : vazio('gPrio');
+    barras(document.getElementById('gSemanas'), d.semanas.map(s => s.slice(8, 10) + '/' + s.slice(5, 7)),
+      [{nome: T('Criadas'), cor: COR.criadas, valores: d.criadas}, {nome: T('Concluídas'), cor: COR.feitas, valores: d.concluidas}]);
+    horizontais(document.getElementById('gResp'), d.responsavel);
+  }
+  carregar();
+})();
+</script>
+{% endblock %}

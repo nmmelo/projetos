@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Tarefas · Equipas{% endblock %}
+{% block content %}
+{% include "equipa/_tabs.html" %}
+{% if pode_gerir %}<div class="eq-barra-topo"><a class="btn primary" href="{{ url_for('equipa.equipa_form') }}">+ Nova equipa</a></div>{% endif %}
+{% if not equipas %}<section class="card"><p class="muted">{% if pode_gerir %}Ainda não há equipas: crie a primeira e adicione os elementos (utilizadores do portal ou do AD).{% else %}Não pertence a nenhuma equipa.{% endif %}</p></section>{% endif %}
+<div class="eq-equipas">
+  {% for q in equipas %}
+  <section class="card eq-equipa" id="e{{ q.id }}" style="--c:{{ q.cor }}">
+    <div class="eq-equipa-h"><h2>{{ q.nome }}</h2>
+      {% if pode_gerir %}<a class="btn small" href="{{ url_for('equipa.equipa_form', eid=q.id) }}">✎ Editar</a>{% endif %}</div>
+    {% if q.descricao %}<p class="small">{{ q.descricao }}</p>{% endif %}
+    <p class="small"><a href="{{ url_for('equipa.tarefas', equipa=q.id, abertas=1) }}">{{ q.abertas }} tarefa(s) em aberto</a> · {{ q.n_tarefas }} no total
+      · resumo diário {{ 'ligado' if q.email_diario else 'desligado' }}</p>
+    <ul class="eq-membros">
+      {% for m in q.membros %}<li><span class="eq-av">{{ (m.nome or m.username)[:1]|upper }}</span>
+        <span><b>{{ m.nome or m.username }}</b>{% if m.papel == 'gestor' %} <span class="tag">gestor</span>{% endif %}<br>
+        <small class="muted"><span translate="no">{{ m.username }}</span> · {{ {'ad': 'AD', 'local': 'local', 'admin': 'administrador'}.get(m.origem, m.origem) }}{% if not m.email %} · <span class="c-bad">sem email</span>{% endif %}</small></span></li>
+      {% else %}<li class="muted small">Sem elementos.</li>{% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

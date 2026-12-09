@@ -111,7 +111,7 @@
     let ang = -Math.PI / 2;
     const pt = (a, rr) => [C + rr * Math.cos(a), C + rr * Math.sin(a)];
     itens.forEach((it, i) => {
-      const cor = it.outros ? '#94a3b8' : CORES[i % CORES.length];
+      const cor = it.outros ? '#94a3b8' : (it.cor || CORES[i % CORES.length]);
       const frac = it.valor / total, a2 = ang + frac * 2 * Math.PI, grande = frac > .5 ? 1 : 0;
       let fatia;
       if (frac >= .9999) {

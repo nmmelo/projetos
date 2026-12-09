@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% from "equipa/_macros.html" import barra, chip, prazo %}
+{% block title %}Tarefas{% endblock %}
+{% block content %}
+{% set e = f.equipa %}
+{% include "equipa/_tabs.html" %}
+<form class="eq-filtros" method="get">
+  <input type="hidden" name="vista" value="{{ vista }}">
+  <input type="search" name="q" value="{{ f.q or '' }}" placeholder="Procurar…" aria-label="Procurar">
+  <select name="equipa" aria-label="Equipa"><option value="">Equipa: todas</option>{% for q in equipas %}<option value="{{ q.id }}" {{ 'selected' if f.equipa == q.id }}>{{ q.nome }}</option>{% endfor %}</select>
+  <select name="estado" aria-label="Estado"><option value="">Estado: todos</option>{% for s in estados %}<option value="{{ s.id }}" {{ 'selected' if f.estado == s.id }}>{{ s.nome }}</option>{% endfor %}</select>
+  <select name="prioridade" aria-label="Prioridade"><option value="">Prioridade: todas</option>{% for p in prioridades %}<option value="{{ p.id }}" {{ 'selected' if f.prioridade == p.id }}>{{ p.nome }}</option>{% endfor %}</select>
+  <select name="responsavel" aria-label="Responsável"><option value="">Responsável: todos</option>{% for u, p in pessoas|dictsort %}<option value="{{ u }}" {{ 'selected' if f.responsavel == u }}>{{ p.nome }}</option>{% endfor %}</select>
+  <select name="ordem" aria-label="Ordenar"><option value="prazo" {{ 'selected' if ordem == 'prazo' }}>Ordenar por prazo</option><option value="prioridade" {{ 'selected' if ordem == 'prioridade' }}>por prioridade</option><option value="recentes" {{ 'selected' if ordem == 'recentes' }}>mais recentes</option></select>
+  <label class="inline"><input type="checkbox" name="minhas" value="1" {{ 'checked' if f.minhas }}> só as minhas</label>
+  <label class="inline"><input type="checkbox" name="abertas" value="1" {{ 'checked' if f.abertas }}> só em aberto</label>
+  <label class="inline"><input type="checkbox" name="atrasadas" value="1" {{ 'checked' if f.atrasadas }}> atrasadas</label>
+  <button class="btn">Filtrar</button>
+  <span class="eq-esp"></span>
+  <span class="seg-vista">{% for v, r in [('lista', '☰ Lista'), ('quadro', '▥ Quadro')] %}
+    <a class="btn{{ ' on' if vista == v }}" href="{{ url_for('equipa.tarefas', **dict(request.args, vista=v)) }}">{{ r }}</a>{% endfor %}</span>
+</form>
+
+{% if not ts %}<section class="card"><p class="muted">Sem tarefas{% if f.q or f.estado or f.prioridade or f.responsavel or f.minhas or f.atrasadas %} com estes filtros{% endif %}.
+  {% if pode_criar %}<a href="{{ url_for('equipa.tarefa_form', e=f.equipa) }}">Criar uma tarefa</a>.{% endif %}</p></section>
+{% elif vista == 'quadro' %}
+<p class="hint">Arraste um cartão para outra coluna para mudar o estado (workflow).</p>
+<div class="eq-quadro">
+  {% for s in estados %}
+  <section class="eq-col" data-estado="{{ s.id }}" style="--c:{{ s.cor }}">
+    <h3>{{ s.nome }} <small>{{ ts|selectattr('estado_id', 'equalto', s.id)|list|length }}</small></h3>
+    {% for x in ts if x.estado_id == s.id %}
+    <a class="eq-card{{ ' atras' if x.atrasada }}" draggable="true" data-id="{{ x.id }}" href="{{ url_for('equipa.tarefa', tid=x.id) }}">
+      <span class="eq-l1"><b>#{{ x.id }} {{ x.titulo }}</b></span>
+      <span class="eq-l2">{{ chip(x.prioridade, x.prioridade_cor) }} <span class="muted small">{{ x.equipa }}</span></span>
+      <span class="eq-l2"><span class="small">{{ x.responsavel_nome or '—' }}</span><span class="eq-esp"></span>{{ prazo(x) }}</span>
+      {{ barra(x.progresso, x.final) }}
+    </a>
+    {% endfor %}
+  </section>
+  {% endfor %}
+</div>
+<script>
+(() => {
+  const API = "{{ url_for('equipa.tarefa_api', tid=0) }}".replace('/0/', '/§/');
+  const CSRF = (document.querySelector('meta[name=csrf]') || {}).content || '';
+  let arr = null;
+  document.querySelectorAll('.eq-card').forEach(c => c.addEventListener('dragstart', e => { arr = c; e.dataTransfer.setData('text/plain', c.dataset.id); }));
+  document.querySelectorAll('.eq-col').forEach(col => {
+    col.addEventListener('dragover', e => { e.preventDefault(); col.classList.add('sobre'); });
+    col.addEventListener('dragleave', () => col.classList.remove('sobre'));
+    col.addEventListener('drop', async e => {
+      e.preventDefault(); col.classList.remove('sobre');
+      if (!arr || arr.parentElement === col) return;
+      const r = await fetch(API.replace('§', arr.dataset.id), {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF': CSRF},
+        body: JSON.stringify({acao: 'estado', estado_id: +col.dataset.estado})});
+      const j = await r.json().catch(() => ({ok: false, erro: r.status === 403 ? 'Sem permissão' : r.statusText}));
+      if (!j.ok) { (window.PortalDialogo ? PortalDialogo.aviso(j.erro) : alert(j.erro)); return; }
+      location.reload();
+    });
+  });
+})();
+</script>
+{% else %}
+<section class="card eq-tab-card" style="padding:0">
+<table class="table eq-tab">
+  <thead><tr><th>#</th><th>Tarefa</th><th>Equipa</th><th>Responsável</th><th>Prioridade</th><th>Estado</th><th>Prazo</th><th style="width:130px">Feito</th></tr></thead>
+  <tbody>
+  {% for x in ts %}
+  <tr class="{{ 'eq-fim' if x.final }}{{ ' eq-atras' if x.atrasada }}" onclick="location='{{ url_for('equipa.tarefa', tid=x.id) }}'">
+    <td class="muted">{{ x.id }}</td>
+    <td><a href="{{ url_for('equipa.tarefa', tid=x.id) }}"><b>{{ x.titulo }}</b></a>
+      {% if x.fases_n %}<small class="muted"> · fases {{ x.fases_feitas }}/{{ x.fases_n }}</small>{% endif %}
+      {% if x.relacionada_id %}<small class="muted"> · ↳ #{{ x.relacionada_id }}</small>{% endif %}</td>
+    <td>{{ chip(x.equipa, x.equipa_cor) }}</td>
+    <td>{{ x.responsavel_nome or '—' }}{% if x.toda_equipa %} <small class="muted">+ equipa</small>{% elif x.participantes %} <small class="muted">+{{ x.participantes|length }}</small>{% endif %}</td>
+    <td>{{ chip(x.prioridade, x.prioridade_cor) }}</td>
+    <td>{{ chip(x.estado, x.estado_cor) }}</td>
+    <td>{{ prazo(x) }}</td>
+    <td>{{ barra(x.progresso, x.final) }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</section>
+<p class="hint">{{ ts|length }} tarefa(s).</p>
+{% endif %}
+{% endblock %}

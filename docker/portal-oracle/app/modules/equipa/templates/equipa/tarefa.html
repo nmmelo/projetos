@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% from "equipa/_macros.html" import barra, chip, prazo %}
+{% block title %}Tarefa #{{ x.id }}{% endblock %}
+{% block content %}
+{% include "equipa/_tabs.html" %}
+<div class="eq-det-h">
+  <div><h2 class="eq-titulo">#{{ x.id }} {{ x.titulo }}</h2>
+    <div class="eq-l2">{{ chip(x.equipa, x.equipa_cor) }} {{ chip(x.prioridade, x.prioridade_cor) }} {{ prazo(x) }}
+      <span class="muted small">criada por {{ x.criado_por }} em {{ (x.criado_em or '')[:16] }}</span></div></div>
+  <div class="buttons">
+    {% if pode_editar %}<a class="btn" href="{{ url_for('equipa.tarefa_form', rel=x.id) }}">+ Tarefa relacionada</a>
+    <a class="btn primary" href="{{ url_for('equipa.tarefa_form', tid=x.id) }}">✎ Editar</a>
+    <form method="post" action="{{ url_for('equipa.tarefa_apagar', tid=x.id) }}" onsubmit="return confirm('Apagar a tarefa #{{ x.id }}?')">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn danger">Apagar</button></form>{% endif %}
+  </div>
+</div>
+
+<section class="card">
+  <h2>Workflow</h2>
+  <div class="eq-wf" id="wf">
+    {% for s in estados %}<button type="button" class="eq-wf-p{{ ' on' if s.id == x.estado_id }}" data-id="{{ s.id }}" style="--c:{{ s.cor }}" {{ 'disabled' if not pode_atualizar }}>
+      {{ s.nome }}{{ ' ✓' if s.final }}</button>{% endfor %}
+  </div>
+  <div class="eq-prog"><span id="barra">{{ barra(x.progresso, x.final) }}</span>
+    {% if pode_atualizar %}<input type="range" id="prog" min="0" max="100" step="5" value="{{ x.progresso }}" aria-label="% feito" {{ 'hidden' if x.fases_n }}>{% endif %}
+    <small class="muted" id="progInfo">{% if x.fases_n %}calculado pelas fases ({{ x.fases_feitas }}/{{ x.fases_n }}){% endif %}</small></div>
+</section>
+
+<div class="eq-det">
+  <div class="stack">
+    {% if x.descricao %}<section class="card"><h2>Descrição</h2><div class="eq-texto">{{ x.descricao }}</div></section>{% endif %}
+    <section class="card">
+      <h2>Meta e fases</h2>
+      {% if x.meta %}<div class="eq-meta">🎯 <span class="eq-texto">{{ x.meta }}</span></div>{% endif %}
+      <ul class="eq-fases" id="fases"></ul>
+      {% if pode_atualizar %}<form class="eq-nova-fase" id="fNova">
+        <input id="fNome" placeholder="Nova fase…" maxlength="200" aria-label="Nova fase">
+        <input id="fPrazo" type="date" aria-label="Prazo da fase">
+        <select id="fResp" aria-label="Responsável da fase"><option value="">—</option>{% for m in membros %}<option value="{{ m.username }}">{{ m.nome or m.username }}</option>{% endfor %}</select>
+        <button class="btn">+ Fase</button></form>{% endif %}
+    </section>
+    {% if x.observacoes %}<section class="card"><h2>Observações</h2><div class="eq-texto">{{ x.observacoes }}</div></section>{% endif %}
+    <section class="card">
+      <h2>Histórico e comentários</h2>
+      {% if pode_atualizar %}<form id="fCom" class="eq-com"><textarea id="com" rows="2" placeholder="Escrever um comentário…" aria-label="Comentário"></textarea><button class="btn">Comentar</button></form>{% endif %}
+      <ul class="eq-hist" id="hist"></ul>
+    </section>
+  </div>
+  <aside class="stack">
+    <section class="card eq-quem">
+      <h2>Quem</h2>
+      <div><small class="muted">Responsável</small><br><b>{{ x.responsavel_nome or '—' }}</b></div>
+      <div><small class="muted">Participantes</small><br>
+        {% if x.toda_equipa %}<b>A equipa inteira</b> ({{ membros|length }})
+        {% elif x.participantes %}{% for p in x.participantes %}<span class="eq-chip" style="--c:#64748b">{{ nomes.get(p) or (membros|selectattr('username', 'equalto', p)|map(attribute='nome')|first) or p }}</span> {% endfor %}
+        {% else %}<span class="muted">—</span>{% endif %}</div>
+      <div><small class="muted">Início · Prazo</small><br>{{ x.inicio or '—' }} · {{ x.prazo or '—' }}</div>
+      {% if x.concluida_em %}<div><small class="muted">Concluída</small><br>{{ x.concluida_em[:16] }}</div>{% endif %}
+    </section>
+    {% if x.relacionada or x.filhas %}
+    <section class="card">
+      <h2>Relacionadas</h2>
+      <ul class="eq-lista">
+        {% if x.relacionada %}{% set r = x.relacionada %}<li><a href="{{ url_for('equipa.tarefa', tid=r.id) }}"><span class="eq-l1">↑ #{{ r.id }} {{ r.titulo }}</span><span class="eq-l2">{{ chip(r.estado, r.estado_cor) }}<span class="eq-esp"></span>{{ barra(r.progresso, r.final) }}</span></a></li>{% endif %}
+        {% for r in x.filhas %}<li><a href="{{ url_for('equipa.tarefa', tid=r.id) }}"><span class="eq-l1">↳ #{{ r.id }} {{ r.titulo }}</span><span class="eq-l2">{{ chip(r.estado, r.estado_cor) }}<span class="eq-esp"></span>{{ barra(r.progresso, r.final) }}</span></a></li>{% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+  </aside>
+</div>
+<script>
+(() => {
+  'use strict';
+  const API = "{{ url_for('equipa.tarefa_api', tid=x.id) }}", PODE = {{ pode_atualizar|tojson }};
+  const CSRF = (document.querySelector('meta[name=csrf]') || {}).content || '';
+  const NOMES = {{ nomes|tojson }}, MEMBROS = Object.fromEntries({{ membros|tojson }}.map(m => [m.username, m.nome || m.username]));
+  const nome = u => NOMES[u] || MEMBROS[u] || u || '';
+  const T = s => (window.t ? window.t(s) : s);
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  const aviso = m => (window.PortalDialogo ? PortalDialogo.aviso(m) : alert(m));
+  let fases = {{ x.fases|tojson }}, hist = {{ x.historico|tojson }};
+
+  async function api(corpo) {
+    const r = await fetch(API, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF': CSRF}, body: JSON.stringify(corpo)});
+    const j = await r.json().catch(() => ({ok: false, erro: r.statusText}));
+    if (!j.ok) { aviso(j.erro); return null; }
+    fases = j.fases; hist = j.historico; aplicar(j); return j;
+  }
+  function aplicar(j) {
+    document.querySelectorAll('.eq-wf-p').forEach(b => b.classList.toggle('on', +b.dataset.id === j.estado_id));
+    const b = document.querySelector('#barra .eq-pb');
+    b.classList.toggle('fim', j.final); b.querySelector('i').style.width = j.progresso + '%'; b.querySelector('b').textContent = j.progresso + '%';
+    const p = document.getElementById('prog'); if (p) { p.value = j.progresso; p.hidden = fases.length > 0; }
+    document.getElementById('progInfo').textContent = fases.length ? `${T('calculado pelas fases')} (${fases.filter(f => f.feita).length}/${fases.length})` : '';
+    desenhar();
+  }
+  function desenhar() {
+    document.getElementById('fases').innerHTML = fases.length ? fases.map((f, i) => `<li class="${f.feita ? 'feita' : ''}">
+      <label class="inline"><input type="checkbox" data-a="alternar" data-f="${f.id}" ${f.feita ? 'checked' : ''} ${PODE ? '' : 'disabled'}>
+      <span>${i + 1}. ${esc(f.nome)}</span></label>
+      <small class="muted">${f.responsavel ? esc(nome(f.responsavel)) : ''}${f.prazo ? ' · ' + f.prazo.slice(8, 10) + '/' + f.prazo.slice(5, 7) : ''}${f.feita_em ? ' · ✓ ' + f.feita_em.slice(0, 10) : ''}</small>
+      ${PODE ? `<span class="acs"><button type="button" data-a="subir" data-f="${f.id}" title="${T('Subir')}">↑</button><button type="button" data-a="descer" data-f="${f.id}" title="${T('Descer')}">↓</button><button type="button" data-a="apagar" data-f="${f.id}" title="${T('Apagar')}">🗑</button></span>` : ''}</li>`).join('')
+      : `<li class="muted small">${T('Sem fases. Divida a meta em passos: o % feito passa a ser calculado por eles.')}</li>`;
+    const ic = {criacao: '✚', edicao: '✎', estado: '⇄', progresso: '▮', fase: '☑', comentario: '💬'};
+    document.getElementById('hist').innerHTML = hist.map(h => `<li class="${h.tipo === 'comentario' ? 'com' : ''}"><span class="ic">${ic[h.tipo] || '·'}</span>
+      <div><small class="muted">${esc(nome(h.por))} · ${esc(h.quando.slice(0, 16))}</small><div class="eq-texto">${esc(h.texto)}</div></div></li>`).join('');
+  }
+  document.getElementById('fases').addEventListener('click', e => {
+    const b = e.target.closest('[data-a]'); if (!b || !PODE) return;
+    if (b.dataset.a === 'apagar' && !confirm(T('Apagar a fase?'))) { e.preventDefault(); return; }
+    api({acao: 'fase', sub: b.dataset.a, fase_id: +b.dataset.f});
+  });
+  document.querySelectorAll('.eq-wf-p').forEach(b => b.onclick = () => api({acao: 'estado', estado_id: +b.dataset.id}));
+  const p = document.getElementById('prog');
+  if (p) { p.oninput = () => { const b = document.querySelector('#barra .eq-pb'); b.querySelector('i').style.width = p.value + '%'; b.querySelector('b').textContent = p.value + '%'; };
+           p.onchange = () => api({acao: 'progresso', valor: +p.value}); }
+  const fn = document.getElementById('fNova');
+  if (fn) fn.onsubmit = async e => { e.preventDefault(); const n = document.getElementById('fNome');
+    if (!n.value.trim()) return; if (await api({acao: 'fase', sub: 'criar', nome: n.value, prazo: document.getElementById('fPrazo').value, responsavel: document.getElementById('fResp').value})) { n.value = ''; n.focus(); } };
+  const fc = document.getElementById('fCom');
+  if (fc) fc.onsubmit = async e => { e.preventDefault(); const c = document.getElementById('com'); if (c.value.trim() && await api({acao: 'comentar', texto: c.value})) c.value = ''; };
+  desenhar();
+})();
+</script>
+{% endblock %}
