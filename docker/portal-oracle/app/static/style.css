@@ -1427,3 +1427,46 @@ a.eq-kpi:hover { background: var(--hover); }
 .eq-det > .stack, aside.stack { display: flex; flex-direction: column; gap: 14px; }
 .eq-defs-card + .eq-defs-card, .eq-det-h + .card { margin-top: 14px; }
 .eq-com textarea, .eq-form textarea { padding: 8px 10px; font-family: inherit; font-size: 14px; border: 1px solid var(--input-line, var(--line)); border-radius: 6px; background: var(--input-bg, var(--card)); color: var(--ink); }
+
+/* ===== Modulo Certificados ===== */
+.cert-larga { max-width: none; }
+.cert-val { font-weight: 700; font-size: 12.5px; padding: 1px 8px; border-radius: 10px; white-space: nowrap; }
+.cert-val.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.cert-val.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.cert-val.bad { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.cert-def { margin-top: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.cert-det { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 14px; }
+.cert-det > .stack, .cert-det > aside { display: flex; flex-direction: column; gap: 14px; }
+@media (max-width: 900px) { .cert-det { grid-template-columns: 1fr; } }
+.cert-ficha { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.cert-ficha li { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; overflow-wrap: anywhere; }
+.ok-ic, .bad-ic { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 700; flex: none; }
+.ok-ic { background: #3fa535; } .bad-ic { background: var(--danger); }
+.cert-cadeia { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; }
+.cert-texto { max-height: 480px; overflow: auto; font-size: 12px; }
+.cert-exp { display: flex; flex-direction: column; gap: 8px; }
+.cert-exp .btn { text-align: left; display: flex; flex-direction: column; align-items: flex-start; }
+.cert-exp .btn small { font-weight: 400; opacity: .8; font-size: 11px; }
+.cert-exp hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
+.cert-uso p { margin: 6px 0; }
+.cert-ep-form { display: grid; grid-template-columns: 2fr 1fr .7fr 1.2fr 1.2fr .8fr auto; gap: 10px; align-items: end; }
+@media (max-width: 1100px) { .cert-ep-form { grid-template-columns: 1fr 1fr; } }
+.inline-form { display: inline; }
+.nowrap { white-space: nowrap; }
+.cert-tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.cert-tool { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 10px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--card); cursor: pointer; color: var(--ink); }
+.cert-tool .ic { font-size: 34px; line-height: 1.1; }
+.cert-tool b { color: var(--accent); }
+.cert-tool small { color: var(--muted); font-size: 11.5px; text-align: center; }
+.cert-tool.on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.cert-tool:hover { background: var(--hover); }
+.cert-res { margin-top: 14px; }
+.cert-res h3 { margin: 16px 0 8px; font-size: 15px; }
+.cert-painel textarea { width: 100%; }
+/* menu com muitos modulos: encolhe antes de partir o nome do utilizador */
+@media (max-width: 1560px) { .top { gap: 14px; } .top nav { gap: 0; } .top nav a { padding: 6px 8px; font-size: 13.5px; } }
+@media (max-width: 1360px) { .top nav a { padding: 6px 6px; font-size: 13px; } }
+.top nav { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.top nav a { white-space: nowrap; }
+.cert-ep-form .buttons .primary { white-space: nowrap; }

@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% from "certificados/_macros.html" import ficha %}
+{% block title %}Certificados · Ferramentas{% endblock %}
+{% block content %}
+{% include "certificados/_tabs.html" %}
+<p class="hint">Escolha a ferramenta. Nada do que colar aqui (chaves incluídas) fica guardado no portal.</p>
+<div class="cert-tools">
+  {% for k, ic, n, d in [('checker', '🔒', 'SSL Checker', 'certificado e cadeia de um servidor'),
+                         ('csr', '📝', 'CSR Decoder', 'ver o conteúdo de um pedido (CSR)'),
+                         ('decoder', '📜', 'Certificate Decoder', 'openssl x509 -text -noout'),
+                         ('matcher', '⚖️', 'Certificate Key Matcher', 'a chave é a do certificado / CSR?'),
+                         ('converter', '🔄', 'SSL Converter', 'PEM · DER · P7B · PFX')] %}
+  <button type="button" class="cert-tool{{ ' on' if tool == k }}" data-t="{{ k }}"><span class="ic">{{ ic }}</span><b>{{ n }}</b><small>{{ d }}</small></button>
+  {% endfor %}
+</div>
+
+<section class="card cert-larga cert-painel" data-p="checker" hidden>
+  <h2>SSL Checker</h2>
+  <form class="cert-tf" data-tool="checker">
+    <div class="cert-ep-form"><label>DNS do servidor <input name="host" required placeholder="www.exemplo.local" translate="no"></label>
+      <label>Porta <input type="number" name="porta" value="443" min="1" max="65535"></label>
+      <label>SNI <input name="sni" placeholder="vazio = DNS"></label>
+      <div class="buttons"><button class="primary">Verificar</button></div></div>
+  </form>
+  <div class="cert-res"></div>
+</section>
+<section class="card cert-larga cert-painel" data-p="csr" hidden>
+  <h2>CSR Decoder</h2>
+  <form class="cert-tf" data-tool="csr" enctype="multipart/form-data">
+    <label>CSR <textarea name="texto" rows="8" class="mono" placeholder="-----BEGIN CERTIFICATE REQUEST-----"></textarea></label>
+    <label class="small">ou ficheiro <input type="file" name="texto_f" accept=".csr,.pem,.req,.txt"></label>
+    <div class="buttons"><button class="primary">Descodificar</button></div>
+  </form>
+  <div class="cert-res"></div>
+</section>
+<section class="card cert-larga cert-painel" data-p="decoder" hidden>
+  <h2>Certificate Decoder</h2>
+  <form class="cert-tf" data-tool="decoder" enctype="multipart/form-data">
+    <label>Certificado (ou cadeia) <textarea name="texto" rows="8" class="mono" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
+    <div class="grid2"><label class="small">ou ficheiro (PEM, CRT, CER/DER, P7B, PFX) <input type="file" name="texto_f"></label>
+      <label class="small">Password (PFX) <input type="password" name="password" autocomplete="new-password"></label></div>
+    <div class="buttons"><button class="primary">Descodificar</button></div>
+  </form>
+  <div class="cert-res"></div>
+</section>
+<section class="card cert-larga cert-painel" data-p="matcher" hidden>
+  <h2>Certificate Key Matcher</h2>
+  <form class="cert-tf" data-tool="matcher" enctype="multipart/form-data">
+    <div class="grid2">
+      <label>Certificado ou CSR <textarea name="a" rows="8" class="mono"></textarea><input type="file" name="a_f"></label>
+      <label>Chave privada (ou outro certificado / CSR) <textarea name="b" rows="8" class="mono"></textarea><input type="file" name="b_f"></label>
+    </div>
+    <label class="small">Password (chave cifrada) <input type="password" name="password" autocomplete="new-password"></label>
+    <div class="buttons"><button class="primary">Comparar</button></div>
+  </form>
+  <div class="cert-res"></div>
+</section>
+<section class="card cert-larga cert-painel" data-p="converter" hidden>
+  <h2>SSL Converter</h2>
+  <form class="cert-tf" data-tool="converter" enctype="multipart/form-data">
+    <div class="grid2">
+      <label>Ficheiro(s) <input type="file" name="ficheiro" multiple><span class="hint">PEM, CRT, CER/DER, KEY, P7B ou PFX/P12. Para criar um PFX, envie o certificado, a chave e a cadeia (ou cole abaixo).</span></label>
+      <label>Password de entrada (PFX / chave cifrada) <input type="password" name="password" autocomplete="new-password"></label>
+    </div>
+    <label>ou colar PEM <textarea name="texto" rows="5" class="mono"></textarea></label>
+    <div class="grid3">
+      <label>Converter para <select name="para">
+        <option value="pem">PEM (chave + certificado + cadeia)</option><option value="der">DER / CER (só o certificado)</option>
+        <option value="p7b">PKCS#7 / P7B (certificado + cadeia)</option><option value="pfx">PKCS#12 / PFX (chave + certificado + cadeia)</option>
+        <option value="key">Só a chave privada (.key)</option></select></label>
+      <label>Password do PFX de saída <input type="password" name="password_saida" autocomplete="new-password"></label>
+      <label>Formato da chave <select name="formato_chave"><option value="tradicional">BEGIN RSA PRIVATE KEY</option><option value="pkcs8">BEGIN PRIVATE KEY (PKCS#8)</option></select></label>
+    </div>
+    <div class="buttons"><button class="primary">Converter e descarregar</button></div>
+  </form>
+  <div class="cert-res"></div>
+</section>
+
+<script>
+(() => {
+  'use strict';
+  const API = "{{ url_for('certificados.ferramentas_api') }}", CONV = "{{ url_for('certificados.ferramentas_converter') }}";
+  const CSRF = (document.querySelector('meta[name=csrf]') || {}).content || '';
+  const T = s => (window.t ? window.t(s) : s);
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  const linha = (ok, k, v, extra = '') => `<li><span class="${ok ? 'ok-ic' : 'bad-ic'}">${ok ? '✓' : '✗'}</span><b>${T(k)}:</b> <span translate="no">${esc(v)}</span>${extra}</li>`;
+  function ficha(i) {
+    let h = '<ul class="cert-ficha">' + linha(true, 'Common Name', i.cn) + linha(true, 'Subject Alternative Names', (i.san || []).join(', ')) +
+      linha(true, 'Organization', i.o) + linha(true, 'Organization Unit', i.ou) + linha(true, 'Locality', i.l) + linha(true, 'State', i.st) + linha(true, 'Country', i.c);
+    if (i.inicio !== undefined) h += linha(i.valido, 'Valid From', i.inicio + ' UTC') + linha(i.dias > 0, 'Valid To', i.fim + ' UTC', ` <small class="muted">(${i.dias} ${T('dias')})</small>`) +
+      linha(true, 'Issuer', i.emissor) + linha(true, 'Serial Number', i.serial) + linha(true, 'Key', `${i.chave} · ${i.assinatura}${i.ca ? ' · CA' : ''}`) + linha(true, 'SHA-256', i.sha256);
+    else h += linha(true, 'Email', i.email) + linha(i.assinatura_ok, 'Key', `${i.chave} · ${i.assinatura} · ${i.assinatura_ok ? T('assinatura válida') : T('assinatura INVÁLIDA')}`);
+    return h + '</ul>';
+  }
+  const cadeia = (cs) => cs && cs.length ? `<h3>${T('Cadeia')}</h3><ol class="cert-cadeia">` + cs.map(c => `<li><b translate="no">${esc(c.cn)}</b> <small class="muted">${c.auto ? T('CA raiz') : 'subCA'} · ${T('emitido por')} ${esc(c.emissor_cn)} · ${T('até')} ${c.fim.slice(0, 10)}</small></li>`).join('') + '</ol>' : '';
+  const avisos = (a) => (a || []).map(x => `<p class="flash warn">${esc(x)}</p>`).join('');
+  const texto = (t) => t ? `<details><summary><b>openssl … -text -noout</b></summary><pre class="cert-texto" translate="no">${esc(t)}</pre></details>` : '';
+
+  function mostrar(k) {
+    document.querySelectorAll('.cert-tool').forEach(b => b.classList.toggle('on', b.dataset.t === k));
+    document.querySelectorAll('.cert-painel').forEach(p => p.hidden = p.dataset.p !== k);
+    history.replaceState(null, '', '?t=' + k);
+  }
+  document.querySelectorAll('.cert-tool').forEach(b => b.onclick = () => mostrar(b.dataset.t));
+  mostrar({{ (tool or 'checker')|tojson }});
+
+  document.querySelectorAll('.cert-tf').forEach(f => f.addEventListener('submit', async e => {
+    e.preventDefault();
+    const res = f.parentElement.querySelector('.cert-res'), tool = f.dataset.tool, fd = new FormData(f);
+    fd.append('tool', tool); fd.append('csrf', CSRF);
+    res.innerHTML = `<p class="muted">${T('A processar…')}</p>`;
+    const r = await fetch(tool === 'converter' ? CONV : API, {method: 'POST', body: fd, headers: {'X-CSRF': CSRF}});
+    if (tool === 'converter' && r.ok && !(r.headers.get('content-type') || '').includes('json')) {
+      const nome = ((r.headers.get('content-disposition') || '').match(/filename="([^"]+)"/) || [, 'convertido'])[1];
+      const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = nome; a.click();
+      res.innerHTML = `<p class="flash ok">${T('Descarregado')}: ${esc(nome)}</p>`; return;
+    }
+    const j = await r.json().catch(() => ({ok: false, erro: `${r.status} ${r.statusText}`}));
+    if (!j.ok) { res.innerHTML = `<p class="flash error">${esc(j.erro)}</p>`; return; }
+    if (tool === 'checker') {
+      res.innerHTML = `<ul class="cert-ficha cert-check">` +
+        linha(true, 'Servidor', `${j.host}:${j.porta}`, j.ips.length ? ` <small class="muted">(${esc(j.ips.join(', '))})</small>` : '') +
+        linha(true, 'Protocolo', `${j.protocolo} · ${j.cifra}`, j.ms ? ` <small class="muted">${j.ms} ms</small>` : '') +
+        linha(j.nome_ok, T('O nome consta do certificado'), j.nome_ok ? T('sim') : T('NÃO (CN/SAN não incluem este nome)')) +
+        linha(j.confiavel, T('Cadeia confiável'), j.confiavel ? T('sim (CAs do servidor do portal)') : j.erro_confianca) +
+        linha(j.info.dias > 0, T('Expira'), `${j.info.fim} UTC`, ` <small class="muted">(${j.info.dias} ${T('dias')})</small>`) + '</ul>' +
+        `<h3>${T('Certificado')}</h3>` + ficha(j.info) + cadeia(j.cadeia) + avisos(j.avisos);
+    } else if (tool === 'csr') {
+      res.innerHTML = ficha(j.info) + texto(j.texto);
+    } else if (tool === 'decoder') {
+      res.innerHTML = `<h3>Certificate Information</h3>` + ficha(j.info) + cadeia(j.cadeia) + avisos(j.avisos) + texto(j.texto);
+    } else if (tool === 'matcher') {
+      res.innerHTML = `<p class="flash ${j.corresponde ? 'ok' : 'error'}">${j.corresponde ? '✓ ' + T('Correspondem') : '✗ ' + T('NÃO correspondem')} (${esc(j.par)})</p>` +
+        '<table class="table"><thead><tr><th>' + T('Tipo') + '</th><th>CN / chave</th><th>SHA-256 ' + T('da chave pública') + '</th></tr></thead><tbody>' +
+        j.itens.map(x => `<tr><td>${esc(T(x.tipo))}</td><td translate="no">${esc(x.cn)}</td><td class="mono small">${esc(x.hash)}…</td></tr>`).join('') + '</tbody></table>';
+    }
+  }));
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% from "certificados/_macros.html" import validade %}
+{% block title %}Certificados · Servidores{% endblock %}
+{% block content %}
+{% include "certificados/_tabs.html" %}
+<p class="hint">Servidores (Apache, nginx, Tomcat, IIS…) cujo certificado o portal lê pela rede (DNS:porta) todos os dias, para saber a validade e qual dos certificados guardados está instalado. O portal tem de chegar a cada servidor nessa porta.</p>
+{% if pode %}
+<section class="card cert-larga">
+  <h2>{{ 'Editar ' ~ editar.nome if editar else 'Adicionar servidor' }}</h2>
+  <form method="post" action="{{ url_for('certificados.servidor_guardar', eid=editar.id) if editar else url_for('certificados.servidor_guardar') }}" class="cert-ep-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label>DNS do servidor <input name="host" required value="{{ editar.host if editar else '' }}" placeholder="www.exemplo.local" translate="no"></label>
+    <label>Tipo <select name="tipo" id="selTipo">{% for k, (n, p) in tipos.items() %}<option value="{{ k }}" data-p="{{ p }}" {{ 'selected' if editar and editar.tipo == k }}>{{ n }}</option>{% endfor %}</select></label>
+    <label>Porta <input type="number" name="porta" id="porta" min="1" max="65535" value="{{ editar.porta if editar else 443 }}"></label>
+    <label>Nome <input name="nome" value="{{ editar.nome if editar else '' }}" placeholder="vazio = DNS"></label>
+    <label>SNI <input name="sni" value="{{ (editar.sni or '') if editar else '' }}" placeholder="vazio = DNS" translate="no"></label>
+    <label>Avisar (dias) <input type="number" name="alerta_dias" min="1" max="365" value="{{ (editar.alerta_dias or '') if editar else '' }}" placeholder="omissão"></label>
+    <div class="buttons"><button class="primary">{{ 'Guardar e verificar' if editar else '+ Adicionar' }}</button>
+      {% if editar %}<a class="btn" href="{{ url_for('certificados.servidores') }}">Cancelar</a>{% endif %}</div>
+  </form>
+</section>
+{% endif %}
+{% if es %}
+<div class="eq-barra-topo">{% if pode %}<form method="post" action="{{ url_for('certificados.servidores_verificar') }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn">⟳ Verificar todos</button></form>{% endif %}</div>
+<section class="card cert-larga" style="padding:0">
+<table class="table">
+  <thead><tr><th>Servidor</th><th>Tipo</th><th>Certificado apresentado</th><th>Válido até</th><th>Restam</th><th>Nome</th><th>Cadeia</th><th>Verificado</th><th></th></tr></thead>
+  <tbody>
+  {% for e in es %}
+  {% set det = e.det %}
+  <tr id="s{{ e.id }}">
+    <td><b translate="no">{{ e.nome }}</b><br><small class="muted" translate="no">{{ e.host }}:{{ e.porta }}{% if e.sni %} · SNI {{ e.sni }}{% endif %}</small></td>
+    <td>{{ e.tipo_nome }}</td>
+    <td>{% if e.erro %}<span class="c-bad small">{{ e.erro }}</span>
+      {% elif e.cn %}<span translate="no">{{ e.cn }}</span>
+        {% if e.certificado %}<br><a class="small" href="{{ url_for('certificados.detalhe', cid=e.certificado.id) }}">→ {{ e.certificado.nome }}</a>
+        {% else %}<br><small class="muted">não está guardado no portal</small>
+          {% if pode_gerir %}<form method="post" action="{{ url_for('certificados.servidor_importar', eid=e.id) }}" class="inline-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn small">Guardar no portal</button></form>{% endif %}{% endif %}
+      {% else %}<span class="muted">—</span>{% endif %}</td>
+    <td>{{ (e.not_after or '')[:10] }}</td>
+    <td>{{ validade(e) }}</td>
+    <td>{% if e.cn %}{{ '✓' if e.nome_ok else '✗' }}{% endif %}</td>
+    <td>{% if e.cn %}<span title="{{ det.get('erro_confianca') or 'confiável (CAs do servidor do portal)' }}{% for a in det.get('avisos', []) %}&#10;{{ a }}{% endfor %}">{{ '✓' if e.confiavel else '⚠' }} {{ det.get('n', '') }}</span>
+      <br><small class="muted">{{ e.protocolo }}</small>{% endif %}</td>
+    <td class="small">{{ (e.verificado_em or '—')[:16] }}</td>
+    <td class="nowrap"><button class="btn small" data-v="{{ e.id }}" title="Verificar agora">⟳</button>
+      {% if pode %}<a class="btn small" href="{{ url_for('certificados.servidores', editar=e.id) }}" title="Editar">✎</a>
+      <form method="post" action="{{ url_for('certificados.servidor_apagar', eid=e.id) }}" class="inline-form" onsubmit="return confirm('Remover {{ e.nome }} da lista?')"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn small" title="Remover">🗑</button></form>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</section>
+<p class="hint">Nome: o DNS consta do certificado (CN/SAN). Cadeia: ✓ = confiável para as CAs instaladas no servidor do portal; o número é quantos certificados o servidor envia (o certificado + subCA; se só enviar 1, falta a cadeia no Apache/nginx).</p>
+{% else %}<section class="card cert-larga"><p class="muted">Ainda não há servidores na lista.</p></section>{% endif %}
+<script>
+(() => {
+  const CSRF = (document.querySelector('meta[name=csrf]') || {}).content || '';
+  const VER = "{{ url_for('certificados.servidor_verificar', eid=0) }}".replace('/0/', '/§/');
+  document.querySelectorAll('[data-v]').forEach(b => b.onclick = async () => {
+    b.disabled = true; b.textContent = '…';
+    const r = await fetch(VER.replace('§', b.dataset.v), {method: 'POST', headers: {'X-CSRF': CSRF}});
+    const j = await r.json().catch(() => ({ok: false, erro: r.statusText}));
+    if (!j.ok) (window.PortalDialogo ? PortalDialogo.aviso(j.erro) : alert(j.erro));
+    location.reload();
+  });
+  const t = document.getElementById('selTipo'), p = document.getElementById('porta');
+  if (t) t.onchange = () => { p.value = t.selectedOptions[0].dataset.p; };
+})();
+</script>
+{% endblock %}

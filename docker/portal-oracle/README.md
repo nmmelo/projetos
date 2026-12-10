@@ -872,6 +872,29 @@ Permissões: acesso ao módulo (ver as tarefas das suas equipas e atualizar as s
 
 ---
 
+## Certificados
+
+Módulo **Certificados** (desligado por omissão: Configuração → Módulos). Guardar, exportar e vigiar certificados SSL/TLS.
+
+| Aba | O que tem |
+|---|---|
+| Certificados | Lista com Common Name/SAN, emissor, chave, validade, dias que faltam (a amarelo dentro do prazo de aviso, a vermelho expirados) e em que servidores está instalado. **Importar**: colar a chave privada, o certificado, a subCA e a CA, ou enviar ficheiros (PEM, CRT, CER/DER, KEY, PFX/P12 com password, P7B, ZIP). O portal confirma que a chave corresponde ao certificado e ordena a cadeia (certificado → subCA → CA), seja qual for a ordem em que foram colados; renovar = só o novo certificado (a chave mantém-se se for a mesma). A chave privada fica cifrada na BD. |
+| Detalhe | Ficha do certificado (Common Name, SAN, Organization, OU, Locality, State, Country, Valid From/To, Issuer, Serial, chave, SHA-256), a cadeia, `openssl x509 -text -noout` e **Descarregar**: PEM completo (`-----BEGIN RSA PRIVATE KEY-----` + certificado + subCA + CA, para Apache/nginx), chave `.key` (PKCS#1 ou PKCS#8), PFX/P12 com password (IIS, Tomcat), CRT com cadeia (sem a chave), só o certificado, só a cadeia (ca-bundle), CER (DER) e P7B. |
+| Servidores | DNS:porta de Apache, nginx, Tomcat, IIS (ou outro TLS), com SNI: o portal lê o certificado que o servidor apresenta (cadeia completa), a validade, se o nome consta do certificado, se a cadeia é confiável e quantos certificados envia; liga-o ao certificado guardado (pela impressão digital) ou guarda-o no portal. |
+| Ferramentas | SSL Checker, CSR Decoder, Certificate Decoder (com o texto do `openssl x509 -text -noout`), Certificate Key Matcher (chave ↔ certificado/CSR) e SSL Converter (PEM ↔ DER, P7B, PFX/P12, chave PKCS#1/PKCS#8). Nada do que se cola nas ferramentas é guardado. |
+
+Avisos: a tarefa agendada **Verificar certificados e servidores** (07:30, Configuração → Agendamento) lê os servidores e emite o evento *Certificado a expirar ou expirado* (um por dia e por certificado) quando faltam menos dias do que o prazo de aviso (30 por omissão, configurável por certificado e por servidor). Por omissão vai para o sininho de quem tem o módulo e por email para os destinatários padrão (SMTP → Notificações).
+
+Permissões: acesso ao módulo (ver, ferramentas, exportar sem chave), `certificados.gerir` (importar, editar, apagar), `certificados.chave` (exportar com a chave privada; registado na auditoria), `certificados.servidores`.
+
+![Certificados](docs/certificados.png)
+
+| Detalhe | Ferramentas |
+|---|---|
+| ![Certificados - detalhe](docs/certificados-detalhe.png) | ![Certificados - ferramentas](docs/certificados-ferramentas.png) |
+
+---
+
 ## Configuração → Agendamento → Eventos
 
 A página de Agendamento tem duas abas: **Geral** (estado, últimas execuções e as tarefas de cada módulo, como antes) e **Eventos**: todas as execuções das tarefas com filtros por tarefa, estado (sucesso, aviso, erro, a correr), período (24 h, 7, 30, 90 dias, todos) e texto; totais por estado, duração, origem (agendamento ou manual, com o utilizador) e a mensagem completa (expandir). Atualização automática como na Home.

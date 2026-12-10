@@ -1,0 +1,29 @@
+{% macro validade(x) -%}
+{% if x.dias is none %}<span class="muted">—</span>
+{% elif x.estado == 'expirado' %}<span class="cert-val bad" title="{{ x.not_after }}">expirou há {{ -x.dias }} d</span>
+{% elif x.estado == 'a_expirar' %}<span class="cert-val warn" title="{{ x.not_after }}">{{ x.dias }} d</span>
+{% else %}<span class="cert-val ok" title="{{ x.not_after }}">{{ x.dias }} d</span>{% endif %}
+{%- endmacro %}
+{% macro ficha(i) -%}
+<ul class="cert-ficha">
+  <li><span class="ok-ic">✓</span><b>Common Name:</b> <span translate="no">{{ i.cn or '—' }}</span></li>
+  <li><span class="ok-ic">✓</span><b>Subject Alternative Names:</b> <span translate="no">{{ i.san|join(', ') }}</span></li>
+  <li><span class="ok-ic">✓</span><b>Organization:</b> {{ i.o }}</li>
+  <li><span class="ok-ic">✓</span><b>Organization Unit:</b> {{ i.ou }}</li>
+  <li><span class="ok-ic">✓</span><b>Locality:</b> {{ i.l }}</li>
+  <li><span class="ok-ic">✓</span><b>State:</b> {{ i.st }}</li>
+  <li><span class="ok-ic">✓</span><b>Country:</b> {{ i.c }}</li>
+  {% if i.inicio is defined %}
+  <li><span class="{{ 'ok-ic' if i.valido else 'bad-ic' }}">{{ '✓' if i.valido else '✗' }}</span><b>Valid From:</b> {{ i.inicio }} UTC</li>
+  <li><span class="{{ 'ok-ic' if i.dias > 0 else 'bad-ic' }}">{{ '✓' if i.dias > 0 else '✗' }}</span><b>Valid To:</b> {{ i.fim }} UTC
+    <small class="muted">({{ i.dias }} dias)</small></li>
+  <li><span class="ok-ic">✓</span><b>Issuer:</b> <span translate="no">{{ i.emissor }}</span></li>
+  <li><span class="ok-ic">✓</span><b>Serial Number:</b> <span translate="no" class="mono">{{ i.serial }}</span></li>
+  <li><span class="ok-ic">✓</span><b>Key:</b> {{ i.chave }} · {{ i.assinatura }}{{ ' · CA' if i.ca }}{{ ' · auto-assinado' if i.auto }}</li>
+  <li><span class="ok-ic">✓</span><b>SHA-256:</b> <span translate="no" class="mono small">{{ i.sha256 }}</span></li>
+  {% else %}
+  <li><span class="ok-ic">✓</span><b>Email:</b> {{ i.email }}</li>
+  <li><span class="{{ 'ok-ic' if i.assinatura_ok else 'bad-ic' }}">{{ '✓' if i.assinatura_ok else '✗' }}</span><b>Key:</b> {{ i.chave }} · {{ i.assinatura }} · assinatura {{ 'válida' if i.assinatura_ok else 'INVÁLIDA' }}</li>
+  {% endif %}
+</ul>
+{%- endmacro %}

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Traducoes do portal para ingles. Catalogo dos textos: cada <origem> e um texto do portal (portugues).
      Alteracoes feitas no portal (Configuracao > Aparencia > Linguagem) ficam na base de dados e tem prioridade. -->
-<lingua codigo="en" nome="English" textos="2593">
+<lingua codigo="en" nome="English" textos="2656">
   <texto>
     <origem>(ainda sem diálogo: a mensagem não foi enviada)</origem>
     <traducao>(no dialogue yet: the message was not sent)</traducao>
@@ -10373,5 +10373,257 @@
   <texto>
     <origem>atrasada(s)</origem>
     <traducao>overdue</traducao>
+  </texto>
+  <texto>
+    <origem>Certificados</origem>
+    <traducao>Certificates</traducao>
+  </texto>
+  <texto>
+    <origem>Servidores</origem>
+    <traducao>Servers</traducao>
+  </texto>
+  <texto>
+    <origem>+ Importar certificado</origem>
+    <traducao>+ Import certificate</traducao>
+  </texto>
+  <texto>
+    <origem>Importar certificado</origem>
+    <traducao>Import certificate</traducao>
+  </texto>
+  <texto>
+    <origem>A expirar (≤ prazo de aviso)</origem>
+    <traducao>Expiring (≤ warning period)</traducao>
+  </texto>
+  <texto>
+    <origem>Expirados</origem>
+    <traducao>Expired</traducao>
+  </texto>
+  <texto>
+    <origem>Com chave privada</origem>
+    <traducao>With private key</traducao>
+  </texto>
+  <texto>
+    <origem>Common Name / SAN</origem>
+    <traducao>Common Name / SAN</traducao>
+  </texto>
+  <texto>
+    <origem>Emissor</origem>
+    <traducao>Issuer</traducao>
+  </texto>
+  <texto>
+    <origem>Válido até</origem>
+    <traducao>Valid until</traducao>
+  </texto>
+  <texto>
+    <origem>Restam</origem>
+    <traducao>Remaining</traducao>
+  </texto>
+  <texto>
+    <origem>Instalado em</origem>
+    <traducao>Installed on</traducao>
+  </texto>
+  <texto>
+    <origem>Chave privada</origem>
+    <traducao>Private key</traducao>
+  </texto>
+  <texto>
+    <origem>Certificado</origem>
+    <traducao>Certificate</traducao>
+  </texto>
+  <texto>
+    <origem>SubCA (intermédio; pode ter vários)</origem>
+    <traducao>SubCA (intermediate; may be several)</traducao>
+  </texto>
+  <texto>
+    <origem>CA (raiz)</origem>
+    <traducao>CA (root)</traducao>
+  </texto>
+  <texto>
+    <origem>Password (chave cifrada ou PFX)</origem>
+    <traducao>Password (encrypted key or PFX)</traducao>
+  </texto>
+  <texto>
+    <origem>Notas</origem>
+    <traducao>Notes</traducao>
+  </texto>
+  <texto>
+    <origem>Cadeia</origem>
+    <traducao>Chain</traducao>
+  </texto>
+  <texto>
+    <origem>Descarregar</origem>
+    <traducao>Download</traducao>
+  </texto>
+  <texto>
+    <origem>PEM completo (.pem)</origem>
+    <traducao>Full PEM (.pem)</traducao>
+  </texto>
+  <texto>
+    <origem>Chave privada (.key)</origem>
+    <traducao>Private key (.key)</traducao>
+  </texto>
+  <texto>
+    <origem>Formato da chave</origem>
+    <traducao>Key format</traducao>
+  </texto>
+  <texto>
+    <origem>CRT com cadeia (.crt)</origem>
+    <traducao>CRT with chain (.crt)</traducao>
+  </texto>
+  <texto>
+    <origem>Só o certificado (.crt)</origem>
+    <traducao>Certificate only (.crt)</traducao>
+  </texto>
+  <texto>
+    <origem>Só a cadeia (ca-bundle.crt)</origem>
+    <traducao>Chain only (ca-bundle.crt)</traducao>
+  </texto>
+  <texto>
+    <origem>Como usar</origem>
+    <traducao>How to use</traducao>
+  </texto>
+  <texto>
+    <origem>✎ Editar / renovar</origem>
+    <traducao>✎ Edit / renew</traducao>
+  </texto>
+  <texto>
+    <origem>Cadeia completa até à CA raiz.</origem>
+    <traducao>Complete chain up to the root CA.</traducao>
+  </texto>
+  <texto>
+    <origem>Adicionar servidor</origem>
+    <traducao>Add server</traducao>
+  </texto>
+  <texto>
+    <origem>DNS do servidor</origem>
+    <traducao>Server DNS</traducao>
+  </texto>
+  <texto>
+    <origem>Avisar (dias)</origem>
+    <traducao>Warn (days)</traducao>
+  </texto>
+  <texto>
+    <origem>⟳ Verificar todos</origem>
+    <traducao>⟳ Check all</traducao>
+  </texto>
+  <texto>
+    <origem>Certificado apresentado</origem>
+    <traducao>Presented certificate</traducao>
+  </texto>
+  <texto>
+    <origem>Guardar no portal</origem>
+    <traducao>Save in the portal</traducao>
+  </texto>
+  <texto>
+    <origem>não está guardado no portal</origem>
+    <traducao>not stored in the portal</traducao>
+  </texto>
+  <texto>
+    <origem>Descodificar</origem>
+    <traducao>Decode</traducao>
+  </texto>
+  <texto>
+    <origem>Comparar</origem>
+    <traducao>Compare</traducao>
+  </texto>
+  <texto>
+    <origem>Converter e descarregar</origem>
+    <traducao>Convert and download</traducao>
+  </texto>
+  <texto>
+    <origem>Converter para</origem>
+    <traducao>Convert to</traducao>
+  </texto>
+  <texto>
+    <origem>Password de entrada (PFX / chave cifrada)</origem>
+    <traducao>Input password (PFX / encrypted key)</traducao>
+  </texto>
+  <texto>
+    <origem>Password do PFX de saída</origem>
+    <traducao>Output PFX password</traducao>
+  </texto>
+  <texto>
+    <origem>ou colar PEM</origem>
+    <traducao>or paste PEM</traducao>
+  </texto>
+  <texto>
+    <origem>Correspondem</origem>
+    <traducao>Match</traducao>
+  </texto>
+  <texto>
+    <origem>NÃO correspondem</origem>
+    <traducao>Do NOT match</traducao>
+  </texto>
+  <texto>
+    <origem>O nome consta do certificado</origem>
+    <traducao>The name is in the certificate</traducao>
+  </texto>
+  <texto>
+    <origem>Cadeia confiável</origem>
+    <traducao>Trusted chain</traducao>
+  </texto>
+  <texto>
+    <origem>Expira</origem>
+    <traducao>Expires</traducao>
+  </texto>
+  <texto>
+    <origem>dias</origem>
+    <traducao>days</traducao>
+  </texto>
+  <texto>
+    <origem>emitido por</origem>
+    <traducao>issued by</traducao>
+  </texto>
+  <texto>
+    <origem>até</origem>
+    <traducao>until</traducao>
+  </texto>
+  <texto>
+    <origem>CA raiz</origem>
+    <traducao>root CA</traducao>
+  </texto>
+  <texto>
+    <origem>A processar…</origem>
+    <traducao>Processing…</traducao>
+  </texto>
+  <texto>
+    <origem>Descarregado</origem>
+    <traducao>Downloaded</traducao>
+  </texto>
+  <texto>
+    <origem>Verificar certificados e servidores</origem>
+    <traducao>Check certificates and servers</traducao>
+  </texto>
+  <texto>
+    <origem>Certificado a expirar ou expirado (verificação agendada)</origem>
+    <traducao>Certificate expiring or expired (scheduled check)</traducao>
+  </texto>
+  <texto>
+    <origem>A expirar</origem>
+    <traducao>Expiring</traducao>
+  </texto>
+  <texto>
+    <origem>Expirado</origem>
+    <traducao>Expired</traducao>
+  </texto>
+  <texto>
+    <origem>Importar, editar e apagar certificados</origem>
+    <traducao>Import, edit and delete certificates</traducao>
+  </texto>
+  <texto>
+    <origem>Exportar com a chave privada (PEM completo, KEY, PFX)</origem>
+    <traducao>Export with the private key (full PEM, KEY, PFX)</traducao>
+  </texto>
+  <texto>
+    <origem>Adicionar, editar, apagar e verificar servidores</origem>
+    <traducao>Add, edit, delete and check servers</traducao>
+  </texto>
+  <texto>
+    <origem>Hora da verificação diária</origem>
+    <traducao>Daily check time</traducao>
+  </texto>
+  <texto>
+    <origem>Password do PFX (vazio = sem password)</origem>
+    <traducao>PFX password (empty = no password)</traducao>
   </texto>
 </lingua>

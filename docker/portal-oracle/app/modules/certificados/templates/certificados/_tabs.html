@@ -1,0 +1,6 @@
+<div class="modulo-head"><h1>Certificados</h1>
+  {% if user.can('certificados.gerir') %}<a class="btn primary" href="{{ url_for('certificados.form') }}">+ Importar certificado</a>{% endif %}</div>
+<nav class="tabs">
+  {% for ep, r in [('certificados.lista', 'Certificados'), ('certificados.servidores', 'Servidores'), ('certificados.ferramentas', 'Ferramentas')] %}
+  <a href="{{ url_for(ep) }}" class="{{ 'on' if request.endpoint == ep or (ep == 'certificados.lista' and request.endpoint in ('certificados.detalhe', 'certificados.form')) }}">{{ r }}</a>{% endfor %}
+</nav>

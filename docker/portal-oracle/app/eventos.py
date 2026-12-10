@@ -108,6 +108,7 @@ def regras_iniciais_2() -> None:
 def regras_iniciais_3() -> None:
     """Regras do modulo Clientes (agente cliente)."""
     if store.get_setting("regras_iniciais_3"):
+        regras_iniciais_4()
         return
     base = [
         ("Cliente: erro ou aviso de um script", "portal", "clientes.notificacao", ["erro", "aviso"], None, {"modulo": True}),
@@ -119,6 +120,22 @@ def regras_iniciais_3() -> None:
         guardar_regra({"nome": nome, "canal": canal, "evento": ev, "situacoes": sit, "parametro": par,
                        "destino": dest, "ativo": True})
     store.save_settings({"regras_iniciais_3": "1"})
+    regras_iniciais_4()
+
+
+def regras_iniciais_4() -> None:
+    """Regras do modulo Certificados."""
+    if store.get_setting("regras_iniciais_4"):
+        return
+    base = [
+        ("Certificado a expirar ou expirado", "portal", "certificados.validade", ["a_expirar", "expirado", "erro"], None,
+         {"modulo": True}),
+        ("Certificado a expirar ou expirado", "email", "certificados.validade", ["a_expirar", "expirado"], None, {"padrao": True}),
+    ]
+    for nome, canal, ev, sit, par, dest in base:
+        guardar_regra({"nome": nome, "canal": canal, "evento": ev, "situacoes": sit, "parametro": par,
+                       "destino": dest, "ativo": True})
+    store.save_settings({"regras_iniciais_4": "1"})
 
 
 # ============================================================================ destinatarios

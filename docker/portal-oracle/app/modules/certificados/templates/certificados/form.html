@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Certificados · {{ 'Editar ' ~ r.nome if r.id else 'Importar' }}{% endblock %}
+{% block content %}
+{% include "certificados/_tabs.html" %}
+<form method="post" enctype="multipart/form-data" class="stack wide-form eq-form" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <section class="card">
+    <h2>{{ 'Editar ' ~ r.nome if r.id else 'Importar certificado' }}</h2>
+    <div class="grid3">
+      <label>Nome <input name="nome" value="{{ r.nome or '' }}" maxlength="150" placeholder="vazio = Common Name"></label>
+      <label>Avisar (dias antes de expirar) <input type="number" name="alerta_dias" value="{{ r.alerta_dias or '' }}" min="1" max="365" placeholder="{{ alerta }} (omissão)"></label>
+      <label>Descrição <input name="descricao" value="{{ r.descricao or '' }}" maxlength="500"></label>
+    </div>
+  </section>
+  <section class="card">
+    <h2>{{ 'Renovar / substituir' if r.id else 'Chave, certificado e cadeia' }}</h2>
+    {% if r.id %}<p class="hint">Deixe vazio para manter o atual. Para renovar basta o novo certificado (e a cadeia): se a chave for a mesma, a guardada mantém-se.</p>{% endif %}
+    <p class="hint">Cole os blocos PEM (<code>-----BEGIN ...-----</code>) ou envie ficheiros (PEM, CRT, CER/DER, KEY, PFX/P12, P7B ou um ZIP com tudo). A ordem não importa: o portal confirma que a chave corresponde ao certificado e ordena a cadeia (certificado → subCA → CA).</p>
+    <div class="grid2">
+      <label>Chave privada <textarea name="chave" rows="6" class="mono" placeholder="-----BEGIN RSA PRIVATE KEY-----&#10;...&#10;-----END RSA PRIVATE KEY-----"></textarea></label>
+      <label>Certificado <textarea name="certificado" rows="6" class="mono" placeholder="-----BEGIN CERTIFICATE-----&#10;...&#10;-----END CERTIFICATE-----"></textarea></label>
+      <label>SubCA (intermédio; pode ter vários) <textarea name="subca" rows="6" class="mono"></textarea></label>
+      <label>CA (raiz) <textarea name="ca" rows="6" class="mono"></textarea></label>
+    </div>
+    <div class="grid2">
+      <label>Ficheiros <input type="file" name="ficheiros" multiple accept=".pem,.crt,.cer,.der,.key,.pfx,.p12,.p7b,.p7c,.zip,.txt"></label>
+      <label>Password (chave cifrada ou PFX) <input type="password" name="password" autocomplete="new-password"></label>
+    </div>
+    <p class="hint">A chave privada fica cifrada na base de dados do portal; só quem tem a permissão "Exportar com a chave privada" a pode descarregar (fica registado na auditoria).</p>
+  </section>
+  <section class="card"><label>Notas <textarea name="notas" rows="3" placeholder="ex. onde está instalado, quem pediu, número do pedido à CA">{{ r.notas or '' }}</textarea></label></section>
+  <div class="buttons"><button class="primary">Guardar</button><a class="btn" href="{{ url_for('certificados.detalhe', cid=r.id) if r.id else url_for('certificados.lista') }}">Cancelar</a></div>
+</form>
+{% endblock %}

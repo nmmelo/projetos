@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% from "certificados/_macros.html" import validade, ficha %}
+{% block title %}Certificado · {{ d.nome }}{% endblock %}
+{% block content %}
+{% include "certificados/_tabs.html" %}
+<div class="eq-det-h">
+  <div><h2 class="eq-titulo">{{ d.nome }} {{ validade(d) }}</h2>
+    <div class="small muted">{{ d.descricao }}{% if d.descricao %} · {% endif %}{{ '🔑 com chave privada' if d.tem_chave else 'sem chave privada' }} · avisa {{ d.alerta }} dias antes · importado por {{ d.criado_por }} em {{ (d.criado_em or '')[:16] }}</div></div>
+  <div class="buttons">
+    {% if pode_gerir %}<a class="btn primary" href="{{ url_for('certificados.form', cid=d.id) }}">✎ Editar / renovar</a>
+    <form method="post" action="{{ url_for('certificados.apagar', cid=d.id) }}" onsubmit="return confirm('Apagar o certificado {{ d.nome }} do portal?')">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn danger">Apagar</button></form>{% endif %}
+  </div>
+</div>
+
+<div class="cert-det">
+  <div class="stack">
+    <section class="card cert-larga">
+      <h2>Certificate Information</h2>
+      {{ ficha(d.info) }}
+    </section>
+    <section class="card cert-larga">
+      <h2>Cadeia</h2>
+      <ol class="cert-cadeia">
+        <li><b translate="no">{{ d.info.cn }}</b> <small class="muted">certificado · emitido por {{ d.info.emissor_cn }} · até {{ d.info.fim[:10] }}</small></li>
+        {% for c in d.cadeia %}<li><b translate="no">{{ c.cn }}</b> <small class="muted">{{ 'CA raiz' if c.auto else 'subCA' }} · emitido por {{ c.emissor_cn }} · até {{ c.fim[:10] }}{% if c.dias < 0 %} · <span class="c-bad">EXPIRADO</span>{% endif %}</small></li>{% endfor %}
+      </ol>
+      {% for a in d.avisos_cadeia %}<p class="flash warn">{{ a }}</p>{% endfor %}
+      {% if not d.avisos_cadeia %}<p class="small"><span class="ok-ic">✓</span> Cadeia completa até à CA raiz.</p>{% endif %}
+    </section>
+    <section class="card cert-larga">
+      <details><summary><b>openssl x509 -in certificado.crt -text -noout</b></summary><pre class="cert-texto" translate="no">{{ texto }}</pre></details>
+    </section>
+    {% if d.notas %}<section class="card cert-larga"><h2>Notas</h2><div class="eq-texto">{{ d.notas }}</div></section>{% endif %}
+  </div>
+  <aside class="stack">
+    <section class="card cert-larga">
+      <h2>Descarregar</h2>
+      <form method="post" action="{{ url_for('certificados.exportar', cid=d.id) }}" class="cert-exp" id="fExp">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="formato" id="fmt">
+        <input type="hidden" name="password" id="pfxPw">
+        {% if pode_chave and d.tem_chave %}
+        <button class="btn primary" data-f="pem_completo" title="Chave privada + certificado + subCA + CA num só ficheiro">📄 PEM completo (.pem) <small>chave + certificado + subCA + CA</small></button>
+        <button class="btn" data-f="key">🔑 Chave privada (.key)</button>
+        <button class="btn" data-f="pfx" title="Para IIS / Windows / Tomcat (keystore PKCS12)">🔐 PFX / P12 (.pfx) <small>com password</small></button>
+        <label class="small">Formato da chave <select name="formato_chave">
+          <option value="tradicional">BEGIN RSA PRIVATE KEY (PKCS#1)</option><option value="pkcs8">BEGIN PRIVATE KEY (PKCS#8)</option></select></label>
+        <hr>
+        {% endif %}
+        <button class="btn" data-f="crt" title="Certificado + subCA + CA, sem a chave (Apache SSLCertificateFile / nginx ssl_certificate)">📜 CRT com cadeia (.crt) <small>certificado + subCA + CA</small></button>
+        <button class="btn" data-f="cert">📃 Só o certificado (.crt)</button>
+        <button class="btn" data-f="cadeia">⛓ Só a cadeia (ca-bundle.crt)</button>
+        <button class="btn" data-f="cer" title="Binário DER (Windows)">💾 CER / DER (.cer)</button>
+        <button class="btn" data-f="p7b">📦 PKCS#7 (.p7b)</button>
+      </form>
+      <details class="small cert-uso"><summary>Como usar</summary>
+        <p><b>Apache</b>: <code>SSLCertificateFile …/{{ 'wildcard' if d.cn.startswith('*.') else 'cert' }}.crt</code> (CRT com cadeia) e <code>SSLCertificateKeyFile …/.key</code>; ou o PEM completo nos dois.</p>
+        <p><b>nginx</b>: <code>ssl_certificate</code> = CRT com cadeia; <code>ssl_certificate_key</code> = .key.</p>
+        <p><b>Tomcat</b>: PFX como keystore (<code>certificateKeystoreType="PKCS12"</code>).</p>
+        <p><b>IIS</b>: importar o PFX (Certificados do servidor).</p>
+      </details>
+    </section>
+    <section class="card cert-larga">
+      <h2>Instalado em</h2>
+      {% if d.instalado %}<ul class="eq-lista">{% for e in d.instalado %}<li><a href="{{ url_for('certificados.servidores') }}#s{{ e.id }}"><span class="eq-l1"><b translate="no">{{ e.nome }}</b></span>
+        <span class="eq-l2 muted" translate="no">{{ e.host }}:{{ e.porta }} · verificado {{ (e.verificado_em or '')[:16] }}</span></a></li>{% endfor %}</ul>
+      {% else %}<p class="muted small">Nenhum servidor da lista apresenta este certificado. <a href="{{ url_for('certificados.servidores') }}">Servidores</a>.</p>{% endif %}
+    </section>
+  </aside>
+</div>
+<script>
+(() => {
+  const f = document.getElementById('fExp');
+  f.addEventListener('click', e => {
+    const b = e.target.closest('button[data-f]'); if (!b) return;
+    document.getElementById('fmt').value = b.dataset.f;
+    if (b.dataset.f === 'pfx') {
+      const pw = prompt(window.t ? t('Password do PFX (vazio = sem password)') : 'Password do PFX (vazio = sem password)', '');
+      if (pw === null) { e.preventDefault(); return; }
+      document.getElementById('pfxPw').value = pw;
+    } else document.getElementById('pfxPw').value = '';
+  });
+})();
+</script>
+{% endblock %}

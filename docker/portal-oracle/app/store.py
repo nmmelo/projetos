@@ -16,7 +16,7 @@ TABLES = ("settings", "oracle_dbs", "profiles", "users", "jobs", "backups", "sys
           "notification_rules", "notifications", "email_queue", "traducoes", "agendamentos",
           "agendamento_execucoes", "oracle_utilizadores", "clientes", "cliente_regras", "cliente_alarmes",
           "git_repos", "eq_equipas", "eq_membros", "eq_prioridades", "eq_estados", "eq_tarefas", "eq_participantes",
-          "eq_fases", "eq_historico")
+          "eq_fases", "eq_historico", "cert_certificados", "cert_endpoints")
 
 # Definicoes volateis (escritas pelo agente a cada poucos segundos): fora dos backups
 VOLATEIS = ("agente_estado", "sistema_metricas", "smtp_estado", "regras_iniciais", "regras_iniciais_2", "i18n_rev")
@@ -381,6 +381,53 @@ _SCHEMA = [
         por VARCHAR(64),
         tipo VARCHAR(12),
         texto TEXT
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS cert_certificados (
+        id {ID},
+        nome VARCHAR(150) NOT NULL UNIQUE,
+        descricao VARCHAR(500),
+        cert_pem TEXT NOT NULL,
+        cadeia_pem TEXT,
+        chave_enc TEXT,
+        cn VARCHAR(255),
+        san TEXT,
+        emissor VARCHAR(500),
+        serial VARCHAR(100),
+        not_before VARCHAR(19),
+        not_after VARCHAR(19),
+        fingerprint VARCHAR(100),
+        chave_tipo VARCHAR(40),
+        alerta_dias INTEGER,
+        notas TEXT,
+        aviso_em VARCHAR(10),
+        criado_em VARCHAR(19),
+        criado_por VARCHAR(64),
+        atualizado_em VARCHAR(19)
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS cert_endpoints (
+        id {ID},
+        nome VARCHAR(150) NOT NULL,
+        host VARCHAR(255) NOT NULL,
+        porta INTEGER NOT NULL DEFAULT 443,
+        tipo VARCHAR(10),
+        sni VARCHAR(255),
+        alerta_dias INTEGER,
+        notas TEXT,
+        cn VARCHAR(255),
+        san TEXT,
+        emissor VARCHAR(500),
+        serial VARCHAR(100),
+        not_before VARCHAR(19),
+        not_after VARCHAR(19),
+        fingerprint VARCHAR(100),
+        cadeia_pem TEXT,
+        confiavel INTEGER,
+        nome_ok INTEGER,
+        protocolo VARCHAR(20),
+        detalhe TEXT,
+        erro VARCHAR(500),
+        verificado_em VARCHAR(19),
+        aviso_em VARCHAR(10)
     ){SUFFIX}""",
     """CREATE TABLE IF NOT EXISTS seg_auditoria (
         id {ID},

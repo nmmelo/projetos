@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "certificados/_macros.html" import validade %}
+{% block title %}Certificados{% endblock %}
+{% block content %}
+{% include "certificados/_tabs.html" %}
+<div class="eq-kpis">
+  <div class="eq-kpi"><b>{{ kpi.total }}</b><span>Certificados</span></div>
+  <div class="eq-kpi warn"><b>{{ kpi.a_expirar }}</b><span>A expirar (≤ prazo de aviso)</span></div>
+  <div class="eq-kpi bad"><b>{{ kpi.expirados }}</b><span>Expirados</span></div>
+  <div class="eq-kpi info"><b>{{ kpi.com_chave }}</b><span>Com chave privada</span></div>
+</div>
+{% if not cs %}<section class="card cert-larga"><p class="muted">Ainda não há certificados.{% if user.can('certificados.gerir') %} <a href="{{ url_for('certificados.form') }}">Importe o primeiro</a>: a chave privada, o certificado, a subCA e a CA (colados ou em ficheiros PEM, CRT, CER, PFX, P7B ou ZIP).{% endif %}</p></section>
+{% else %}
+<section class="card cert-larga" style="padding:0">
+<table class="table eq-tab">
+  <thead><tr><th>Nome</th><th>Common Name / SAN</th><th>Emissor</th><th>Chave</th><th>Válido até</th><th>Restam</th><th>Instalado em</th></tr></thead>
+  <tbody>
+  {% for c in cs %}
+  <tr onclick="location='{{ url_for('certificados.detalhe', cid=c.id) }}'" class="{{ 'eq-atras' if c.estado == 'expirado' }}">
+    <td><a href="{{ url_for('certificados.detalhe', cid=c.id) }}"><b>{{ c.nome }}</b></a>{% if c.descricao %}<br><small class="muted">{{ c.descricao }}</small>{% endif %}</td>
+    <td translate="no">{{ c.cn }}{% if c.san_l|length > 1 %}<br><small class="muted">{{ c.san_l[:3]|join(', ') }}{% if c.san_l|length > 3 %} +{{ c.san_l|length - 3 }}{% endif %}</small>{% endif %}</td>
+    <td class="small" translate="no">{{ c.emissor.split(', O=')[0].replace('CN=', '') }}</td>
+    <td>{{ '🔑' if c.tem_chave else '—' }} <small class="muted">{{ c.chave_tipo }}</small></td>
+    <td>{{ (c.not_after or '')[:10] }}</td>
+    <td>{{ validade(c) }}</td>
+    <td>{% for e in c.instalado %}<span class="eq-chip" style="--c:#2563eb" translate="no">{{ e.nome }}</span> {% else %}<span class="muted">—</span>{% endfor %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</section>
+{% endif %}
+{% if user.can('certificados.gerir') %}
+<form method="post" action="{{ url_for('certificados.definicoes') }}" class="row-form cert-def">
+  <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <label class="inline">Avisar <input type="number" name="alerta_dias" value="{{ alerta }}" min="1" max="365" style="width:80px"> dias antes de expirar (por omissão; cada certificado/servidor pode ter o seu)</label>
+  <button class="btn">Guardar</button>
+  {% if user.can_config %}<a href="{{ url_for('portal.cfg_tarefa', tid='certificados.verificar') }}" class="small">Hora da verificação diária</a> ·
+  <a href="{{ url_for('smtp.notificacoes') }}" class="small">Quem recebe os avisos (regras do evento "Certificado a expirar")</a>{% endif %}
+</form>
+{% endif %}
+{% endblock %}
