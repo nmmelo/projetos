@@ -9,7 +9,7 @@
                          ('csr', '📝', 'CSR Decoder', 'ver o conteúdo de um pedido (CSR)'),
                          ('decoder', '📜', 'Certificate Decoder', 'openssl x509 -text -noout'),
                          ('matcher', '⚖️', 'Certificate Key Matcher', 'a chave é a do certificado / CSR?'),
-                         ('converter', '🔄', 'SSL Converter', 'PEM · DER · P7B · PFX')] %}
+                         ('converter', '🔄', 'SSL Converter', 'PEM · DER · P7B · PFX · keystore')] %}
   <button type="button" class="cert-tool{{ ' on' if tool == k }}" data-t="{{ k }}"><span class="ic">{{ ic }}</span><b>{{ n }}</b><small>{{ d }}</small></button>
   {% endfor %}
 </div>
@@ -63,12 +63,16 @@
       <label>Password de entrada (PFX / chave cifrada) <input type="password" name="password" autocomplete="new-password"></label>
     </div>
     <label>ou colar PEM <textarea name="texto" rows="5" class="mono"></textarea></label>
-    <div class="grid3">
+    <div class="grid2">
       <label>Converter para <select name="para">
         <option value="pem">PEM (chave + certificado + cadeia)</option><option value="der">DER / CER (só o certificado)</option>
         <option value="p7b">PKCS#7 / P7B (certificado + cadeia)</option><option value="pfx">PKCS#12 / PFX (chave + certificado + cadeia)</option>
+        <option value="pfx_compat">PKCS#12 / PFX compatível (3DES/SHA-1: Windows 2016, Java antigo)</option>
+        <option value="keystore_p12">Keystore Java PKCS12 (.keystore, Tomcat 8.5+)</option>
+        <option value="keystore_jks">Keystore Java JKS (.keystore, Tomcat antigo)</option>
         <option value="key">Só a chave privada (.key)</option></select></label>
-      <label>Password do PFX de saída <input type="password" name="password_saida" autocomplete="new-password"></label>
+      <label>Password do PFX / keystore de saída <input type="password" name="password_saida" autocomplete="new-password"></label>
+      <label>Alias (keystore) <input name="alias" value="tomcat" maxlength="64"></label>
       <label>Formato da chave <select name="formato_chave"><option value="tradicional">BEGIN RSA PRIVATE KEY</option><option value="pkcs8">BEGIN PRIVATE KEY (PKCS#8)</option></select></label>
     </div>
     <div class="buttons"><button class="primary">Converter e descarregar</button></div>

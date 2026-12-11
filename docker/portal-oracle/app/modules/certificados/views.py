@@ -103,14 +103,16 @@ def detalhe(cid):
 def exportar(cid):
     r = certs.obter(cid, segredos=True) or abort(404)
     fmt = request.form.get("formato") or "crt"
-    if fmt in ("pem_completo", "key", "pfx") and not g.user.can("certificados.chave"):
+    if fmt in ("pem_completo", "key", "pfx", "keystore") and not g.user.can("certificados.chave"):
         abort(403)
     try:
-        dados, nome, mime = certs.exportar(r, fmt, request.form.get("password") or "", request.form.get("formato_chave") or "tradicional")
+        dados, nome, mime = certs.exportar(r, fmt, request.form.get("password") or "", request.form.get("formato_chave") or "tradicional",
+                                           compat=request.form.get("compat") == "1", alias=request.form.get("alias") or "tomcat",
+                                           tipo_ks=request.form.get("tipo_ks") or "PKCS12")
     except certs.ErroCert as exc:
         flash(str(exc), "error")
         return redirect(url_for("certificados.detalhe", cid=cid))
-    if fmt in ("pem_completo", "key", "pfx"):
+    if fmt in ("pem_completo", "key", "pfx", "keystore"):
         seguranca.auditar("certificados.chave", "ok", request.remote_addr or "", g.user.username,
                           f"exportou {fmt} do certificado #{cid} {r['nome']}"[:200], request.path)
     return _download(dados, request.form.get("nome_ficheiro") or nome, mime)
@@ -244,7 +246,8 @@ def ferramentas_converter():
     blobs.append((request.form.get("texto") or "").encode())
     try:
         out, nome, mime = certs.ferramenta_converter(blobs, request.form.get("password") or "", request.form.get("para") or "pem",
-                                                     request.form.get("password_saida") or "", request.form.get("formato_chave") or "tradicional")
+                                                     request.form.get("password_saida") or "", request.form.get("formato_chave") or "tradicional",
+                                                     request.form.get("alias") or "tomcat")
     except (certs.ErroCert, ValueError) as exc:
         return _json_erro(exc)
     return _download(out, nome, mime)

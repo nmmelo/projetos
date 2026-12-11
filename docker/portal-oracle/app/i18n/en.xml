@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Traducoes do portal para ingles. Catalogo dos textos: cada <origem> e um texto do portal (portugues).
      Alteracoes feitas no portal (Configuracao > Aparencia > Linguagem) ficam na base de dados e tem prioridade. -->
-<lingua codigo="en" nome="English" textos="2676">
+<lingua codigo="en" nome="English" textos="2686">
   <texto>
     <origem>(ainda sem diálogo: a mensagem não foi enviada)</origem>
     <traducao>(no dialogue yet: the message was not sent)</traducao>
@@ -10705,5 +10705,45 @@
   <texto>
     <origem>Procurar (nome, DNS, CN, emissor, thumbprint…)</origem>
     <traducao>Search (name, DNS, CN, issuer, thumbprint…)</traducao>
+  </texto>
+  <texto>
+    <origem>Keystore Java (.keystore)</origem>
+    <traducao>Java keystore (.keystore)</traducao>
+  </texto>
+  <texto>
+    <origem>Tomcat · PKCS12 ou JKS</origem>
+    <traducao>Tomcat · PKCS12 or JKS</traducao>
+  </texto>
+  <texto>
+    <origem>IIS / Windows, com password</origem>
+    <traducao>IIS / Windows, with password</traducao>
+  </texto>
+  <texto>
+    <origem>PFX / keystore</origem>
+    <traducao>PFX / keystore</traducao>
+  </texto>
+  <texto>
+    <origem>Alias</origem>
+    <traducao>Alias</traducao>
+  </texto>
+  <texto>
+    <origem>PFX compatível (3DES/SHA-1: Windows Server 2016, Java antigo)</origem>
+    <traducao>Compatible PFX (3DES/SHA-1: Windows Server 2016, old Java)</traducao>
+  </texto>
+  <texto>
+    <origem>Indique a password do keystore (pelo menos 6 caracteres).</origem>
+    <traducao>Enter the keystore password (at least 6 characters).</traducao>
+  </texto>
+  <texto>
+    <origem>PFX sem password?</origem>
+    <traducao>PFX without password?</traducao>
+  </texto>
+  <texto>
+    <origem>Alias (keystore)</origem>
+    <traducao>Alias (keystore)</traducao>
+  </texto>
+  <texto>
+    <origem>Password do PFX / keystore de saída</origem>
+    <traducao>Output PFX / keystore password</traducao>
   </texto>
 </lingua>

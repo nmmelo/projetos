@@ -13,6 +13,7 @@
   </div>
 </div>
 
+{% set base = (d.cn or d.nome).replace('*.', 'wildcard.').replace('*', 'wildcard') %}
 <div class="cert-det">
   <div class="stack">
     <section class="card cert-larga">
@@ -32,7 +33,6 @@
       <h2>IIS / Windows (Ansible)</h2>
       <p class="small">Thumbprint = <code>certificate_hash</code>: <b class="mono" translate="no">{{ d.info.thumbprint }}</b> {{ copiar(d.info.thumbprint) }}
         {% for e in d.instalado %}<br><span class="muted">Instalado em {{ e.nomes|join(', ') }}.</span>{% endfor %}</p>
-      {% set base = (d.cn or d.nome).replace('*.', 'wildcard.').replace('*', 'wildcard') %}
       {% set yml %}- name: Importar o certificado (PFX) no LocalMachine\My
   ansible.windows.win_certificate_store:
     path: 'C:\Temp\{{ base }}.pfx'
@@ -65,11 +65,18 @@
       <h2>Descarregar</h2>
       <form method="post" action="{{ url_for('certificados.exportar', cid=d.id) }}" class="cert-exp" id="fExp">
         <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="formato" id="fmt">
-        <input type="hidden" name="password" id="pfxPw">
         {% if pode_chave and d.tem_chave %}
         <button class="btn primary" data-f="pem_completo" title="Chave privada + certificado + subCA + CA num só ficheiro">📄 PEM completo (.pem) <small>chave + certificado + subCA + CA</small></button>
         <button class="btn" data-f="key">🔑 Chave privada (.key)</button>
-        <button class="btn" data-f="pfx" title="Para IIS / Windows / Tomcat (keystore PKCS12)">🔐 PFX / P12 (.pfx) <small>com password</small></button>
+        <button class="btn" data-f="pfx" title="Para IIS / Windows">🔐 PFX / P12 (.pfx) <small>IIS / Windows, com password</small></button>
+        <button class="btn" data-f="keystore" title="Keystore Java para o Tomcat">☕ Keystore Java (.keystore) <small>Tomcat · PKCS12 ou JKS</small></button>
+        <fieldset class="cert-opc">
+          <legend class="small">PFX / keystore</legend>
+          <label class="small">Password <input type="password" name="password" id="pfxPw" autocomplete="new-password" placeholder="obrigatória no keystore (≥ 6)"></label>
+          <label class="small">Keystore <select name="tipo_ks"><option value="PKCS12">PKCS12 (Tomcat 8.5+, Java 8u60+)</option><option value="JKS">JKS (Tomcat / Java antigos)</option></select></label>
+          <label class="small">Alias <input name="alias" value="tomcat" maxlength="64" translate="no"></label>
+          <label class="small inline"><input type="checkbox" name="compat" value="1"> PFX compatível (3DES/SHA-1: Windows Server 2016, Java antigo)</label>
+        </fieldset>
         <label class="small">Formato da chave <select name="formato_chave">
           <option value="tradicional">BEGIN RSA PRIVATE KEY (PKCS#1)</option><option value="pkcs8">BEGIN PRIVATE KEY (PKCS#8)</option></select></label>
         <hr>
@@ -83,7 +90,17 @@
       <details class="small cert-uso"><summary>Como usar</summary>
         <p><b>Apache</b>: <code>SSLCertificateFile …/{{ 'wildcard' if d.cn.startswith('*.') else 'cert' }}.crt</code> (CRT com cadeia) e <code>SSLCertificateKeyFile …/.key</code>; ou o PEM completo nos dois.</p>
         <p><b>nginx</b>: <code>ssl_certificate</code> = CRT com cadeia; <code>ssl_certificate_key</code> = .key.</p>
-        <p><b>Tomcat</b>: PFX como keystore (<code>certificateKeystoreType="PKCS12"</code>).</p>
+        <p><b>Tomcat</b> (<code>conf/server.xml</code>): keystore Java, com a mesma password e o alias indicados:</p>
+        <pre class="cert-texto" translate="no">&lt;Connector port="8443" protocol="org.apache.coyote.http11.Http11NioProtocol"
+           SSLEnabled="true" scheme="https" secure="true"&gt;
+  &lt;SSLHostConfig&gt;
+    &lt;Certificate certificateKeystoreFile="conf/{{ base }}.keystore"
+                 certificateKeystoreType="PKCS12"  &lt;!-- ou JKS --&gt;
+                 certificateKeystorePassword="********"
+                 certificateKeyAlias="tomcat" /&gt;
+  &lt;/SSLHostConfig&gt;
+&lt;/Connector&gt;</pre>
+        <p class="muted">Tomcat 7/8.0: <code>keystoreFile</code>, <code>keystorePass</code>, <code>keystoreType</code> e <code>keyAlias</code> no próprio Connector.</p>
         <p><b>IIS</b>: importar o PFX (Certificados do servidor).</p>
       </details>
     </section>
@@ -101,11 +118,13 @@
   f.addEventListener('click', e => {
     const b = e.target.closest('button[data-f]'); if (!b) return;
     document.getElementById('fmt').value = b.dataset.f;
-    if (b.dataset.f === 'pfx') {
-      const pw = prompt(window.t ? t('Password do PFX (vazio = sem password)') : 'Password do PFX (vazio = sem password)', '');
-      if (pw === null) { e.preventDefault(); return; }
-      document.getElementById('pfxPw').value = pw;
-    } else document.getElementById('pfxPw').value = '';
+    const pw = document.getElementById('pfxPw'), T = s => (window.t ? t(s) : s);
+    if (b.dataset.f === 'keystore' && pw.value.length < 6) {
+      e.preventDefault(); pw.focus();
+      (window.PortalDialogo ? PortalDialogo.aviso(T('Indique a password do keystore (pelo menos 6 caracteres).')) : alert(T('Indique a password do keystore (pelo menos 6 caracteres).')));
+      return;
+    }
+    if (b.dataset.f === 'pfx' && !pw.value && !confirm(T('PFX sem password?'))) { e.preventDefault(); pw.focus(); }
   });
 })();
 </script>

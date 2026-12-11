@@ -284,7 +284,51 @@ def chave_pem(chave, formato: str = "tradicional") -> str:
     return chave.private_bytes(serialization.Encoding.PEM, fmt, serialization.NoEncryption()).decode()
 
 
-def exportar(r: dict, formato: str, password: str = "", formato_chave: str = "tradicional") -> tuple[bytes, str, str]:
+def _cifra_p12(password: str, compat: bool):
+    """Cifra do PKCS#12: moderna (AES-256) ou compativel (3DES/SHA-1: Windows Server 2016, Java 8 antigo)."""
+    if not password:
+        return serialization.NoEncryption()
+    if not compat:
+        return serialization.BestAvailableEncryption(password.encode())
+    return (serialization.PrivateFormat.PKCS12.encryption_builder().kdf_rounds(50000)
+            .key_cert_algorithm(pkcs12.PBES.PBESv1SHA1And3KeyTripleDESCBC).hmac_hash(hashes.SHA1()).build(password.encode()))
+
+
+def keystore(chave, folha, cadeia: list, password: str, alias: str = "tomcat", tipo: str = "PKCS12") -> bytes:
+    """Keystore Java para o Tomcat: PKCS12 (Java 8u60+, keystoreType="PKCS12") ou JKS (pelo keytool do servidor)."""
+    if len(password) < 6:
+        raise ErroCert("A password do keystore tem de ter pelo menos 6 caracteres (exigência do Java).")
+    alias = re.sub(r"[^A-Za-z0-9._-]", "", alias or "tomcat")[:64] or "tomcat"
+    p12 = pkcs12.serialize_key_and_certificates(alias.encode(), chave, folha, cadeia or None, _cifra_p12(password, True))
+    if tipo.upper() != "JKS":
+        return p12
+    kt = shutil.which("keytool")
+    if not kt:
+        raise ErroCert("Para JKS é preciso o keytool (Java) no servidor do portal (ex. apt install default-jre-headless). "
+                       "Use o formato PKCS12: o Tomcat 8.5+ lê-o com keystoreType=\"PKCS12\".")
+    import os
+    import tempfile
+    d = tempfile.mkdtemp(prefix="portal-ks-")
+    try:
+        src, dst = os.path.join(d, "in.p12"), os.path.join(d, "out.jks")
+        fd = os.open(src, os.O_WRONLY | os.O_CREAT, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(p12)
+        env = {**os.environ, "PORTAL_KS_PW": password}
+        p = subprocess.run([kt, "-importkeystore", "-noprompt", "-srckeystore", src, "-srcstoretype", "PKCS12",
+                            "-srcstorepass:env", "PORTAL_KS_PW", "-destkeystore", dst, "-deststoretype", "JKS",
+                            "-deststorepass:env", "PORTAL_KS_PW", "-destkeypass:env", "PORTAL_KS_PW",
+                            "-srcalias", alias, "-destalias", alias], capture_output=True, text=True, timeout=60, env=env)
+        if p.returncode != 0 or not os.path.exists(dst):
+            raise ErroCert("keytool: " + (p.stderr or p.stdout).strip()[-400:])
+        with open(dst, "rb") as f:
+            return f.read()
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def exportar(r: dict, formato: str, password: str = "", formato_chave: str = "tradicional", compat: bool = False,
+             alias: str = "tomcat", tipo_ks: str = "PKCS12") -> tuple[bytes, str, str]:
     """(dados, nome do ficheiro, mimetype). r = registo da BD com segredos."""
     folha = x509.load_pem_x509_certificate(_b(r["cert_pem"]))
     cadeia = ler(r["cadeia_pem"] or "")["certs"] if r.get("cadeia_pem") else []
@@ -314,9 +358,13 @@ def exportar(r: dict, formato: str, password: str = "", formato_chave: str = "tr
     if formato == "pfx":
         if not chave:
             raise ErroCert("Para PFX/P12 é preciso a chave privada.")
-        enc = (serialization.BestAvailableEncryption(password.encode()) if password else serialization.NoEncryption())
-        dados = pkcs12.serialize_key_and_certificates((r["nome"] or base).encode(), chave, folha, cadeia or None, enc)
+        dados = pkcs12.serialize_key_and_certificates((r["nome"] or base).encode(), chave, folha, cadeia or None,
+                                                      _cifra_p12(password, compat))
         return dados, f"{base}.pfx", "application/x-pkcs12"
+    if formato == "keystore":
+        if not chave:
+            raise ErroCert("Para o keystore é preciso a chave privada.")
+        return keystore(chave, folha, cadeia, password, alias, tipo_ks), f"{base}.keystore", "application/octet-stream"
     raise ErroCert("Formato desconhecido.")
 
 
@@ -853,7 +901,7 @@ def ferramenta_matcher(texto_a: str, texto_b: str, password: str = "") -> dict:
 
 
 def ferramenta_converter(blobs: list, password: str, para: str, password_saida: str = "",
-                         formato_chave: str = "tradicional") -> tuple[bytes, str, str]:
+                         formato_chave: str = "tradicional", alias: str = "tomcat") -> tuple[bytes, str, str]:
     d = {"certs": [], "chaves": []}
     for b in blobs:
         if _b(b).strip():
@@ -882,6 +930,16 @@ def ferramenta_converter(blobs: list, password: str, para: str, password_saida: 
         enc = serialization.BestAvailableEncryption(password_saida.encode()) if password_saida else serialization.NoEncryption()
         return (pkcs12.serialize_key_and_certificates(b"certificado", chave, folha, cadeia or None, enc), "convertido.pfx",
                 "application/x-pkcs12")
+    if para in ("keystore_p12", "keystore_jks"):
+        if not (chave and folha):
+            raise ErroCert("Para o keystore são precisos a chave privada e o certificado.")
+        return (keystore(chave, folha, cadeia, password_saida, alias, "JKS" if para == "keystore_jks" else "PKCS12"),
+                "convertido.keystore", "application/octet-stream")
+    if para == "pfx_compat":
+        if not (chave and folha):
+            raise ErroCert("Para PFX/P12 são precisos a chave privada e o certificado.")
+        return (pkcs12.serialize_key_and_certificates(b"certificado", chave, folha, cadeia or None, _cifra_p12(password_saida, True)),
+                "convertido.pfx", "application/x-pkcs12")
     if para == "key":
         if not chave:
             raise ErroCert("Não há chave privada.")

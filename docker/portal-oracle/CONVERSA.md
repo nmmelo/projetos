@@ -915,3 +915,10 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** O `certificate_hash` do IIS é o thumbprint: SHA-1 do certificado em hexadecimal sem `:` (o mesmo que `openssl x509 -noout -fingerprint -sha1` sem os `:`). Passa a aparecer na ficha do certificado (com botão copiar), na lista de certificados, na lista de servidores (o certificado que cada servidor apresenta — o atual, a trocar) e no detalhe de cada alias. Na página do certificado há um bloco "IIS / Windows (Ansible)" com `win_certificate_store` (importar o PFX em LocalMachine\My) e `win_iis_webbinding` com o `certificate_hash` já preenchido. A procura de servidores aceita o thumbprint, com ou sem `:`.
 
+## 98. Certificados: .keystore para o Tomcat
+
+**Pergunta:**
+> falta também o .keystore para os servidores que tenham o tomcat.
+
+**Resposta:** Novo "Keystore Java (.keystore)" no Descarregar (e no SSL Converter): chave + certificado + cadeia numa entrada `PrivateKeyEntry` com alias (por omissão `tomcat`) e password (mínimo 6 caracteres). Tipo **PKCS12** (Tomcat 8.5+ / Java 8u60+, `certificateKeystoreType="PKCS12"`) ou **JKS** (Tomcat/Java antigos), este feito pelo `keytool` do servidor do portal (`apt install default-jre-headless` se faltar). O PKCS12 usa cifra compatível (3DES/SHA-1) para os Java antigos; a mesma opção existe agora no PFX ("PFX compatível", para Windows Server 2016). "Como usar" mostra o `<Connector>`/`<SSLHostConfig>` do `server.xml`. Exportar o keystore conta como exportar a chave privada (permissão e auditoria).
+

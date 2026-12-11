@@ -1490,3 +1490,6 @@ section.cert-larga + .eq-filtros { margin-top: 14px; }
 .cert-copiar { border: 1px solid var(--line); background: var(--card); color: var(--muted); border-radius: 4px; cursor: pointer; font-size: 11px; padding: 0 5px; line-height: 16px; vertical-align: middle; }
 .cert-copiar:hover { color: var(--accent); border-color: var(--accent); }
 .gl-cmds .cert-copiar { position: absolute; top: 8px; right: 8px; font-size: 13px; padding: 2px 8px; }
+.cert-opc { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px 10px; display: flex; flex-direction: column; gap: 6px; margin: 0; }
+.cert-opc legend { padding: 0 4px; color: var(--muted); }
+.cert-opc input:not([type=checkbox]), .cert-opc select { width: 100%; }
