@@ -4,3 +4,12 @@
   {% for ep, r in [('certificados.lista', 'Certificados'), ('certificados.servidores', 'Servidores'), ('certificados.ferramentas', 'Ferramentas')] %}
   <a href="{{ url_for(ep) }}" class="{{ 'on' if request.endpoint == ep or (ep == 'certificados.lista' and request.endpoint in ('certificados.detalhe', 'certificados.form')) }}">{{ r }}</a>{% endfor %}
 </nav>
+<script>
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-copiar]'); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const ok = () => { const t = b.textContent; b.textContent = '✓'; setTimeout(() => b.textContent = t, 1200); };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(b.dataset.copiar).then(ok);
+  else { const a = document.createElement('textarea'); a.value = b.dataset.copiar; document.body.appendChild(a); a.select(); document.execCommand('copy'); a.remove(); ok(); }
+});
+</script>

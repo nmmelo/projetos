@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Traducoes do portal para ingles. Catalogo dos textos: cada <origem> e um texto do portal (portugues).
      Alteracoes feitas no portal (Configuracao > Aparencia > Linguagem) ficam na base de dados e tem prioridade. -->
-<lingua codigo="en" nome="English" textos="2672">
+<lingua codigo="en" nome="English" textos="2676">
   <texto>
     <origem>(ainda sem diálogo: a mensagem não foi enviada)</origem>
     <traducao>(no dialogue yet: the message was not sent)</traducao>
@@ -10689,5 +10689,21 @@
   <texto>
     <origem>o nome não consta do certificado apresentado</origem>
     <traducao>the name is not in the presented certificate</traducao>
+  </texto>
+  <texto>
+    <origem>IIS / Windows (Ansible)</origem>
+    <traducao>IIS / Windows (Ansible)</traducao>
+  </texto>
+  <texto>
+    <origem>Chave · thumbprint</origem>
+    <traducao>Key · thumbprint</traducao>
+  </texto>
+  <texto>
+    <origem>= certificate_hash do IIS</origem>
+    <traducao>= IIS certificate_hash</traducao>
+  </texto>
+  <texto>
+    <origem>Procurar (nome, DNS, CN, emissor, thumbprint…)</origem>
+    <traducao>Search (name, DNS, CN, issuer, thumbprint…)</traducao>
   </texto>
 </lingua>

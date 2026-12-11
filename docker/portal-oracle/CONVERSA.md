@@ -908,3 +908,10 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** Campo **DNS alternativos (alias)** no servidor (um por linha ou separados por vírgula; até 50). Na verificação, cada alias é lido pelo próprio nome com SNI = alias: guarda o certificado apresentado, a validade, se o nome consta do certificado (CN/SAN) e se é o mesmo certificado do DNS principal. Na lista aparecem como etiquetas por baixo do servidor (✓ ok, ! a expirar, ✗ erro ou nome em falta, ≠ certificado diferente), com o detalhe ao passar o rato. O filtro por domínio e a procura incluem os aliases; o "Instalado em" de cada certificado mostra os nomes onde está; a verificação diária avisa também dos aliases com problema. Colunas `aliases` e `aliases_res` acrescentadas a `cert_endpoints`.
 
+## 97. Certificados: thumbprint (certificate_hash do IIS) para o Ansible
+
+**Pergunta:**
+> preciso também de saber do `certificate_hash` para depois conseguir através do ansible encontrar e trocar (win_iis_webbinding ... certificate_hash: "{{ certificate_hash }}")
+
+**Resposta:** O `certificate_hash` do IIS é o thumbprint: SHA-1 do certificado em hexadecimal sem `:` (o mesmo que `openssl x509 -noout -fingerprint -sha1` sem os `:`). Passa a aparecer na ficha do certificado (com botão copiar), na lista de certificados, na lista de servidores (o certificado que cada servidor apresenta — o atual, a trocar) e no detalhe de cada alias. Na página do certificado há um bloco "IIS / Windows (Ansible)" com `win_certificate_store` (importar o PFX em LocalMachine\My) e `win_iis_webbinding` com o `certificate_hash` já preenchido. A procura de servidores aceita o thumbprint, com ou sem `:`.
+

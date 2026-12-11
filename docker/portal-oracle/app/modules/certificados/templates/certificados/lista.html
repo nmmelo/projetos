@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "certificados/_macros.html" import validade %}
+{% from "certificados/_macros.html" import validade, copiar %}
 {% block title %}Certificados{% endblock %}
 {% block content %}
 {% include "certificados/_tabs.html" %}
@@ -13,14 +13,15 @@
 {% else %}
 <section class="card cert-larga" style="padding:0">
 <table class="table eq-tab">
-  <thead><tr><th>Nome</th><th>Common Name / SAN</th><th>Emissor</th><th>Chave</th><th>Válido até</th><th>Restam</th><th>Instalado em</th></tr></thead>
+  <thead><tr><th>Nome</th><th>Common Name / SAN</th><th>Emissor</th><th>Chave · thumbprint</th><th>Válido até</th><th>Restam</th><th>Instalado em</th></tr></thead>
   <tbody>
   {% for c in cs %}
   <tr onclick="location='{{ url_for('certificados.detalhe', cid=c.id) }}'" class="{{ 'eq-atras' if c.estado == 'expirado' }}">
     <td><a href="{{ url_for('certificados.detalhe', cid=c.id) }}"><b>{{ c.nome }}</b></a>{% if c.descricao %}<br><small class="muted">{{ c.descricao }}</small>{% endif %}</td>
     <td translate="no">{{ c.cn }}{% if c.san_l|length > 1 %}<br><small class="muted">{{ c.san_l[:3]|join(', ') }}{% if c.san_l|length > 3 %} +{{ c.san_l|length - 3 }}{% endif %}</small>{% endif %}</td>
     <td class="small" translate="no">{{ c.emissor.split(', O=')[0].replace('CN=', '') }}</td>
-    <td>{{ '🔑' if c.tem_chave else '—' }} <small class="muted">{{ c.chave_tipo }}</small></td>
+    <td>{{ '🔑' if c.tem_chave else '—' }} <small class="muted">{{ c.chave_tipo }}</small>
+      <br><small class="mono muted" translate="no" title="Thumbprint SHA-1 (certificate_hash do IIS): {{ c.thumbprint }}">{{ c.thumbprint[:12] }}…</small> {{ copiar(c.thumbprint) }}</td>
     <td>{{ (c.not_after or '')[:10] }}</td>
     <td>{{ validade(c) }}</td>
     <td>{% for e in c.instalado %}<span class="eq-chip" style="--c:#2563eb" translate="no">{{ e.nome }}</span> {% else %}<span class="muted">—</span>{% endfor %}</td>

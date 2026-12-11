@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "certificados/_macros.html" import validade, ficha %}
+{% from "certificados/_macros.html" import validade, ficha, copiar %}
 {% block title %}Certificado · {{ d.nome }}{% endblock %}
 {% block content %}
 {% include "certificados/_tabs.html" %}
@@ -27,6 +27,33 @@
       </ol>
       {% for a in d.avisos_cadeia %}<p class="flash warn">{{ a }}</p>{% endfor %}
       {% if not d.avisos_cadeia %}<p class="small"><span class="ok-ic">✓</span> Cadeia completa até à CA raiz.</p>{% endif %}
+    </section>
+    <section class="card cert-larga">
+      <h2>IIS / Windows (Ansible)</h2>
+      <p class="small">Thumbprint = <code>certificate_hash</code>: <b class="mono" translate="no">{{ d.info.thumbprint }}</b> {{ copiar(d.info.thumbprint) }}
+        {% for e in d.instalado %}<br><span class="muted">Instalado em {{ e.nomes|join(', ') }}.</span>{% endfor %}</p>
+      {% set base = (d.cn or d.nome).replace('*.', 'wildcard.').replace('*', 'wildcard') %}
+      {% set yml %}- name: Importar o certificado (PFX) no LocalMachine\My
+  ansible.windows.win_certificate_store:
+    path: 'C:\Temp\{{ base }}.pfx'
+    password: "{{ '{{' }} pfx_password {{ '}}' }}"
+    store_location: LocalMachine
+    store_name: My
+    key_storage: machine
+    state: present
+
+- name: Binding HTTPS do IIS com o certificado {{ d.cn }}
+  win_iis_webbinding:
+    name: Default Web Site
+    protocol: 'https'
+    port: '443'
+    state: 'present'
+    certificate_hash: "{{ '{{' }} certificate_hash {{ '}}' }}"   # {{ d.info.thumbprint }}
+    certificate_store_name: My
+  vars:
+    certificate_hash: '{{ d.info.thumbprint }}'{% endset %}
+      <div class="gl-cmds"><pre translate="no">{{ yml }}</pre>{{ copiar(yml) }}</div>
+      <p class="hint">Para trocar: o thumbprint do certificado atual de cada servidor está na aba Servidores (coluna "Certificado apresentado"). Com <code>win_certificate_store</code> e <code>state: absent</code> + <code>thumbprint</code> remove-se o antigo.</p>
     </section>
     <section class="card cert-larga">
       <details><summary><b>openssl x509 -in certificado.crt -text -noout</b></summary><pre class="cert-texto" translate="no">{{ texto }}</pre></details>

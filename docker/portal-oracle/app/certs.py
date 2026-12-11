@@ -164,6 +164,7 @@ def info(c: x509.Certificate) -> dict:
             "inicio": nb.strftime("%Y-%m-%d %H:%M"), "fim": na.strftime("%Y-%m-%d %H:%M"), "dias": dias,
             "valido": nb <= agora() <= na, "serial": format(c.serial_number, "x"),
             "sha256": c.fingerprint(hashes.SHA256()).hex(":").upper(), "sha1": c.fingerprint(hashes.SHA1()).hex(":").upper(),
+            "thumbprint": c.fingerprint(hashes.SHA1()).hex().upper(),
             "chave": tipo_chave(c.public_key()), "assinatura": sig, "ca": e_ca(c), "auto": c.issuer == c.subject,
             "versao": c.version.name}
 
@@ -201,6 +202,17 @@ def texto_openssl(pem: str, tipo: str = "x509") -> str:
         linhas.append(f"            {e.oid._name}{' (critical)' if e.critical else ''}:")
         linhas.append(f"                {e.value}")
     return "\n".join(linhas)
+
+
+def thumbprint_pem(texto: str | None) -> str:
+    """Thumbprint (SHA-1, hexadecimal sem ':') do primeiro certificado: o certificate_hash do IIS / Windows."""
+    m = PEM_CERT_RE.search(_b(texto or ""))
+    if not m:
+        return ""
+    try:
+        return x509.load_pem_x509_certificate(m.group(0)).fingerprint(hashes.SHA1()).hex().upper()
+    except ValueError:
+        return ""
 
 
 def pem(c: x509.Certificate) -> str:
@@ -315,6 +327,7 @@ def listar() -> list[dict]:
         eps = t.all("SELECT id, nome, host, porta, fingerprint, aliases_res, verificado_em FROM cert_endpoints")
     padrao = alerta_padrao()
     for r in rs:
+        r["thumbprint"] = thumbprint_pem(r.get("cert_pem"))
         _calc(r, padrao)
         r["instalado"] = instalado_em(r["fingerprint"], eps)
     return rs
@@ -504,6 +517,7 @@ def listar_endpoints(filtros: dict | None = None) -> list[dict]:
     for e in es:
         _calc_ep(e, padrao)
         e["certificado"] = cs.get(e["fingerprint"]) if e["fingerprint"] else None
+        e["thumbprint"] = thumbprint_pem(e.get("cadeia_pem"))
         e["dominio"] = dominio(e["host"])
         e["dominios"] = {e["dominio"]} | {dominio(a) for a in e["aliases_l"]}
         e["grupo"] = e.get("grupo") or ""
@@ -516,7 +530,9 @@ def listar_endpoints(filtros: dict | None = None) -> list[dict]:
         es = [e for e in es if e["estado"] == f["estado"] or e["estado_pior"] == f["estado"]]
     if f.get("q"):
         q = f["q"].lower()
-        es = [e for e in es if q in " ".join(str(e.get(k) or "") for k in ("nome", "host", "cn", "san", "emissor", "grupo", "notas", "aliases")).lower()]
+        es = [e for e in es if q in " ".join(str(e.get(k) or "") for k in ("nome", "host", "cn", "san", "emissor", "grupo", "notas", "aliases",
+                                                                       "thumbprint", "aliases_res")).lower()
+              or q.replace(":", "").replace(" ", "") == e["thumbprint"].lower()]
     return es
 
 
@@ -729,7 +745,7 @@ def verificar_endpoint(eid: int) -> dict:
             x = {"nome": a, "erro": ra["erro"][:300], "verificado_em": store.now()}
             if not ra["erro"]:
                 ia = info(ra["certs"][0])
-                x.update(cn=ia["cn"], not_after=ia["fim"].replace(" ", "T") + ":00", fingerprint=ia["sha256"],
+                x.update(cn=ia["cn"], not_after=ia["fim"].replace(" ", "T") + ":00", fingerprint=ia["sha256"], thumbprint=ia["thumbprint"],
                          nome_ok=bool(ra["nome_ok"]), confiavel=bool(ra["confiavel"]), emissor=ia["emissor_cn"])
             res.append(x)
         d["aliases_res"] = json.dumps(res)

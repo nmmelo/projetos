@@ -20,10 +20,16 @@
   <li><span class="ok-ic">✓</span><b>Issuer:</b> <span translate="no">{{ i.emissor }}</span></li>
   <li><span class="ok-ic">✓</span><b>Serial Number:</b> <span translate="no" class="mono">{{ i.serial }}</span></li>
   <li><span class="ok-ic">✓</span><b>Key:</b> {{ i.chave }} · {{ i.assinatura }}{{ ' · CA' if i.ca }}{{ ' · auto-assinado' if i.auto }}</li>
+  <li><span class="ok-ic">✓</span><b>Thumbprint (SHA-1):</b> <span translate="no" class="mono">{{ i.thumbprint }}</span> {{ copiar(i.thumbprint) }}
+    <small class="muted">= certificate_hash do IIS</small></li>
   <li><span class="ok-ic">✓</span><b>SHA-256:</b> <span translate="no" class="mono small">{{ i.sha256 }}</span></li>
   {% else %}
   <li><span class="ok-ic">✓</span><b>Email:</b> {{ i.email }}</li>
   <li><span class="{{ 'ok-ic' if i.assinatura_ok else 'bad-ic' }}">{{ '✓' if i.assinatura_ok else '✗' }}</span><b>Key:</b> {{ i.chave }} · {{ i.assinatura }} · assinatura {{ 'válida' if i.assinatura_ok else 'INVÁLIDA' }}</li>
   {% endif %}
 </ul>
+{%- endmacro %}
+
+{% macro copiar(t) -%}
+<button type="button" class="cert-copiar" data-copiar="{{ t }}" title="Copiar" aria-label="Copiar">⧉</button>
 {%- endmacro %}

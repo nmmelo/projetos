@@ -1487,3 +1487,6 @@ section.cert-larga + .eq-filtros { margin-top: 14px; }
 .cert-alias.expirado, .cert-alias.erro { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
 .cert-alias-f { grid-column: span 2; }
 .cert-alias-f textarea { width: 100%; font-family: var(--mono); font-size: 12.5px; padding: 6px 8px; }
+.cert-copiar { border: 1px solid var(--line); background: var(--card); color: var(--muted); border-radius: 4px; cursor: pointer; font-size: 11px; padding: 0 5px; line-height: 16px; vertical-align: middle; }
+.cert-copiar:hover { color: var(--accent); border-color: var(--accent); }
+.gl-cmds .cert-copiar { position: absolute; top: 8px; right: 8px; font-size: 13px; padding: 2px 8px; }
