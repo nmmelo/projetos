@@ -470,15 +470,44 @@ def detalhe(cid: int) -> dict | None:
 
 
 # ============================================================================ servidores (verificacao pela rede)
-def listar_endpoints() -> list[dict]:
+def dominio(host: str) -> str:
+    """Dominio para filtrar: os dois ultimos niveis (www.servicos.exemplo.pt -> exemplo.pt); IP -> 'IP'."""
+    if _e_ip(host or ""):
+        return "IP"
+    partes = (host or "").lower().rstrip(".").split(".")
+    if len(partes) >= 3 and len(partes[-1]) == 2 and partes[-2] in ("com", "gov", "org", "edu", "net", "co", "ac"):
+        return ".".join(partes[-3:])        # ex. exemplo.gov.pt / exemplo.co.uk
+    return ".".join(partes[-2:]) if len(partes) >= 2 else (host or "")
+
+
+def listar_endpoints(filtros: dict | None = None) -> list[dict]:
+    f = filtros or {}
     with store.tx() as t:
-        es = t.all("SELECT * FROM cert_endpoints ORDER BY nome, host")
+        es = t.all("SELECT * FROM cert_endpoints ORDER BY COALESCE(grupo, ''), nome, host")
         cs = {r["fingerprint"]: r for r in t.all("SELECT id, nome, fingerprint FROM cert_certificados")}
     padrao = alerta_padrao()
     for e in es:
         _calc_ep(e, padrao)
         e["certificado"] = cs.get(e["fingerprint"]) if e["fingerprint"] else None
+        e["dominio"] = dominio(e["host"])
+        e["grupo"] = e.get("grupo") or ""
+    if f.get("grupo"):
+        es = [e for e in es if (e.get("grupo") or "") == ("" if f["grupo"] == "-" else f["grupo"])]
+    if f.get("dominio"):
+        es = [e for e in es if e["dominio"] == f["dominio"] or e["host"].endswith("." + f["dominio"])]
+    if f.get("estado"):
+        es = [e for e in es if e["estado"] == f["estado"]]
+    if f.get("q"):
+        q = f["q"].lower()
+        es = [e for e in es if q in " ".join(str(e.get(k) or "") for k in ("nome", "host", "cn", "san", "emissor", "grupo", "notas")).lower()]
     return es
+
+
+def grupos_e_dominios() -> tuple[list[str], list[str]]:
+    with store.tx() as t:
+        rs = t.all("SELECT host, grupo FROM cert_endpoints")
+    return (sorted({r["grupo"] for r in rs if r["grupo"]}, key=str.lower),
+            sorted({dominio(r["host"]) for r in rs}, key=lambda d: (d == "IP", d)))
 
 
 def _calc_ep(e: dict, padrao: int) -> dict:
@@ -521,7 +550,9 @@ def guardar_endpoint(f, eid: int | None = None) -> int:
     sni = str(f.get("sni") or "").strip().lower()
     if sni and not HOST_RE.match(sni):
         raise ErroCert("Nome SNI inválido.")
+    grupo = re.sub(r"\s+", " ", str(f.get("grupo") or "")).strip()[:60] or None
     d = {"nome": (str(f.get("nome") or "").strip() or host)[:150], "host": host, "porta": porta, "tipo": tipo, "sni": sni or None,
+         "grupo": grupo,
          "alerta_dias": int(f.get("alerta_dias") or 0) or None, "notas": str(f.get("notas") or "")[:2000]}
     with store.tx() as t:
         if t.one("SELECT id FROM cert_endpoints WHERE host = ? AND porta = ? AND COALESCE(sni, '') = ? AND id <> ?",

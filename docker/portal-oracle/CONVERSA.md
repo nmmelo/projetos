@@ -894,3 +894,10 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** Novo módulo **Certificados** (`app/certs.py`, `app/modules/certificados/`, tabelas `cert_certificados` e `cert_endpoints`), com a biblioteca `cryptography`. Importar colando ou por ficheiros (PEM, CRT, CER, KEY, PFX, P7B, ZIP): confirma chave ↔ certificado e ordena a cadeia; chave cifrada na BD. Exportar: PEM completo (chave RSA PKCS#1 + certificado + subCA + CA), .key, PFX com password, CRT com cadeia, só certificado, ca-bundle, CER e P7B. Servidores DNS:porta (Apache/nginx/Tomcat/IIS) lidos pela rede, com validade, nome, cadeia e ligação ao certificado guardado. Ferramentas: SSL Checker, CSR Decoder, Certificate Decoder (ficha como na imagem + `openssl x509 -text -noout`), Key Matcher e SSL Converter. Aviso diário (evento "Certificado a expirar ou expirado", 30 dias por omissão, configurável) por sininho e email.
 
+## 95. Certificados: servidores por grupo e filtro por domínio
+
+**Pergunta:**
+> podemos nos servidores catalogar por grupo, por exemplo outsystems, web, e depois podemos fazer filtro por <domínio>.pt, <outro>.pt esse tipo de coisa.
+
+**Resposta:** Servidores com campo **Grupo** (texto livre com sugestões dos grupos já usados). A lista aparece agrupada (cabeçalho por grupo com o número de servidores e quantos estão a expirar; "Sem grupo" no fim) e tem filtros por grupo, por domínio (calculado do DNS: os dois últimos níveis, ou três em `*.gov.pt`/`*.com.pt`/`*.co.uk`; IPs em "IP"), por validade (a expirar, expirados, com erro, OK) e por texto (nome, DNS, CN, emissor, notas). O domínio aparece ao lado do DNS e filtra ao clicar. Coluna `grupo` acrescentada à tabela `cert_endpoints` nas instalações existentes.
+

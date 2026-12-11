@@ -12,6 +12,7 @@
     <label>DNS do servidor <input name="host" required value="{{ editar.host if editar else '' }}" placeholder="www.exemplo.local" translate="no"></label>
     <label>Tipo <select name="tipo" id="selTipo">{% for k, (n, p) in tipos.items() %}<option value="{{ k }}" data-p="{{ p }}" {{ 'selected' if editar and editar.tipo == k }}>{{ n }}</option>{% endfor %}</select></label>
     <label>Porta <input type="number" name="porta" id="porta" min="1" max="65535" value="{{ editar.porta if editar else 443 }}"></label>
+    <label>Grupo <input name="grupo" list="dlGrupos" value="{{ (editar.grupo or '') if editar else '' }}" placeholder="ex. web, OutSystems" maxlength="60"></label>
     <label>Nome <input name="nome" value="{{ editar.nome if editar else '' }}" placeholder="vazio = DNS"></label>
     <label>SNI <input name="sni" value="{{ (editar.sni or '') if editar else '' }}" placeholder="vazio = DNS" translate="no"></label>
     <label>Avisar (dias) <input type="number" name="alerta_dias" min="1" max="365" value="{{ (editar.alerta_dias or '') if editar else '' }}" placeholder="omissão"></label>
@@ -20,16 +21,37 @@
   </form>
 </section>
 {% endif %}
+<datalist id="dlGrupos">{% for g in grupos %}<option value="{{ g }}">{% endfor %}</datalist>
+{% if total %}
+<form class="eq-filtros" method="get">
+  <input type="search" name="q" value="{{ f.q }}" placeholder="Procurar (nome, DNS, CN, emissor…)" aria-label="Procurar">
+  <select name="grupo" aria-label="Grupo" onchange="this.form.submit()"><option value="">Grupo: todos</option>
+    {% for g in grupos %}<option value="{{ g }}" {{ 'selected' if f.grupo == g }}>{{ g }}</option>{% endfor %}<option value="-" {{ 'selected' if f.grupo == '-' }}>(sem grupo)</option></select>
+  <select name="dominio" aria-label="Domínio" onchange="this.form.submit()"><option value="">Domínio: todos</option>
+    {% for d in dominios %}<option value="{{ d }}" {{ 'selected' if f.dominio == d }}>{{ d }}</option>{% endfor %}</select>
+  <select name="estado" aria-label="Validade" onchange="this.form.submit()"><option value="">Validade: todas</option>
+    {% for k, r in [('a_expirar', 'A expirar'), ('expirado', 'Expirados'), ('erro', 'Com erro'), ('ok', 'OK')] %}<option value="{{ k }}" {{ 'selected' if f.estado == k }}>{{ r }}</option>{% endfor %}</select>
+  <button class="btn">Filtrar</button>
+  {% if f.q or f.grupo or f.dominio or f.estado %}<a class="btn" href="{{ url_for('certificados.servidores') }}">Limpar</a>{% endif %}
+  <span class="eq-esp"></span><span class="small muted">{{ es|length }} de {{ total }}</span>
+  {% if pode %}<button class="btn" formmethod="post" formaction="{{ url_for('certificados.servidores_verificar') }}" name="csrf" value="{{ csrf_token }}">⟳ Verificar todos</button>{% endif %}
+</form>
+{% endif %}
 {% if es %}
-<div class="eq-barra-topo">{% if pode %}<form method="post" action="{{ url_for('certificados.servidores_verificar') }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn">⟳ Verificar todos</button></form>{% endif %}</div>
 <section class="card cert-larga" style="padding:0">
 <table class="table">
   <thead><tr><th>Servidor</th><th>Tipo</th><th>Certificado apresentado</th><th>Válido até</th><th>Restam</th><th>Nome</th><th>Cadeia</th><th>Verificado</th><th></th></tr></thead>
   <tbody>
-  {% for e in es %}
+  {% set gs = es|groupby('grupo') %}
+  {% for g, lst in gs|rejectattr('grouper', 'equalto', '')|list + gs|selectattr('grouper', 'equalto', '')|list %}
+  <tr class="cert-grupo"><td colspan="9"><b>{{ g or 'Sem grupo' }}</b> <small class="muted">{{ lst|length }} servidor(es)
+    {%- set n_exp = lst|selectattr('estado', 'in', ['a_expirar', 'expirado'])|list|length %}{% if n_exp %} · <span class="c-bad">{{ n_exp }} a expirar/expirado(s)</span>{% endif %}</small>
+    {% if not f.grupo %}<a class="small" href="{{ url_for('certificados.servidores', grupo=g or '-', dominio=f.dominio or None) }}">só este grupo</a>{% endif %}</td></tr>
+  {% for e in lst %}
   {% set det = e.det %}
   <tr id="s{{ e.id }}">
-    <td><b translate="no">{{ e.nome }}</b><br><small class="muted" translate="no">{{ e.host }}:{{ e.porta }}{% if e.sni %} · SNI {{ e.sni }}{% endif %}</small></td>
+    <td><b translate="no">{{ e.nome }}</b><br><small class="muted" translate="no">{{ e.host }}:{{ e.porta }}{% if e.sni %} · SNI {{ e.sni }}{% endif %}</small>
+      <a class="eq-chip cert-dom" style="--c:#64748b" href="{{ url_for('certificados.servidores', dominio=e.dominio) }}" translate="no">{{ e.dominio }}</a></td>
     <td>{{ e.tipo_nome }}</td>
     <td>{% if e.erro %}<span class="c-bad small">{{ e.erro }}</span>
       {% elif e.cn %}<span translate="no">{{ e.cn }}</span>
@@ -48,10 +70,12 @@
       <form method="post" action="{{ url_for('certificados.servidor_apagar', eid=e.id) }}" class="inline-form" onsubmit="return confirm('Remover {{ e.nome }} da lista?')"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn small" title="Remover">🗑</button></form>{% endif %}</td>
   </tr>
   {% endfor %}
+  {% endfor %}
   </tbody>
 </table>
 </section>
 <p class="hint">Nome: o DNS consta do certificado (CN/SAN). Cadeia: ✓ = confiável para as CAs instaladas no servidor do portal; o número é quantos certificados o servidor envia (o certificado + subCA; se só enviar 1, falta a cadeia no Apache/nginx).</p>
+{% elif total %}<section class="card cert-larga"><p class="muted">Nenhum servidor com estes filtros.</p></section>
 {% else %}<section class="card cert-larga"><p class="muted">Ainda não há servidores na lista.</p></section>{% endif %}
 <script>
 (() => {

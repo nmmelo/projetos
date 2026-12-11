@@ -410,6 +410,7 @@ _SCHEMA = [
         host VARCHAR(255) NOT NULL,
         porta INTEGER NOT NULL DEFAULT 443,
         tipo VARCHAR(10),
+        grupo VARCHAR(60),
         sni VARCHAR(255),
         alerta_dias INTEGER,
         notas TEXT,
@@ -637,6 +638,7 @@ class Store:
         self._add_column("users", "totp_rec", "TEXT")
         self._add_column("users", "estado", "VARCHAR(12)")
         self._add_column("users", "pedido_em", "VARCHAR(19)")
+        self._add_column("cert_endpoints", "grupo", "VARCHAR(60)")
 
     def _alargar(self, table: str, col: str, ddl: str) -> None:
         """Aumenta o tamanho de uma coluna VARCHAR (no SQLite o tamanho nao conta)."""

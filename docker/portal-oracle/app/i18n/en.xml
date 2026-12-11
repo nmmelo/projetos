@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Traducoes do portal para ingles. Catalogo dos textos: cada <origem> e um texto do portal (portugues).
      Alteracoes feitas no portal (Configuracao > Aparencia > Linguagem) ficam na base de dados e tem prioridade. -->
-<lingua codigo="en" nome="English" textos="2656">
+<lingua codigo="en" nome="English" textos="2667">
   <texto>
     <origem>(ainda sem diálogo: a mensagem não foi enviada)</origem>
     <traducao>(no dialogue yet: the message was not sent)</traducao>
@@ -10625,5 +10625,49 @@
   <texto>
     <origem>Password do PFX (vazio = sem password)</origem>
     <traducao>PFX password (empty = no password)</traducao>
+  </texto>
+  <texto>
+    <origem>Grupo</origem>
+    <traducao>Group</traducao>
+  </texto>
+  <texto>
+    <origem>Grupo: todos</origem>
+    <traducao>Group: all</traducao>
+  </texto>
+  <texto>
+    <origem>(sem grupo)</origem>
+    <traducao>(no group)</traducao>
+  </texto>
+  <texto>
+    <origem>Domínio: todos</origem>
+    <traducao>Domain: all</traducao>
+  </texto>
+  <texto>
+    <origem>Validade: todas</origem>
+    <traducao>Validity: all</traducao>
+  </texto>
+  <texto>
+    <origem>Sem grupo</origem>
+    <traducao>No group</traducao>
+  </texto>
+  <texto>
+    <origem>só este grupo</origem>
+    <traducao>only this group</traducao>
+  </texto>
+  <texto>
+    <origem>servidor(es)</origem>
+    <traducao>server(s)</traducao>
+  </texto>
+  <texto>
+    <origem>Nenhum servidor com estes filtros.</origem>
+    <traducao>No servers with these filters.</traducao>
+  </texto>
+  <texto>
+    <origem>Procurar (nome, DNS, CN, emissor…)</origem>
+    <traducao>Search (name, DNS, CN, issuer…)</traducao>
+  </texto>
+  <texto>
+    <origem>a expirar/expirado(s)</origem>
+    <traducao>expiring/expired</traducao>
   </texto>
 </lingua>

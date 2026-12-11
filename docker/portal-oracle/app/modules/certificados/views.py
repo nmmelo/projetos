@@ -131,7 +131,10 @@ def apagar(cid):
 @bp.route("/servidores")
 @auth.requires(MODULO.acesso)
 def servidores():
-    return render_template("certificados/servidores.html", es=certs.listar_endpoints(), tipos=certs.TIPOS_SERVIDOR,
+    f = {k: (request.args.get(k) or "").strip() for k in ("grupo", "dominio", "estado", "q")}
+    grupos, dominios = certs.grupos_e_dominios()
+    return render_template("certificados/servidores.html", es=certs.listar_endpoints(f), tipos=certs.TIPOS_SERVIDOR,
+                           f=f, grupos=grupos, dominios=dominios, total=len(certs.listar_endpoints()),
                            pode=g.user.can("certificados.servidores"), pode_gerir=g.user.can("certificados.gerir"),
                            editar=certs.obter_endpoint(request.args.get("editar", type=int) or 0))
 

@@ -1470,3 +1470,13 @@ a.eq-kpi:hover { background: var(--hover); }
 .top nav { min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .top nav a { white-space: nowrap; }
 .cert-ep-form .buttons .primary { white-space: nowrap; }
+.cert-grupo td { background: var(--th-bg); padding-top: 10px !important; padding-bottom: 6px !important; border-top: 2px solid var(--line); }
+.cert-grupo a { margin-left: 8px; }
+.cert-dom { margin-left: 6px; font-size: 10.5px; text-decoration: none; }
+.cert-ep-form { grid-template-columns: 2fr 1fr .7fr 1.1fr 1.2fr 1.1fr .8fr auto; }
+@media (max-width: 1100px) { .cert-ep-form { grid-template-columns: 1fr 1fr; } }
+.cert-ep-form { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.cert-ep-form .buttons { grid-column: span 1; }
+section.cert-larga + .eq-filtros { margin-top: 14px; }
+@media (max-width: 900px) { .cert-ep-form { grid-template-columns: 1fr 1fr; } }
+.cert-larga ~ .eq-filtros { margin-top: 14px; }
