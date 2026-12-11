@@ -901,3 +901,10 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** Servidores com campo **Grupo** (texto livre com sugestões dos grupos já usados). A lista aparece agrupada (cabeçalho por grupo com o número de servidores e quantos estão a expirar; "Sem grupo" no fim) e tem filtros por grupo, por domínio (calculado do DNS: os dois últimos níveis, ou três em `*.gov.pt`/`*.com.pt`/`*.co.uk`; IPs em "IP"), por validade (a expirar, expirados, com erro, OK) e por texto (nome, DNS, CN, emissor, notas). O domínio aparece ao lado do DNS e filtra ao clicar. Coluna `grupo` acrescentada à tabela `cert_endpoints` nas instalações existentes.
 
+## 96. Certificados: servidor com vários DNS (alias)
+
+**Pergunta:**
+> e um servidor pode ter mais do que um dns, alias dns
+
+**Resposta:** Campo **DNS alternativos (alias)** no servidor (um por linha ou separados por vírgula; até 50). Na verificação, cada alias é lido pelo próprio nome com SNI = alias: guarda o certificado apresentado, a validade, se o nome consta do certificado (CN/SAN) e se é o mesmo certificado do DNS principal. Na lista aparecem como etiquetas por baixo do servidor (✓ ok, ! a expirar, ✗ erro ou nome em falta, ≠ certificado diferente), com o detalhe ao passar o rato. O filtro por domínio e a procura incluem os aliases; o "Instalado em" de cada certificado mostra os nomes onde está; a verificação diária avisa também dos aliases com problema. Colunas `aliases` e `aliases_res` acrescentadas a `cert_endpoints`.
+

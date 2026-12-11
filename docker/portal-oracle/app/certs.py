@@ -312,12 +312,26 @@ def exportar(r: dict, formato: str, password: str = "", formato_chave: str = "tr
 def listar() -> list[dict]:
     with store.tx() as t:
         rs = t.all("SELECT * FROM cert_certificados ORDER BY not_after, nome")
-        eps = t.all("SELECT id, nome, host, porta, fingerprint FROM cert_endpoints")
+        eps = t.all("SELECT id, nome, host, porta, fingerprint, aliases_res, verificado_em FROM cert_endpoints")
     padrao = alerta_padrao()
     for r in rs:
         _calc(r, padrao)
-        r["instalado"] = [e for e in eps if e["fingerprint"] and e["fingerprint"] == r["fingerprint"]]
+        r["instalado"] = instalado_em(r["fingerprint"], eps)
     return rs
+
+
+def instalado_em(fp: str, eps: list[dict]) -> list[dict]:
+    """Servidores que apresentam o certificado (no DNS principal ou num DNS alternativo)."""
+    out = []
+    for e in eps:
+        nomes = [e["host"]] if fp and e.get("fingerprint") == fp else []
+        try:
+            nomes += [a["nome"] for a in json.loads(e.get("aliases_res") or "[]") if fp and a.get("fingerprint") == fp]
+        except ValueError:
+            pass
+        if nomes:
+            out.append({**e, "nomes": nomes})
+    return out
 
 
 def _calc(r: dict, padrao: int) -> dict:
@@ -465,7 +479,8 @@ def detalhe(cid: int) -> dict | None:
     out["completa"] = bool(cadeia) and cadeia[-1].issuer == cadeia[-1].subject or folha.issuer == folha.subject
     _, _, out["avisos_cadeia"] = ordenar([folha] + cadeia)
     with store.tx() as t:
-        out["instalado"] = t.all("SELECT * FROM cert_endpoints WHERE fingerprint = ? ORDER BY nome", (r["fingerprint"],))
+        eps = t.all("SELECT id, nome, host, porta, fingerprint, aliases_res, verificado_em FROM cert_endpoints ORDER BY nome")
+    out["instalado"] = instalado_em(r["fingerprint"], eps)
     return out
 
 
@@ -490,24 +505,32 @@ def listar_endpoints(filtros: dict | None = None) -> list[dict]:
         _calc_ep(e, padrao)
         e["certificado"] = cs.get(e["fingerprint"]) if e["fingerprint"] else None
         e["dominio"] = dominio(e["host"])
+        e["dominios"] = {e["dominio"]} | {dominio(a) for a in e["aliases_l"]}
         e["grupo"] = e.get("grupo") or ""
     if f.get("grupo"):
         es = [e for e in es if (e.get("grupo") or "") == ("" if f["grupo"] == "-" else f["grupo"])]
     if f.get("dominio"):
-        es = [e for e in es if e["dominio"] == f["dominio"] or e["host"].endswith("." + f["dominio"])]
+        es = [e for e in es if f["dominio"] in e["dominios"]
+              or any(h.endswith("." + f["dominio"]) for h in [e["host"]] + e["aliases_l"])]
     if f.get("estado"):
-        es = [e for e in es if e["estado"] == f["estado"]]
+        es = [e for e in es if e["estado"] == f["estado"] or e["estado_pior"] == f["estado"]]
     if f.get("q"):
         q = f["q"].lower()
-        es = [e for e in es if q in " ".join(str(e.get(k) or "") for k in ("nome", "host", "cn", "san", "emissor", "grupo", "notas")).lower()]
+        es = [e for e in es if q in " ".join(str(e.get(k) or "") for k in ("nome", "host", "cn", "san", "emissor", "grupo", "notas", "aliases")).lower()]
     return es
 
 
 def grupos_e_dominios() -> tuple[list[str], list[str]]:
     with store.tx() as t:
-        rs = t.all("SELECT host, grupo FROM cert_endpoints")
-    return (sorted({r["grupo"] for r in rs if r["grupo"]}, key=str.lower),
-            sorted({dominio(r["host"]) for r in rs}, key=lambda d: (d == "IP", d)))
+        rs = t.all("SELECT host, grupo, aliases FROM cert_endpoints")
+    doms = set()
+    for r in rs:
+        doms.add(dominio(r["host"]))
+        try:
+            doms |= {dominio(a) for a in json.loads(r["aliases"] or "[]")}
+        except ValueError:
+            pass
+    return (sorted({r["grupo"] for r in rs if r["grupo"]}, key=str.lower), sorted(doms, key=lambda d: (d == "IP", d)))
 
 
 def _calc_ep(e: dict, padrao: int) -> dict:
@@ -524,6 +547,29 @@ def _calc_ep(e: dict, padrao: int) -> dict:
         e["det"] = json.loads(e.get("detalhe") or "{}")
     except ValueError:
         e["san_l"], e["det"] = [], {}
+    try:
+        e["aliases_l"] = json.loads(e.get("aliases") or "[]")
+        res = {r["nome"]: r for r in json.loads(e.get("aliases_res") or "[]")}
+    except ValueError:
+        e["aliases_l"], res = [], {}
+    ordem = {"ok": 0, "?": 1, "a_expirar": 2, "erro": 3, "expirado": 4}
+    e["aliases_info"], pior = [], e["estado"]
+    for a in e["aliases_l"]:
+        r = dict(res.get(a) or {"nome": a, "erro": "", "pendente": True})
+        if r.get("not_after"):
+            fim = dt.datetime.fromisoformat(r["not_after"]).replace(tzinfo=dt.timezone.utc)
+            r["dias"] = (fim - agora()).days
+            r["estado"] = "expirado" if fim < agora() else ("a_expirar" if r["dias"] <= e["alerta"] else "ok")
+        else:
+            r["dias"], r["estado"] = None, ("erro" if r.get("erro") else "?")
+        r["igual"] = bool(r.get("fingerprint")) and r.get("fingerprint") == e.get("fingerprint")
+        if not r.get("erro") and r.get("fingerprint") and not r.get("nome_ok"):
+            r["estado"] = "erro" if r["estado"] == "ok" else r["estado"]
+            r["erro"] = "o nome não consta do certificado apresentado"
+        e["aliases_info"].append(r)
+        if ordem.get(r["estado"], 0) > ordem.get(pior, 0):
+            pior = r["estado"]
+    e["estado_pior"] = pior
     return e
 
 
@@ -551,8 +597,18 @@ def guardar_endpoint(f, eid: int | None = None) -> int:
     if sni and not HOST_RE.match(sni):
         raise ErroCert("Nome SNI inválido.")
     grupo = re.sub(r"\s+", " ", str(f.get("grupo") or "")).strip()[:60] or None
+    aliases = []
+    for a in re.split(r"[\s,;]+", str(f.get("aliases") or "").lower()):
+        a = re.sub(r"^https?://", "", a).split("/")[0].split(":")[0].rstrip(".")
+        if not a or a == host or a in aliases:
+            continue
+        if not (HOST_RE.match(a) or _e_ip(a)):
+            raise ErroCert(f"DNS alternativo inválido: {a}")
+        aliases.append(a)
+    if len(aliases) > 50:
+        raise ErroCert("No máximo 50 DNS alternativos por servidor.")
     d = {"nome": (str(f.get("nome") or "").strip() or host)[:150], "host": host, "porta": porta, "tipo": tipo, "sni": sni or None,
-         "grupo": grupo,
+         "grupo": grupo, "aliases": json.dumps(aliases) if aliases else None,
          "alerta_dias": int(f.get("alerta_dias") or 0) or None, "notas": str(f.get("notas") or "")[:2000]}
     with store.tx() as t:
         if t.one("SELECT id FROM cert_endpoints WHERE host = ? AND porta = ? AND COALESCE(sni, '') = ? AND id <> ?",
@@ -662,6 +718,21 @@ def verificar_endpoint(eid: int) -> dict:
                  nome_ok=1 if r["nome_ok"] else 0, protocolo=r["protocolo"],
                  detalhe=json.dumps({"erro_confianca": r["erro_confianca"], "avisos": av, "n": len(r["certs"]),
                                      "cifra": r["cifra"], "ms": r.get("ms")}))
+    try:
+        aliases = json.loads(e.get("aliases") or "[]")
+    except ValueError:
+        aliases = []
+    if aliases:
+        res = []
+        for a in aliases:       # cada DNS alternativo: liga-se a esse nome, com SNI = esse nome
+            ra = ligar(a, e["porta"], a, timeout=8)
+            x = {"nome": a, "erro": ra["erro"][:300], "verificado_em": store.now()}
+            if not ra["erro"]:
+                ia = info(ra["certs"][0])
+                x.update(cn=ia["cn"], not_after=ia["fim"].replace(" ", "T") + ":00", fingerprint=ia["sha256"],
+                         nome_ok=bool(ra["nome_ok"]), confiavel=bool(ra["confiavel"]), emissor=ia["emissor_cn"])
+            res.append(x)
+        d["aliases_res"] = json.dumps(res)
     with store.tx() as t:
         t.update("cert_endpoints", eid, d)
     return {**e, **d}
@@ -696,11 +767,22 @@ def verificar_tudo(par: dict | None = None) -> tuple[str, str]:
         if e.get("aviso_em") == hoje:
             continue
         sit = e["estado"] if e["estado"] in ("a_expirar", "expirado") else ("erro" if e.get("erro") else None)
-        if not sit or (sit != "erro" and e["certificado"]):     # guardado no portal: ja avisado pelo certificado
+        if sit and sit != "erro" and e["certificado"]:          # guardado no portal: ja avisado pelo certificado
+            sit = None
+        maus = [a for a in e["aliases_info"] if a["estado"] in ("a_expirar", "expirado", "erro")
+                and (not a.get("igual") or (a.get("fingerprint") and not a.get("nome_ok")))]
+        do_alias = False
+        if not sit and maus:
+            sit = max((a["estado"] for a in maus), key=["erro", "a_expirar", "expirado"].index)
+            do_alias = True
+        if not sit:
             continue
-        tit = (f"Servidor {e['nome']}: não foi possível ler o certificado" if sit == "erro" else
+        tit = (f"Servidor {e['nome']}: problema em {len(maus)} DNS alternativo(s) ({', '.join(a['nome'] for a in maus[:3])})" if do_alias else
+               f"Servidor {e['nome']}: não foi possível ler o certificado" if sit == "erro" else
                f"Servidor {e['nome']}: certificado " + (f"expirou há {-e['dias']} dia(s)" if sit == "expirado" else f"expira em {e['dias']} dia(s)"))
-        eventos.emitir("certificados.validade", sit, tit, f"{e['host']}:{e['porta']} · {e.get('cn') or ''}\n{e.get('erro') or ''}",
+        extra = "".join(f"\nDNS alternativo {a['nome']}: " + (a.get("erro") or f"{a.get('cn')} até {(a.get('not_after') or '')[:10]}")
+                        for a in maus)
+        eventos.emitir("certificados.validade", sit, tit, f"{e['host']}:{e['porta']} · {e.get('cn') or ''}\n{e.get('erro') or ''}{extra}",
                        link="/certificados/servidores")
         with store.tx() as t:
             t.run("UPDATE cert_endpoints SET aviso_em = ? WHERE id = ?", (hoje, e["id"]))

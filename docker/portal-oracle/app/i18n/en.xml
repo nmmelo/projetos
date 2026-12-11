@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Traducoes do portal para ingles. Catalogo dos textos: cada <origem> e um texto do portal (portugues).
      Alteracoes feitas no portal (Configuracao > Aparencia > Linguagem) ficam na base de dados e tem prioridade. -->
-<lingua codigo="en" nome="English" textos="2667">
+<lingua codigo="en" nome="English" textos="2672">
   <texto>
     <origem>(ainda sem diálogo: a mensagem não foi enviada)</origem>
     <traducao>(no dialogue yet: the message was not sent)</traducao>
@@ -10669,5 +10669,25 @@
   <texto>
     <origem>a expirar/expirado(s)</origem>
     <traducao>expiring/expired</traducao>
+  </texto>
+  <texto>
+    <origem>DNS alternativos (alias)</origem>
+    <traducao>Alternative DNS names (aliases)</traducao>
+  </texto>
+  <texto>
+    <origem>Cada alias é verificado pelo seu nome (SNI = alias): confirma que o certificado o inclui e a validade.</origem>
+    <traducao>Each alias is checked by its own name (SNI = alias): confirms the certificate includes it and its validity.</traducao>
+  </texto>
+  <texto>
+    <origem>ainda não verificado</origem>
+    <traducao>not checked yet</traducao>
+  </texto>
+  <texto>
+    <origem>certificado diferente do DNS principal</origem>
+    <traducao>certificate differs from the main DNS</traducao>
+  </texto>
+  <texto>
+    <origem>o nome não consta do certificado apresentado</origem>
+    <traducao>the name is not in the presented certificate</traducao>
   </texto>
 </lingua>

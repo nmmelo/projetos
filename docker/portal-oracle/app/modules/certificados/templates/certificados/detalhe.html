@@ -63,7 +63,7 @@
     <section class="card cert-larga">
       <h2>Instalado em</h2>
       {% if d.instalado %}<ul class="eq-lista">{% for e in d.instalado %}<li><a href="{{ url_for('certificados.servidores') }}#s{{ e.id }}"><span class="eq-l1"><b translate="no">{{ e.nome }}</b></span>
-        <span class="eq-l2 muted" translate="no">{{ e.host }}:{{ e.porta }} · verificado {{ (e.verificado_em or '')[:16] }}</span></a></li>{% endfor %}</ul>
+        <span class="eq-l2 muted" translate="no">{{ e.nomes|join(", ") }} :{{ e.porta }} · verificado {{ (e.verificado_em or '')[:16] }}</span></a></li>{% endfor %}</ul>
       {% else %}<p class="muted small">Nenhum servidor da lista apresenta este certificado. <a href="{{ url_for('certificados.servidores') }}">Servidores</a>.</p>{% endif %}
     </section>
   </aside>

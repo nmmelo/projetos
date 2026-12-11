@@ -15,6 +15,8 @@
     <label>Grupo <input name="grupo" list="dlGrupos" value="{{ (editar.grupo or '') if editar else '' }}" placeholder="ex. web, OutSystems" maxlength="60"></label>
     <label>Nome <input name="nome" value="{{ editar.nome if editar else '' }}" placeholder="vazio = DNS"></label>
     <label>SNI <input name="sni" value="{{ (editar.sni or '') if editar else '' }}" placeholder="vazio = DNS" translate="no"></label>
+    <label class="cert-alias-f">DNS alternativos (alias) <textarea name="aliases" rows="2" placeholder="um por linha ou separados por vírgula: www2.exemplo.local, app.exemplo.local" translate="no">{{ (editar.aliases_l or [])|join('\n') if editar else '' }}</textarea>
+      <span class="hint">Cada alias é verificado pelo seu nome (SNI = alias): confirma que o certificado o inclui e a validade.</span></label>
     <label>Avisar (dias) <input type="number" name="alerta_dias" min="1" max="365" value="{{ (editar.alerta_dias or '') if editar else '' }}" placeholder="omissão"></label>
     <div class="buttons"><button class="primary">{{ 'Guardar e verificar' if editar else '+ Adicionar' }}</button>
       {% if editar %}<a class="btn" href="{{ url_for('certificados.servidores') }}">Cancelar</a>{% endif %}</div>
@@ -51,7 +53,11 @@
   {% set det = e.det %}
   <tr id="s{{ e.id }}">
     <td><b translate="no">{{ e.nome }}</b><br><small class="muted" translate="no">{{ e.host }}:{{ e.porta }}{% if e.sni %} · SNI {{ e.sni }}{% endif %}</small>
-      <a class="eq-chip cert-dom" style="--c:#64748b" href="{{ url_for('certificados.servidores', dominio=e.dominio) }}" translate="no">{{ e.dominio }}</a></td>
+      <a class="eq-chip cert-dom" style="--c:#64748b" href="{{ url_for('certificados.servidores', dominio=e.dominio) }}" translate="no">{{ e.dominio }}</a>
+      {% if e.aliases_info %}<div class="cert-aliases">{% for a in e.aliases_info %}
+        <span class="cert-alias {{ a.estado }}" translate="no" title="{{ a.nome }}&#10;{% if a.pendente %}ainda não verificado{% elif a.erro %}{{ a.erro }}{% else %}{{ a.cn }} · {{ a.emissor }} · até {{ (a.not_after or '')[:10] }} ({{ a.dias }} d){% endif %}{% if a.fingerprint and not a.igual %}&#10;certificado diferente do DNS principal{% endif %}">
+          {{ '✓' if a.estado == 'ok' else ('…' if a.pendente else ('✗' if a.estado in ('erro', 'expirado') else '!')) }} {{ a.nome }}{% if a.fingerprint and not a.igual %} ≠{% endif %}</span>
+      {% endfor %}</div>{% endif %}</td>
     <td>{{ e.tipo_nome }}</td>
     <td>{% if e.erro %}<span class="c-bad small">{{ e.erro }}</span>
       {% elif e.cn %}<span translate="no">{{ e.cn }}</span>

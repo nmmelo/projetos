@@ -1480,3 +1480,10 @@ a.eq-kpi:hover { background: var(--hover); }
 section.cert-larga + .eq-filtros { margin-top: 14px; }
 @media (max-width: 900px) { .cert-ep-form { grid-template-columns: 1fr 1fr; } }
 .cert-larga ~ .eq-filtros { margin-top: 14px; }
+.cert-aliases { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.cert-alias { font-size: 11px; padding: 0 6px; border-radius: 8px; border: 1px solid var(--line); white-space: nowrap; cursor: help; }
+.cert-alias.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+.cert-alias.a_expirar { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.cert-alias.expirado, .cert-alias.erro { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+.cert-alias-f { grid-column: span 2; }
+.cert-alias-f textarea { width: 100%; font-family: var(--mono); font-size: 12.5px; padding: 6px 8px; }
