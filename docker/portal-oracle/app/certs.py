@@ -294,6 +294,32 @@ def _cifra_p12(password: str, compat: bool):
             .key_cert_algorithm(pkcs12.PBES.PBESv1SHA1And3KeyTripleDESCBC).hmac_hash(hashes.SHA1()).build(password.encode()))
 
 
+def pfx_legado(chave, folha, cadeia: list, password: str, nome: str = "certificado") -> bytes:
+    """PFX para Windows Server 2012 / 2008: 3DES (PBE-SHA1-3DES) na chave e nos certificados e SEM MAC, como
+    'openssl pkcs12 -export -certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -nomac'. Usa o binario openssl."""
+    import os
+    import tempfile
+    ob = shutil.which("openssl")
+    if not ob:
+        raise ErroCert("Para o PFX legado (Windows 2012) é preciso o openssl no servidor do portal.")
+    d = tempfile.mkdtemp(prefix="portal-pfx-")
+    try:
+        src, dst = os.path.join(d, "in.pem"), os.path.join(d, "out.pfx")
+        fd = os.open(src, os.O_WRONLY | os.O_CREAT, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(chave_pem(chave, "pkcs8") + pem(folha) + "".join(pem(c) for c in cadeia))
+        env = {**os.environ, "PORTAL_PFX_PW": password}
+        p = subprocess.run([ob, "pkcs12", "-export", "-certpbe", "PBE-SHA1-3DES", "-keypbe", "PBE-SHA1-3DES", "-nomac",
+                            "-in", src, "-out", dst, "-name", re.sub(r"[^\w.* -]", "", nome)[:64] or "certificado",
+                            "-passout", "env:PORTAL_PFX_PW"], capture_output=True, text=True, timeout=60, env=env)
+        if p.returncode != 0 or not os.path.exists(dst):
+            raise ErroCert("openssl pkcs12: " + (p.stderr or p.stdout).strip()[-400:])
+        with open(dst, "rb") as f:
+            return f.read()
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
 def keystore(chave, folha, cadeia: list, password: str, alias: str = "tomcat", tipo: str = "PKCS12") -> bytes:
     """Keystore Java para o Tomcat: PKCS12 (Java 8u60+, keystoreType="PKCS12") ou JKS (pelo keytool do servidor)."""
     if len(password) < 6:
@@ -327,8 +353,10 @@ def keystore(chave, folha, cadeia: list, password: str, alias: str = "tomcat", t
         shutil.rmtree(d, ignore_errors=True)
 
 
-def exportar(r: dict, formato: str, password: str = "", formato_chave: str = "tradicional", compat: bool = False,
+def exportar(r: dict, formato: str, password: str = "", formato_chave: str = "tradicional", compat: bool | str = False,
              alias: str = "tomcat", tipo_ks: str = "PKCS12") -> tuple[bytes, str, str]:
+    """compat (PFX): False/'moderno' = AES-256; True/'compat' = 3DES/SHA-1 (Windows 2016, Java antigo);
+    'legado' = 3DES sem MAC (Windows Server 2012)."""
     """(dados, nome do ficheiro, mimetype). r = registo da BD com segredos."""
     folha = x509.load_pem_x509_certificate(_b(r["cert_pem"]))
     cadeia = ler(r["cadeia_pem"] or "")["certs"] if r.get("cadeia_pem") else []
@@ -358,8 +386,10 @@ def exportar(r: dict, formato: str, password: str = "", formato_chave: str = "tr
     if formato == "pfx":
         if not chave:
             raise ErroCert("Para PFX/P12 é preciso a chave privada.")
+        if compat == "legado":
+            return pfx_legado(chave, folha, cadeia, password, r["nome"] or base), f"{base}.legacy.pfx", "application/x-pkcs12"
         dados = pkcs12.serialize_key_and_certificates((r["nome"] or base).encode(), chave, folha, cadeia or None,
-                                                      _cifra_p12(password, compat))
+                                                      _cifra_p12(password, compat in (True, "compat")))
         return dados, f"{base}.pfx", "application/x-pkcs12"
     if formato == "keystore":
         if not chave:
@@ -935,6 +965,10 @@ def ferramenta_converter(blobs: list, password: str, para: str, password_saida: 
             raise ErroCert("Para o keystore são precisos a chave privada e o certificado.")
         return (keystore(chave, folha, cadeia, password_saida, alias, "JKS" if para == "keystore_jks" else "PKCS12"),
                 "convertido.keystore", "application/octet-stream")
+    if para == "pfx_legado":
+        if not (chave and folha):
+            raise ErroCert("Para PFX/P12 são precisos a chave privada e o certificado.")
+        return pfx_legado(chave, folha, cadeia, password_saida), "convertido.legacy.pfx", "application/x-pkcs12"
     if para == "pfx_compat":
         if not (chave and folha):
             raise ErroCert("Para PFX/P12 são precisos a chave privada e o certificado.")

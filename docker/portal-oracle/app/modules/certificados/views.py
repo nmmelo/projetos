@@ -107,7 +107,7 @@ def exportar(cid):
         abort(403)
     try:
         dados, nome, mime = certs.exportar(r, fmt, request.form.get("password") or "", request.form.get("formato_chave") or "tradicional",
-                                           compat=request.form.get("compat") == "1", alias=request.form.get("alias") or "tomcat",
+                                           compat=request.form.get("cifra_pfx") or "moderno", alias=request.form.get("alias") or "tomcat",
                                            tipo_ks=request.form.get("tipo_ks") or "PKCS12")
     except certs.ErroCert as exc:
         flash(str(exc), "error")

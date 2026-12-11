@@ -922,3 +922,11 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** Novo "Keystore Java (.keystore)" no Descarregar (e no SSL Converter): chave + certificado + cadeia numa entrada `PrivateKeyEntry` com alias (por omissão `tomcat`) e password (mínimo 6 caracteres). Tipo **PKCS12** (Tomcat 8.5+ / Java 8u60+, `certificateKeystoreType="PKCS12"`) ou **JKS** (Tomcat/Java antigos), este feito pelo `keytool` do servidor do portal (`apt install default-jre-headless` se faltar). O PKCS12 usa cifra compatível (3DES/SHA-1) para os Java antigos; a mesma opção existe agora no PFX ("PFX compatível", para Windows Server 2016). "Como usar" mostra o `<Connector>`/`<SSLHostConfig>` do `server.xml`. Exportar o keystore conta como exportar a chave privada (permissão e auditoria).
 
+## 99. Certificados: PFX legado para Windows Server 2012
+
+**Pergunta:**
+> openssl pkcs12 -export -certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -nomac -in <certificado>.pem -out <servidor>-legacy.pfx
+> existe um servidor em que o pfx tem que usar outro algoritmo por ser windows 2012
+
+**Resposta:** A opção "PFX compatível" passou a "Cifra do PFX" com três escolhas: Moderna (AES-256, Windows 2019+), Compatível (3DES/SHA-1 com MAC, Windows 2016 e Java antigo) e **Legado (3DES, sem MAC, Windows 2012/2008)**. O legado é feito pelo openssl do servidor do portal exatamente com esse comando (`-certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -nomac`, password por variável de ambiente, ficheiros temporários 0600 apagados no fim) e descarrega `<nome>.legacy.pfx`. Também no SSL Converter ("PKCS#12 / PFX legado").
+

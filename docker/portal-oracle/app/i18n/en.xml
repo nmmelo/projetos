@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Traducoes do portal para ingles. Catalogo dos textos: cada <origem> e um texto do portal (portugues).
      Alteracoes feitas no portal (Configuracao > Aparencia > Linguagem) ficam na base de dados e tem prioridade. -->
-<lingua codigo="en" nome="English" textos="2686">
+<lingua codigo="en" nome="English" textos="2691">
   <texto>
     <origem>(ainda sem diálogo: a mensagem não foi enviada)</origem>
     <traducao>(no dialogue yet: the message was not sent)</traducao>
@@ -10745,5 +10745,25 @@
   <texto>
     <origem>Password do PFX / keystore de saída</origem>
     <traducao>Output PFX / keystore password</traducao>
+  </texto>
+  <texto>
+    <origem>Cifra do PFX</origem>
+    <traducao>PFX encryption</traducao>
+  </texto>
+  <texto>
+    <origem>Moderna (AES-256) · Windows 2019+</origem>
+    <traducao>Modern (AES-256) · Windows 2019+</traducao>
+  </texto>
+  <texto>
+    <origem>Compatível (3DES/SHA-1) · Windows 2016, Java antigo</origem>
+    <traducao>Compatible (3DES/SHA-1) · Windows 2016, old Java</traducao>
+  </texto>
+  <texto>
+    <origem>Legado (3DES, sem MAC) · Windows 2012 / 2008</origem>
+    <traducao>Legacy (3DES, no MAC) · Windows 2012 / 2008</traducao>
+  </texto>
+  <texto>
+    <origem>PKCS#12 / PFX legado (3DES, sem MAC: Windows 2012 / 2008)</origem>
+    <traducao>PKCS#12 / legacy PFX (3DES, no MAC: Windows 2012 / 2008)</traducao>
   </texto>
 </lingua>

@@ -75,7 +75,10 @@
           <label class="small">Password <input type="password" name="password" id="pfxPw" autocomplete="new-password" placeholder="obrigatória no keystore (≥ 6)"></label>
           <label class="small">Keystore <select name="tipo_ks"><option value="PKCS12">PKCS12 (Tomcat 8.5+, Java 8u60+)</option><option value="JKS">JKS (Tomcat / Java antigos)</option></select></label>
           <label class="small">Alias <input name="alias" value="tomcat" maxlength="64" translate="no"></label>
-          <label class="small inline"><input type="checkbox" name="compat" value="1"> PFX compatível (3DES/SHA-1: Windows Server 2016, Java antigo)</label>
+          <label class="small">Cifra do PFX <select name="cifra_pfx">
+            <option value="moderno">Moderna (AES-256) · Windows 2019+</option>
+            <option value="compat">Compatível (3DES/SHA-1) · Windows 2016, Java antigo</option>
+            <option value="legado">Legado (3DES, sem MAC) · Windows 2012 / 2008</option></select></label>
         </fieldset>
         <label class="small">Formato da chave <select name="formato_chave">
           <option value="tradicional">BEGIN RSA PRIVATE KEY (PKCS#1)</option><option value="pkcs8">BEGIN PRIVATE KEY (PKCS#8)</option></select></label>
