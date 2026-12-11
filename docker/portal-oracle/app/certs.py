@@ -742,21 +742,48 @@ def ligar(host: str, porta: int, sni: str | None = None, timeout: int = 10) -> d
     except (ValueError, ssl.SSLError):
         pass
     t0 = dt.datetime.now()
+    h = host.strip("[]")
+    # 1) DNS
     try:
-        with socket.create_connection((host.strip("[]"), porta), timeout=timeout) as s, \
-                ctx.wrap_socket(s, server_hostname=nome) as ss:
-            out["protocolo"], out["cifra"] = ss.version() or "", (ss.cipher() or ("",))[0]
-            ders = []
-            if hasattr(ss, "get_unverified_chain"):          # Python 3.13+: a cadeia toda que o servidor enviou
-                try:
-                    ders = [c if isinstance(c, bytes) else c.public_bytes(ssl._ssl.ENCODING_DER)
-                            for c in (ss.get_unverified_chain() or [])]
-                except (AttributeError, ValueError, ssl.SSLError):
-                    ders = []
-            if not ders:
-                ders = [ss.getpeercert(binary_form=True)]
-    except (OSError, ssl.SSLError) as exc:
-        out["erro"] = f"{type(exc).__name__}: {exc}"
+        ips = list(dict.fromkeys(a[4][0] for a in socket.getaddrinfo(h, porta, type=socket.SOCK_STREAM)))
+    except socket.gaierror as exc:
+        out["erro"] = f"DNS: o servidor do portal não resolve {h} ({exc.strerror})."
+        return out
+    out["ips"] = ips
+    # 2) TCP (cada IP) e 3) TLS
+    ultimo, ders, fase = "", [], "tcp"
+    for ip in ips[:4]:
+        fase = "tcp"
+        try:
+            with socket.create_connection((ip, porta), timeout=timeout) as s:
+                fase = "tls"
+                s.settimeout(timeout)
+                with ctx.wrap_socket(s, server_hostname=nome) as ss:
+                    out["protocolo"], out["cifra"], out["ip"] = ss.version() or "", (ss.cipher() or ("",))[0], ip
+                    if hasattr(ss, "get_unverified_chain"):          # Python 3.13+: a cadeia toda que o servidor enviou
+                        try:
+                            ders = [c if isinstance(c, bytes) else c.public_bytes(ssl._ssl.ENCODING_DER)
+                                    for c in (ss.get_unverified_chain() or [])]
+                        except (AttributeError, ValueError, ssl.SSLError):
+                            ders = []
+                    if not ders:
+                        ders = [ss.getpeercert(binary_form=True)]
+            break
+        except (TimeoutError, socket.timeout):
+            ultimo = (f"{ip}:{porta} não respondeu em {timeout} s — firewall entre o servidor do portal e o destino "
+                      f"(porta filtrada) ou porta errada." if fase == "tcp" else
+                      f"{ip}:{porta} aceitou a ligação mas não respondeu ao TLS em {timeout} s (não é HTTPS nesta porta?).")
+        except ConnectionRefusedError:
+            ultimo = f"{ip}:{porta}: ligação recusada — o servidor responde mas não há nada à escuta nesta porta."
+        except OSError as exc:
+            if isinstance(exc, ssl.SSLError):
+                ultimo = f"{ip}:{porta}: erro TLS ({exc.reason or exc}) — o serviço nesta porta não é HTTPS ou recusou o handshake."
+            elif getattr(exc, "errno", None) in (101, 113):
+                ultimo = f"{ip}:{porta}: sem rota para o destino (rede/routing a partir do servidor do portal)."
+            else:
+                ultimo = f"{ip}:{porta}: {type(exc).__name__}: {exc}"
+    if not ders:
+        out["erro"] = ultimo or "sem resposta"
         return out
     out["ms"] = int((dt.datetime.now() - t0).total_seconds() * 1000)
     certs = []

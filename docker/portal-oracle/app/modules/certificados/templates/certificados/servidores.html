@@ -3,7 +3,8 @@
 {% block title %}Certificados · Servidores{% endblock %}
 {% block content %}
 {% include "certificados/_tabs.html" %}
-<p class="hint">Servidores (Apache, nginx, Tomcat, IIS…) cujo certificado o portal lê pela rede (DNS:porta) todos os dias, para saber a validade e qual dos certificados guardados está instalado. O portal tem de chegar a cada servidor nessa porta.</p>
+<p class="hint">Servidores (Apache, nginx, Tomcat, IIS…) cujo certificado o portal lê pela rede (DNS:porta) todos os dias, para saber a validade e qual dos certificados guardados está instalado. O portal tem de chegar a cada servidor nessa porta: para testar a partir do servidor do portal,
+  <code translate="no">openssl s_client -connect &lt;DNS&gt;:&lt;porta&gt; -servername &lt;DNS&gt; &lt;/dev/null</code>.</p>
 {% if pode %}
 <section class="card cert-larga">
   <h2>{{ 'Editar ' ~ editar.nome if editar else 'Adicionar servidor' }}</h2>

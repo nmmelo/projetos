@@ -930,3 +930,10 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** A opção "PFX compatível" passou a "Cifra do PFX" com três escolhas: Moderna (AES-256, Windows 2019+), Compatível (3DES/SHA-1 com MAC, Windows 2016 e Java antigo) e **Legado (3DES, sem MAC, Windows 2012/2008)**. O legado é feito pelo openssl do servidor do portal exatamente com esse comando (`-certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -nomac`, password por variável de ambiente, ficheiros temporários 0600 apagados no fim) e descarrega `<nome>.legacy.pfx`. Também no SSL Converter ("PKCS#12 / PFX legado").
 
+## 100. Certificados: "Servidor guardado e verificado: TimeoutError: timed out"
+
+**Pergunta:**
+> Servidor guardado e verificado: TimeoutError: timed out
+
+**Resposta:** O servidor do portal não obteve resposta do destino nessa porta em 10 s: quase sempre uma firewall entre os dois (porta filtrada) ou a porta errada. A verificação passou a ser feita por fases e a dizer qual falhou: DNS ("o servidor do portal não resolve <nome>"), TCP em cada IP do nome ("não respondeu em 10 s — firewall ou porta errada", "ligação recusada — nada à escuta nesta porta", "sem rota para o destino") e TLS ("aceitou a ligação mas não respondeu ao TLS", "erro TLS — não é HTTPS nesta porta"). Também regista o IP usado. A página indica o teste manual a partir do servidor do portal (`openssl s_client -connect <DNS>:<porta> -servername <DNS>`).
+
