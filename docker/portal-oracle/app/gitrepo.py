@@ -1198,13 +1198,19 @@ def preparacao() -> dict:
         for x in repos:      # o clone e do utilizador do sistema e ele consegue usa-lo?
             if not os.path.isdir(os.path.join(x["pasta"], ".git")):
                 continue
-            dono = pwd.getpwuid(os.stat(x["pasta"]).st_uid).pw_name if os.path.exists(x["pasta"]) else "?"
             g = subprocess.run(["sudo", "-n", "-u", u, fz["git"] or "git", "-c", f"safe.directory={x['pasta']}", "-C", x["pasta"],
                                 "rev-parse", "--git-dir"], capture_output=True, text=True, timeout=20)
-            ok_c = g.returncode == 0 and dono == u
-            det = ("ok" if ok_c else ((g.stderr.strip().splitlines() or [""])[-1][:160] if g.returncode else f"o clone é de {dono}, não de {u}"))
-            item(f"clone {x['nome']} ({x['pasta']}) usável por {u}", ok_c, det,
-                 f"sudo chown -R {u}: {x['pasta']} && {cmd_on}")
+            det = "ok"
+            if g.returncode != 0:
+                det = (g.stderr.strip().splitlines() or ["git falhou"])[-1][:160]
+            else:       # consegue escrever no .git (fetch, commit)? O dono pode ser outro: a ACL da acesso aos dois
+                teste = os.path.join(x["pasta"], ".git", f".portal-teste-{os.getpid()}")
+                w = subprocess.run(["sudo", "-n", "-u", u, "mkdir", "-p", teste], capture_output=True, text=True, timeout=20)
+                if w.returncode == 0:
+                    subprocess.run(["sudo", "-n", "-u", u, "rm", "-r", "--", teste], capture_output=True, timeout=20)
+                else:
+                    det = "não escreve no .git: " + (w.stderr.strip().splitlines() or [""])[-1][:140]
+            item(f"clone {x['nome']} ({x['pasta']}) usável por {u}", det == "ok", det, cmd_on)
         for pasta in sorted({os.path.dirname(x["pasta"]) for x in repos}):
             teste = os.path.join(pasta, f".portal-teste-{os.getpid()}")
             z = subprocess.run(["sudo", "-n", "-u", u, "mkdir", "-p", teste], capture_output=True, text=True, timeout=20)

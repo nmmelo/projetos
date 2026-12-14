@@ -614,8 +614,41 @@ acl_gitlab() {   # acl_gitlab UTILIZADOR
     command -v setfacl >/dev/null || { aviso "setfacl nao existe (pacote acl): o modulo GitLab nao pode usar $base com o utilizador $u"; return 0; }
     install -d -o "$UTIL" -g "$UTIL" -m 0755 "$base"
     setfacl -m "u:$u:x" "$DIR" "$DIR/data" \
-        && setfacl -m "u:$u:rwx" -m "d:u:$u:rwx" -m "d:u:$UTIL:rwx" "$base" \
-        || aviso "setfacl falhou em $base (sistema de ficheiros sem ACL?)"
+        && setfacl -m "u:$u:rwx" -m "u:$UTIL:rwx" -m "d:u:$u:rwx" -m "d:u:$UTIL:rwx" "$base" \
+        || { aviso "setfacl falhou em $base (sistema de ficheiros sem ACL?)"; return 0; }
+    # clones ja existentes (feitos antes da ACL, ou com outro dono): os dois utilizadores leem e escrevem tudo
+    local d
+    for d in "$base"/*/; do
+        [[ -d $d ]] || continue
+        setfacl -R -m "u:$u:rwX" -m "u:$UTIL:rwX" "$d" 2>/dev/null
+        find "$d" -type d -exec setfacl -m "d:u:$u:rwX" -m "d:u:$UTIL:rwX" {} + 2>/dev/null
+    done
+    return 0
+}
+
+# Testa como o portal o faz (sudo -n -u <u> a partir do utilizador de servico): pasta dos clones e cada clone.
+testar_gitlab() {   # testar_gitlab UTILIZADOR -> 0 se tudo bem
+    local u=$1 base="$DIR/data/git" t falhou=0 d
+    t="$base/.portal-teste-$$"
+    if runuser -u "$UTIL" -- sudo -n -u "$u" mkdir -p "$t" 2>/dev/null; then
+        runuser -u "$UTIL" -- sudo -n -u "$u" rm -r -- "$t" 2>/dev/null
+        ok "$u cria pastas em $base (via sudo, como o portal)"
+    else
+        aviso "$u NAO cria pastas em $base (via sudo -u a partir de $UTIL):"
+        runuser -u "$UTIL" -- sudo -n -u "$u" mkdir -p "$t" 2>&1 | sed 's/^/     /'
+        namei -l "$base" 2>/dev/null | sed 's/^/     /'; falhou=1
+    fi
+    for d in "$base"/*/.git; do
+        [[ -d $d ]] || continue
+        t="$d/.portal-teste-$$"
+        if runuser -u "$UTIL" -- sudo -n -u "$u" mkdir -p "$t" 2>/dev/null; then
+            runuser -u "$UTIL" -- sudo -n -u "$u" rm -r -- "$t" 2>/dev/null
+            ok "$u escreve no clone ${d%/.git}"
+        else
+            aviso "$u NAO escreve no clone ${d%/.git}:"; getfacl -p "${d%/.git}" 2>/dev/null | sed 's/^/     /'; falhou=1
+        fi
+    done
+    return $falhou
 }
 gitlab_utilizador() { [[ -f /etc/sudoers.d/$NOME-gitlab ]] && sed -n 's/^[^#].* ALL=(\([^)]*\)).*/\1/p' "/etc/sudoers.d/$NOME-gitlab" | head -1; }
 
@@ -630,8 +663,7 @@ gerir_gitlab() {   # --gitlab NOME on UTILIZADOR | off | status
             command -v getfacl >/dev/null && [[ -d $base ]] && getfacl -p "$base" 2>/dev/null | sed 's/^/     /'
             if [[ -f $f && -d $base ]]; then
                 u=$(gitlab_utilizador)
-                if [[ -n $u ]] && runuser -u "$u" -- test -w "$base" -a -x "$base"; then ok "$u pode criar clones em $base"
-                elif [[ -n $u ]]; then aviso "$u NAO consegue escrever em $base:"; namei -l "$base" 2>/dev/null | sed 's/^/     /'; fi
+                [[ -n $u ]] && { testar_gitlab "$u" || true; }
             fi
             info "Ativar: sudo $0 --gitlab $NOME on <utilizador>   |   desativar: sudo $0 --gitlab $NOME off" ;;
         off)
@@ -667,12 +699,8 @@ gerir_gitlab() {   # --gitlab NOME on UTILIZADOR | off | status
             acl_gitlab "$u"
             # pasta vazia que ficou de uma tentativa anterior (criada pelo portal): o git do '$u' volta a cria-la
             find "$base" -mindepth 1 -maxdepth 1 -type d -user "$UTIL" -empty -delete 2>/dev/null || true
-            # verificar como o proprio utilizador
-            if runuser -u "$u" -- test -w "$base" -a -x "$base"; then
-                ok "$u pode criar clones em $base"
-            else
-                aviso "$u NAO consegue escrever em $base. Permissoes do caminho:"
-                namei -l "$base" 2>/dev/null | sed 's/^/     /' || ls -ld "$DIR" "$DIR/data" "$base"
+            # verificar como o portal o faz (sudo -n -u a partir do utilizador de servico)
+            if ! testar_gitlab "$u"; then
                 aviso "Alternativa: uma pasta do $u fora de data/, ex.:"
                 info "  sudo install -d -o $u -g $u -m 0755 /srv/ansible   e no portal 'Pasta no servidor do portal' = /srv/ansible/<repositorio>"
             fi

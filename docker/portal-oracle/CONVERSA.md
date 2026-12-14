@@ -943,3 +943,10 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** O `drwx------+` de `data/` mostra a máscara da ACL a `---` no momento em que esse fetch falhou: o utilizador do sistema deixou de poder atravessar `data/`. Depois o `--gitlab ... on` voltou a pôr a ACL (por isso a Preparação está verde), mas o cartão continuava a mostrar o erro antigo, e com a hora do novo fetch automático a correr (o fetch automático gravava a hora quando arrancava, não quando acabava). Correções: o cartão mostra "último fetch falhou (<hora do erro>)" e "a tentar de novo…" enquanto o novo fetch corre; a hora gravada é a do resultado. Causa provável do `---`: a página Sistema sugeria `chmod 700` em `data/` por estar 710 com ACL — um `chmod 700` põe a máscara a `---`; passa a aceitar 700/710 com ACL e a avisar para não usar chmod nessa pasta.
 
+## 102. GitLab: depois do `--gitlab ... on` a Preparação continua a pedir um comando
+
+**Pergunta:**
+> O servidor do portal ainda não está preparado para o módulo GitLab (clone Gitlab - Main (/opt/<instância>/data/git/ansible) usável por <utilizador>, <utilizador> escreve em /opt/<instância>/data/git). Ver o que falta e os comandos a executar, sempre que é feito o sudo /opt/<instância>/instalar.sh --gitlab <instância> on <utilizador>, tenho que executar sempre um comando sugerido.
+
+**Resposta:** O `--gitlab ... on` só tratava a pasta `data/git`, não os clones que já lá estavam (feitos antes da ACL, ou que tinham passado para o utilizador do portal), e a Preparação exigia que o clone fosse do utilizador do sistema. Agora: o `--gitlab ... on` (e cada `--atualizar`) aplica a ACL também, recursivamente, a cada clone em `data/git`, para o utilizador do sistema e para o do portal (com ACL por omissão nas pastas, para os ficheiros novos); a verificação no fim é feita como o portal a faz (`sudo -n -u <utilizador>` a partir do utilizador de serviço: criar uma pasta em `data/git` e escrever no `.git` de cada clone) e mostra o `namei -l`/`getfacl` do que falhar; a Preparação deixa de exigir o dono do clone e testa se o utilizador do sistema consegue usar o clone e escrever no `.git`.
+
