@@ -70,6 +70,15 @@ def ficheiros() -> list[dict]:
         if nome == "portal.sqlite3" and settings.storage_config().get("type") != "sqlite":
             d.update(estado="info", nota="não usado (armazenamento externo)")
         problemas = []
+        try:
+            com_acl = "system.posix_acl_access" in os.listxattr(p)
+        except OSError:
+            com_acl = False
+        if com_acl and not nome and m in (0o700, 0o710):
+            # ACL do modulo GitLab (instalar.sh --gitlab): o utilizador do sistema so atravessa data/. Um 'chmod 700'
+            # poria a mascara da ACL a --- e cortava-lhe o acesso: nao sugerir.
+            d["nota"] = "com ACL (módulo GitLab): não usar chmod nesta pasta"
+            m = modo
         if m & 0o077 and m != modo:
             problemas.append(f"modo {m:o} (esperado {modo:o})")
         if d["dono"].split(":")[0] != eu:

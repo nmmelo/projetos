@@ -32,7 +32,9 @@
       {% endif %}
     </div>
     {% if r.st and r.st.ultimo %}<small class="muted">último commit: {{ r.st.ultimo.assunto }} · {{ r.st.ultimo.autor }} · {{ r.st.ultimo.data }}</small>{% endif %}
-    {% if r.estado.fetch_em %}<small class="muted">origem verificada: {{ r.estado.fetch_em }}{% if r.estado.fetch_erro %} — <span class="c-bad">{{ r.estado.fetch_erro }}</span>{% endif %}</small>{% endif %}
+    {% if r.estado.fetch_em %}<small class="muted">{% if r.estado.fetch_erro %}último fetch falhou ({{ r.estado.fetch_em }}): <span class="c-bad">{{ r.estado.fetch_erro }}</span>
+      {% if (r.estado.fetch_lancado or '') > r.estado.fetch_em %}<br><i>a tentar de novo… (recarregue a página)</i>{% endif %}
+      {% else %}origem verificada: {{ r.estado.fetch_em }}{% endif %}</small>{% endif %}
   </a>
   {% endfor %}
 </div>

@@ -1098,7 +1098,7 @@ def fetch_auto(rid: int) -> bool:
     r = obter(rid)
     if not r or not r["clonado"] or op_em_curso(rid):
         return False
-    ult = r["estado"].get("fetch_em") or ""
+    ult = max(r["estado"].get("fetch_em") or "", r["estado"].get("fetch_lancado") or "")
     # depois de um erro tenta de novo ao fim de 1 minuto (ex. erro transitorio durante um --atualizar)
     if ult and ult > store.ago(seconds=60 if r["estado"].get("fetch_erro") else FETCH_AUTO_S):
         return False
@@ -1118,7 +1118,7 @@ def fetch_auto(rid: int) -> bool:
             _estado(rid, fetch_em=store.now(), fetch_erro=erro)
         finally:
             trava.release()
-    _estado(rid, fetch_em=store.now())      # evita lancar outro enquanto este corre
+    _estado(rid, fetch_lancado=store.now())     # evita lancar outro enquanto este corre (fetch_em = hora do resultado)
     threading.Thread(target=corre, daemon=True, name=f"git-fetch-auto-{rid}").start()
     return True
 

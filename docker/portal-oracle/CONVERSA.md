@@ -937,3 +937,9 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** O servidor do portal não obteve resposta do destino nessa porta em 10 s: quase sempre uma firewall entre os dois (porta filtrada) ou a porta errada. A verificação passou a ser feita por fases e a dizer qual falhou: DNS ("o servidor do portal não resolve <nome>"), TCP em cada IP do nome ("não respondeu em 10 s — firewall ou porta errada", "ligação recusada — nada à escuta nesta porta", "sem rota para o destino") e TLS ("aceitou a ligação mas não respondeu ao TLS", "erro TLS — não é HTTPS nesta porta"). Também regista o IP usado. A página indica o teste manual a partir do servidor do portal (`openssl s_client -connect <DNS>:<porta> -servername <DNS>`).
 
+## 101. GitLab: erro "cannot change to" no cartão, com a Preparação toda a verde
+
+**Pergunta:** (imagem do cartão: "em dia", mas "origem verificada: <data> — O utilizador do sistema do repositório não consegue entrar na pasta do clone (...) Permissões: drwx------+ <utilizador> /opt/<instância>/data | ...") no portal o gitlab dá este erro, já fiz o preparar mas está tudo a verde
+
+**Resposta:** O `drwx------+` de `data/` mostra a máscara da ACL a `---` no momento em que esse fetch falhou: o utilizador do sistema deixou de poder atravessar `data/`. Depois o `--gitlab ... on` voltou a pôr a ACL (por isso a Preparação está verde), mas o cartão continuava a mostrar o erro antigo, e com a hora do novo fetch automático a correr (o fetch automático gravava a hora quando arrancava, não quando acabava). Correções: o cartão mostra "último fetch falhou (<hora do erro>)" e "a tentar de novo…" enquanto o novo fetch corre; a hora gravada é a do resultado. Causa provável do `---`: a página Sistema sugeria `chmod 700` em `data/` por estar 710 com ACL — um `chmod 700` põe a máscara a `---`; passa a aceitar 700/710 com ACL e a avisar para não usar chmod nessa pasta.
+
