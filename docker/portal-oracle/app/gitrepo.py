@@ -758,6 +758,10 @@ def ler(r: dict, rel: str, desencriptar: bool = False) -> dict:
     if d["vault"] and desencriptar:
         d["conteudo"] = vault_decifrar(r, b)
         d["desencriptado"] = True
+    elif desencriptar and b"!vault" in b:
+        d["conteudo"], d["inline"] = vault_inline_decifrar(r, b.decode("utf-8", errors="replace"))
+        d["desencriptado"] = bool(d["inline"])
+        d["so_leitura"] = True      # vista com os valores decifrados: nao se grava por cima
     else:
         d["conteudo"] = b.decode("utf-8", errors="replace")
     return d
@@ -1285,3 +1289,54 @@ def limpar_registos_inventario() -> int:
     """Apaga do registo as saidas antigas do 'Inventario' (ansible-inventory --graph --vars mostrava os segredos)."""
     with store.tx() as t:
         return t.run("DELETE FROM git_ops WHERE op = 'ansible' AND (descricao LIKE 'Ansible inventario%' OR output LIKE '%--graph --vars%')")
+
+
+# ============================================================================ ficheiros com ansible-vault
+INLINE_RE = re.compile(r"^(?P<ind>[ \t]*)(?P<pre>(?:-[ \t]+)?[^\n#]*?:?[ \t]*)!vault[ \t]*\|[-+]?[ \t]*\n"
+                       r"(?P<corpo>(?:(?P=ind)[ \t]+\S[^\n]*\n?)+)", re.M)
+
+
+def vault_ficheiros(r: dict) -> list[dict]:
+    """Todos os ficheiros com ansible-vault: cifrados por inteiro ($ANSIBLE_VAULT) ou com valores '!vault |'."""
+    base, out = r["pasta"], []
+    for raiz, dirs, fichs in os.walk(base):
+        dirs[:] = [d for d in dirs if d not in (".git", "node_modules", ".venv")]
+        for f in fichs:
+            fp = os.path.join(raiz, f)
+            cam = os.path.relpath(fp, base)
+            try:
+                if os.path.getsize(fp) > 1024 * 1024:
+                    continue
+                with open(fp, "rb") as fh:
+                    b = fh.read()
+            except OSError:
+                continue
+            if e_vault(b):
+                out.append({"caminho": cam, "tipo": "ficheiro", "n": 1})
+            elif b"!vault" in b and f.endswith((".yml", ".yaml", ".j2", "")) and b"\0" not in b[:4000]:
+                n = len(INLINE_RE.findall(b.decode("utf-8", errors="replace")))
+                if n:
+                    out.append({"caminho": cam, "tipo": "inline", "n": n})
+        if len(out) > 2000:
+            break
+    return sorted(out, key=lambda x: x["caminho"])
+
+
+def vault_inline_decifrar(r: dict, texto: str) -> tuple[str, int]:
+    """Substitui cada valor '!vault |' pelo texto decifrado (marcado com '# vault'). Devolve (texto, quantos)."""
+    n = 0
+
+    def troca(m):
+        nonlocal n
+        corpo = "\n".join(ln.strip() for ln in m.group("corpo").splitlines() if ln.strip())
+        try:
+            valor = vault_decifrar(r, corpo.encode())
+        except ErroGit as exc:
+            return f"{m.group('ind')}{m.group('pre')}\"<não decifrado: {exc}>\"  # vault\n"
+        n += 1
+        if "\n" in valor.rstrip("\n"):
+            ind = m.group("ind") + "  "
+            return (f"{m.group('ind')}{m.group('pre')}|  # vault (decifrado)\n"
+                    + "".join(f"{ind}{ln}\n" for ln in valor.rstrip("\n").split("\n")))
+        return f"{m.group('ind')}{m.group('pre')}{json.dumps(valor.rstrip(chr(10)), ensure_ascii=False)}  # vault (decifrado)\n"
+    return INLINE_RE.sub(troca, texto), n

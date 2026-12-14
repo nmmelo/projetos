@@ -31,6 +31,7 @@
       <button data-v="arvore" class="on">Ficheiros</button>
       <button data-v="ansible">Ansible</button>
       <button data-v="alter">Alterações<span class="n" id="nAlter" hidden></span></button>
+      <button data-v="vault" title="Ficheiros com ansible-vault">🔒 Vault<span class="n" id="nVault" hidden></span></button>
     </div>
     <div class="gl-filtro"><input id="filtro" type="search" placeholder="Filtrar ficheiros…" aria-label="Filtrar ficheiros"></div>
     <div class="gl-lista" id="lista"></div>
@@ -62,6 +63,17 @@
   <div class="gl-saida-h" id="saidaH"><b id="saidaT">Saída</b><span id="saidaE" class="tag"></span><span class="gl-esp" style="flex:1"></span><small class="muted">clique para fechar</small></div>
   <pre id="saidaP" translate="no"></pre>
 </div>
+
+<dialog class="gl-dlg" id="dlgVault">
+  <form method="dialog" class="stack" id="fVault">
+    <h2>🔒 Ver o vault</h2>
+    <p class="small">Para ver <b id="vaultFich" translate="no"></b> desencriptado, confirme a <b>sua</b> password do portal
+      ({{ user.username }}). A chave do vault está guardada no portal; a confirmação vale {{ 10 }} minutos e fica registada na auditoria.</p>
+    <label>A sua password <input type="password" id="vaultPw" autocomplete="current-password" required></label>
+    <p class="c-bad small" id="vaultErro" hidden></p>
+    <div class="buttons"><button value="nao" class="btn" formnovalidate>Cancelar</button><button value="sim" class="btn primary" id="vaultOk">Desencriptar</button></div>
+  </form>
+</dialog>
 
 <dialog class="gl-dlg" id="dlgPub">
   <form method="dialog" class="stack">
@@ -98,7 +110,7 @@
   }
 
   /* ---------------- estado ---------------- */
-  let ST = null, ARV = [], ANS = null, vista = 'arvore', opAtual = null;
+  let ST = null, ARV = [], ANS = null, VAULT = [], VAULT_OK = false, vista = 'arvore', opAtual = null;
   const alterados = () => new Map((ST?.alterados || []).map(a => [a.caminho, a]));
 
   async function estado(auto) {
@@ -136,7 +148,9 @@
   async function carregarArvore() {
     const j = await api('api/arvore');
     if (!j.ok) return;
-    ARV = j.arvore; ANS = j.ansible; desenhar();
+    ARV = j.arvore; ANS = j.ansible; VAULT = j.vault || []; VAULT_OK = !!j.vault_ok;
+    $('nVault').hidden = !VAULT.length; $('nVault').textContent = VAULT.length;
+    desenhar();
   }
 
   async function carregarBranches() {
@@ -208,6 +222,16 @@
       h += sec('group_vars / host_vars', vars.length) + vars.map(p => no(p, {nome: p, ic: '≡'})).join('');
       h += sec('Vault', vlt.length) + vlt.map(p => no(p, {nome: p, ic: '🔒'})).join('');
       if (ANS.cfg) h += sec('Configuração', 1) + no(ANS.cfg, {ic: '⚙'});
+    } else if (vista === 'vault') {
+      const vs = VAULT.filter(v => !f || v.caminho.toLowerCase().includes(f));
+      const fs = vs.filter(v => v.tipo === 'ficheiro'), il = vs.filter(v => v.tipo === 'inline');
+      h = `<div class="gl-sec">${T('Ficheiros cifrados')} <small>(${fs.length})</small></div>` +
+        fs.map(v => no(v.caminho, {nome: v.caminho, ic: '🔒', sem_acoes: true, titulo: T('Ficheiro cifrado com ansible-vault: clique para ver')})).join('') +
+        `<div class="gl-sec">${T('Com valores !vault')} <small>(${il.length})</small></div>` +
+        il.map(v => no(v.caminho, {nome: v.caminho, ic: '🔐', sem_acoes: true, extra: ` <small class="muted">${v.n}×</small>`,
+          titulo: T('YAML com valores cifrados (!vault): clique para ver')})).join('');
+      if (!VAULT.length) h = `<p class="muted small" style="padding:8px">${T('Nenhum ficheiro com ansible-vault.')}</p>`;
+      else h += `<p class="small muted" style="padding:8px">${VAULT_OK ? '🔓 ' + T('password confirmada') : '🔒 ' + T('ao abrir, o portal pede a sua password')}</p>`;
     } else {
       const al = (ST?.alterados || []).filter(a => !f || a.caminho.toLowerCase().includes(f));
       h = al.length ? al.map(a => no(a.caminho, {nome: a.caminho, sem_acoes: true, extra: PODE.editar ?
@@ -244,6 +268,7 @@
     }
     if (n.dataset.d) { abertas.has(p) ? abertas.delete(p) : abertas.add(p); guardarAbertas(); desenhar(); return; }
     if (vista === 'alter' && (alterados().get(p) || {}).tipo === 'apagado') return verDiff(p);
+    if (vista === 'vault') return abrirVault(p);
     abrir(p);
   });
   const guardarAbertas = () => sessionStorage.setItem(`gl-ab-${RID}`, JSON.stringify([...abertas]));
@@ -262,7 +287,7 @@
     for (const p of tabs.keys()) { const n = p.split('/').pop(); nomes[n] = (nomes[n] || 0) + 1; }
     const rotulo = p => { const ps = p.split('/'); return nomes[ps[ps.length - 1]] > 1 && ps.length > 1 ? ps.slice(-3).join('/') : ps[ps.length - 1]; };
     $('tabs').innerHTML = [...tabs.entries()].map(([p, t]) => `<div class="gl-tab${p === atualP ? ' on' : ''}${t.sujo ? ' sujo' : ''}" data-p="${esc(p)}" title="${esc(p)}">` +
-      `<span class="nm">${t.desenc ? '🔓 ' : ''}${esc(rotulo(p))}</span><button class="x" data-x="1" aria-label="${T('Fechar')}">×</button></div>`).join('');
+      `<span class="nm">${t.desenc ? '🔓 ' : (t.vault ? '🔒 ' : '')}${esc(rotulo(p))}</span><button class="x" data-x="1" aria-label="${T('Fechar')}">×</button></div>`).join('');
   }
   $('tabs').addEventListener('click', async e => {
     const tab = e.target.closest('.gl-tab'); if (!tab) return;
@@ -282,13 +307,36 @@
     atualP = null; $('ed').hidden = $('diff').hidden = $('ferr').hidden = $('estado').hidden = true; $('vazio').hidden = false; desenhar();
   }
 
+  /* vault: pede a password do proprio utilizador (vale uns minutos) e abre desencriptado */
+  function pedirPassword(p) {
+    return new Promise(ok => {
+      const d = $('dlgVault'); $('vaultFich').textContent = p; $('vaultPw').value = ''; $('vaultErro').hidden = true;
+      d.showModal(); $('vaultPw').focus();
+      const fim = async e => {
+        if (d.returnValue !== 'sim') { d.removeEventListener('close', fim); return ok(false); }
+        const j = await fetch("{{ url_for('gitlab.api_vault_confirmar') }}", {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF': CSRF},
+          body: JSON.stringify({password: $('vaultPw').value})}).then(r => r.json()).catch(() => ({ok: false, erro: 'erro'}));
+        if (j.ok) { d.removeEventListener('close', fim); VAULT_OK = true; return ok(true); }
+        $('vaultErro').textContent = j.erro; $('vaultErro').hidden = false; $('vaultPw').value = ''; d.returnValue = ''; d.showModal(); $('vaultPw').focus();
+      };
+      d.addEventListener('close', fim);
+    });
+  }
+  async function abrirVault(p) {
+    if (!PODE.ansible) return aviso(T('Sem permissão para ver o vault (gitlab.ansible).'));
+    if (!VAULT_OK && !await pedirPassword(p)) return;
+    tabs.delete(p); abrir(p, true);
+  }
+
   async function abrir(p, vaultDesenc) {
     if (tabs.has(p) && !vaultDesenc) return mostrar(p);
-    const j = await api('api/ficheiro?p=' + encodeURIComponent(p) + (vaultDesenc ? '&vault=1' : ''));
+    let j = await api('api/ficheiro?p=' + encodeURIComponent(p) + (vaultDesenc ? '&vault=1' : ''));
+    if (!j.ok && j.reauth) { VAULT_OK = false; if (!await pedirPassword(p)) return; j = await api('api/ficheiro?p=' + encodeURIComponent(p) + '&vault=1'); }
     if (!j.ok) return aviso(j.erro);
     if (j.binario) return aviso(`${p}: ${T('ficheiro binário, não abre no editor.')}`);
     tabs.set(p, {conteudo: j.conteudo, hash: j.hash, sujo: false, vault: j.vault, desenc: !!j.desencriptado, avisos: j.avisos || [],
-                 ro: !PODE.editar || (j.vault && !j.desencriptado)});
+                 inline: !j.vault && (j.desencriptado ? j.inline : (j.conteudo || '').includes('!vault')),
+                 ro: !PODE.editar || (j.vault && !j.desencriptado) || !!j.so_leitura});
     mostrar(p);
   }
 
@@ -304,10 +352,11 @@
     mostrarAvisos(t.avisos);
     const pb = (ANS?.playbooks || []).some(x => x.caminho === p);
     ['btSintaxe', 'btTarefas', 'btHosts'].forEach(id => { if ($(id)) $(id).hidden = !pb; });
-    if ($('btVault')) $('btVault').hidden = !t.vault || t.desenc;
+    if ($('btVault')) $('btVault').hidden = !(t.vault || t.inline) || t.desenc;
     if ($('btGuardar')) $('btGuardar').disabled = t.ro;
     if ($('btDescartar')) $('btDescartar').hidden = !alterados().has(p);
-    $('info').textContent = t.ro && t.vault ? T('cifrado: desencripte para editar') : (t.ro ? T('só leitura') : '');
+    $('info').textContent = t.desenc && !t.vault ? `🔓 ${t.inline} ${T('valor(es) do vault decifrados — só leitura')}` :
+      t.desenc ? '🔓 ' + T('desencriptado: ao guardar volta a ser cifrado') : t.ro && t.vault ? T('cifrado: desencripte para ver/editar') : (t.ro ? T('só leitura') : '');
     abas(); desenhar(); ed.focar();
   }
 
@@ -477,7 +526,7 @@
     $('btSintaxe').onclick = () => ans('sintaxe', atualP, 'Syntax check');
     $('btTarefas').onclick = () => ans('tarefas', atualP, 'Tarefas');
     $('btHosts').onclick = () => ans('hosts', atualP, 'Hosts');
-    $('btVault').onclick = () => { const p = atualP; tabs.delete(p); abrir(p, true); };
+    $('btVault').onclick = () => abrirVault(atualP);
   }
   /* Inventario: abre o ficheiro definido na configuracao (pasta: mostra-a na arvore) */
   const INV = {{ (r.inventario or '')|tojson }};

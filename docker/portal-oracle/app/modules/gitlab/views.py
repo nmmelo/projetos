@@ -1,7 +1,19 @@
 """Rotas do modulo GitLab: lista de repositorios, configuracao, IDE (arvore + editor) e operacoes git/ansible."""
-from flask import abort, flash, g, jsonify, redirect, render_template, request, url_for
+import time
 
-from ... import auth, gitrepo, sistema_info
+from flask import abort, flash, g, jsonify, redirect, render_template, request, session, url_for
+
+from ... import auth, gitrepo, seguranca, sistema_info
+
+VAULT_MIN = 10          # minutos em que a password confirmada vale para ver/editar ficheiros do vault
+
+
+def _vault_ok() -> bool:
+    return session.get("vault_ok_ate", 0) > time.time() and session.get("vault_ok_user") == g.user.username
+
+
+def _vault_negado():
+    return jsonify(ok=False, reauth=True, erro="Confirme a sua password para ver ficheiros do vault."), 401
 from . import bp, MODULO
 
 
@@ -136,7 +148,8 @@ def api_arvore(rid):
     r = _repo(rid, True)
     try:
         _clonado(r)
-        return jsonify(ok=True, arvore=gitrepo.arvore(r), ansible=gitrepo.ansible(r))
+        return jsonify(ok=True, arvore=gitrepo.arvore(r), ansible=gitrepo.ansible(r), vault=gitrepo.vault_ficheiros(r),
+                       vault_ok=_vault_ok(), pode_vault=g.user.can("gitlab.ansible"))
     except gitrepo.ErroGit as exc:
         return _erro(exc)
 
@@ -157,12 +170,37 @@ def api_ficheiro(rid):
     desenc = request.args.get("vault") == "1"
     if desenc and not g.user.can("gitlab.ansible"):
         abort(403)
+    if desenc and not _vault_ok():
+        return _vault_negado()
     try:
         d = gitrepo.ler(r, request.args.get("p", ""), desencriptar=desenc)
+        if desenc:
+            seguranca.auditar("gitlab.vault", "INFO", ip=request.remote_addr or "", utilizador=g.user.username,
+                              detalhe=f"viu {d['caminho']} desencriptado ({r['nome']})"[:200], caminho=request.path)
         d["avisos"] = gitrepo.validar_conteudo(d["caminho"], d["conteudo"]) if not d["vault"] else []
         return jsonify(ok=True, **d)
     except gitrepo.ErroGit as exc:
         return _erro(exc)
+
+
+@bp.route("/api/vault/confirmar", methods=["POST"])
+@auth.requires("gitlab.ansible")
+def api_vault_confirmar():
+    """Confirma a password do proprio utilizador (local ou AD) antes de mostrar o vault; vale VAULT_MIN minutos."""
+    falhas = [t for t in session.get("vault_falhas", []) if t > time.time() - 600]
+    if len(falhas) >= 5:
+        return jsonify(ok=False, erro="Demasiadas tentativas: espere 10 minutos."), 429
+    pw = str((request.get_json(silent=True) or {}).get("password") or "")
+    u = auth.authenticate(g.user.username, pw, request.remote_addr or "") if pw else None
+    if not u or u.username.lower() != g.user.username.lower():
+        falhas.append(time.time())
+        session["vault_falhas"] = falhas
+        seguranca.auditar("gitlab.vault", "AVISO", ip=request.remote_addr or "", utilizador=g.user.username,
+                          detalhe="password errada ao abrir o vault", caminho=request.path)
+        return jsonify(ok=False, erro="Password errada."), 403
+    session.pop("vault_falhas", None)
+    session["vault_ok_ate"], session["vault_ok_user"] = time.time() + VAULT_MIN * 60, g.user.username
+    return jsonify(ok=True, minutos=VAULT_MIN)
 
 
 @bp.route("/<int:rid>/api/guardar", methods=["POST"])
@@ -173,6 +211,8 @@ def api_guardar(rid):
     vault = bool(d.get("vault"))
     if vault and not g.user.can("gitlab.ansible"):
         abort(403)
+    if vault and not _vault_ok():
+        return _vault_negado()
     try:
         return jsonify(ok=True, **gitrepo.gravar(r, str(d.get("p") or ""), str(d.get("conteudo") or ""), d.get("hash"), vault=vault))
     except gitrepo.ErroGit as exc:

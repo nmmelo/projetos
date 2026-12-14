@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Traducoes do portal para ingles. Catalogo dos textos: cada <origem> e um texto do portal (portugues).
      Alteracoes feitas no portal (Configuracao > Aparencia > Linguagem) ficam na base de dados e tem prioridade. -->
-<lingua codigo="en" nome="English" textos="2691">
+<lingua codigo="en" nome="English" textos="2709">
   <texto>
     <origem>(ainda sem diálogo: a mensagem não foi enviada)</origem>
     <traducao>(no dialogue yet: the message was not sent)</traducao>
@@ -10765,5 +10765,77 @@
   <texto>
     <origem>PKCS#12 / PFX legado (3DES, sem MAC: Windows 2012 / 2008)</origem>
     <traducao>PKCS#12 / legacy PFX (3DES, no MAC: Windows 2012 / 2008)</traducao>
+  </texto>
+  <texto>
+    <origem>🔒 Vault</origem>
+    <traducao>🔒 Vault</traducao>
+  </texto>
+  <texto>
+    <origem>🔒 Ver o vault</origem>
+    <traducao>🔒 View the vault</traducao>
+  </texto>
+  <texto>
+    <origem>A sua password</origem>
+    <traducao>Your password</traducao>
+  </texto>
+  <texto>
+    <origem>Desencriptar</origem>
+    <traducao>Decrypt</traducao>
+  </texto>
+  <texto>
+    <origem>Ficheiros cifrados</origem>
+    <traducao>Encrypted files</traducao>
+  </texto>
+  <texto>
+    <origem>Com valores !vault</origem>
+    <traducao>With !vault values</traducao>
+  </texto>
+  <texto>
+    <origem>Nenhum ficheiro com ansible-vault.</origem>
+    <traducao>No ansible-vault files.</traducao>
+  </texto>
+  <texto>
+    <origem>password confirmada</origem>
+    <traducao>password confirmed</traducao>
+  </texto>
+  <texto>
+    <origem>ao abrir, o portal pede a sua password</origem>
+    <traducao>when opening, the portal asks for your password</traducao>
+  </texto>
+  <texto>
+    <origem>Password errada.</origem>
+    <traducao>Wrong password.</traducao>
+  </texto>
+  <texto>
+    <origem>Demasiadas tentativas: espere 10 minutos.</origem>
+    <traducao>Too many attempts: wait 10 minutes.</traducao>
+  </texto>
+  <texto>
+    <origem>valor(es) do vault decifrados — só leitura</origem>
+    <traducao>vault value(s) decrypted — read-only</traducao>
+  </texto>
+  <texto>
+    <origem>desencriptado: ao guardar volta a ser cifrado</origem>
+    <traducao>decrypted: saving encrypts it again</traducao>
+  </texto>
+  <texto>
+    <origem>cifrado: desencripte para ver/editar</origem>
+    <traducao>encrypted: decrypt to view/edit</traducao>
+  </texto>
+  <texto>
+    <origem>Confirme a sua password para ver ficheiros do vault.</origem>
+    <traducao>Confirm your password to view vault files.</traducao>
+  </texto>
+  <texto>
+    <origem>Sem permissão para ver o vault (gitlab.ansible).</origem>
+    <traducao>No permission to view the vault (gitlab.ansible).</traducao>
+  </texto>
+  <texto>
+    <origem>Ficheiro cifrado com ansible-vault: clique para ver</origem>
+    <traducao>File encrypted with ansible-vault: click to view</traducao>
+  </texto>
+  <texto>
+    <origem>YAML com valores cifrados (!vault): clique para ver</origem>
+    <traducao>YAML with encrypted values (!vault): click to view</traducao>
   </texto>
 </lingua>

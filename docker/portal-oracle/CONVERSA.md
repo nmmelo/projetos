@@ -950,3 +950,10 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** O `--gitlab ... on` só tratava a pasta `data/git`, não os clones que já lá estavam (feitos antes da ACL, ou que tinham passado para o utilizador do portal), e a Preparação exigia que o clone fosse do utilizador do sistema. Agora: o `--gitlab ... on` (e cada `--atualizar`) aplica a ACL também, recursivamente, a cada clone em `data/git`, para o utilizador do sistema e para o do portal (com ACL por omissão nas pastas, para os ficheiros novos); a verificação no fim é feita como o portal a faz (`sudo -n -u <utilizador>` a partir do utilizador de serviço: criar uma pasta em `data/git` e escrever no `.git` de cada clone) e mostra o `namei -l`/`getfacl` do que falhar; a Preparação deixa de exigir o dono do clone e testa se o utilizador do sistema consegue usar o clone e escrever no `.git`.
 
+## 103. GitLab: aba Vault com confirmação da password do utilizador
+
+**Pergunta:**
+> no gitlab, devia dar para ver os ficheiros encriptados com o ansible-vault, devia ter uma aba onde podemos ver todos os ficheiros com ansible-vault, para visualizar o ficheiro deve ter o icon de um cadeado e ao clicar ele deve pedir a password do utilizador para validar, uma vez que a chave do ansible-vault já está guardada no portal.
+
+**Resposta:** Nova aba **🔒 Vault** na árvore do repositório: lista todos os ficheiros cifrados por inteiro (`$ANSIBLE_VAULT`, ícone 🔒) e os YAML com valores `!vault |` (🔐, com o número de valores), incluindo os das roles. Ao clicar, o portal pede a password do próprio utilizador (a mesma do login, local ou AD), confirma-a no servidor e mostra o ficheiro desencriptado com a chave do vault guardada no repositório; nos `!vault` inline mostra cada valor decifrado no lugar (só leitura). A confirmação vale 10 minutos (5 tentativas erradas bloqueiam 10 minutos); desencriptar e guardar ficheiros do vault exigem-na; cada visualização e cada password errada ficam na auditoria. Precisa da permissão `gitlab.ansible`.
+
