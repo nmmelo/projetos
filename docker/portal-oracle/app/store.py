@@ -16,7 +16,7 @@ TABLES = ("settings", "oracle_dbs", "profiles", "users", "jobs", "backups", "sys
           "notification_rules", "notifications", "email_queue", "traducoes", "agendamentos",
           "agendamento_execucoes", "oracle_utilizadores", "clientes", "cliente_regras", "cliente_alarmes",
           "git_repos", "eq_equipas", "eq_membros", "eq_prioridades", "eq_estados", "eq_tarefas", "eq_participantes",
-          "eq_fases", "eq_historico", "cert_certificados", "cert_endpoints")
+          "eq_fases", "eq_historico", "cert_certificados", "cert_endpoints", "cliente_agendados")
 
 # Definicoes volateis (escritas pelo agente a cada poucos segundos): fora dos backups
 VOLATEIS = ("agente_estado", "sistema_metricas", "smtp_estado", "regras_iniciais", "regras_iniciais_2", "i18n_rev")
@@ -244,6 +244,52 @@ _SCHEMA = [
     ){SUFFIX}""",
     "CREATE INDEX IF NOT EXISTS ix_metricas_comp_ts ON metricas (componente, ts)",
     "CREATE INDEX IF NOT EXISTS ix_cliente_dados ON cliente_dados (cliente_id, tipo)",
+    """CREATE TABLE IF NOT EXISTS cliente_agendados (
+        id {ID},
+        cliente_id INTEGER NOT NULL,
+        job_id VARCHAR(20) NOT NULL,
+        tipo VARCHAR(10),
+        origem VARCHAR(255),
+        utilizador VARCHAR(64),
+        horario VARCHAR(255),
+        comando TEXT,
+        script VARCHAR(500),
+        log_path VARCHAR(500),
+        nome VARCHAR(200),
+        manual INTEGER NOT NULL DEFAULT 0,
+        ativo INTEGER NOT NULL DEFAULT 1,
+        alertar_falta INTEGER NOT NULL DEFAULT 1,
+        tolerancia INTEGER NOT NULL DEFAULT 15,
+        detetado VARCHAR(19),
+        visto VARCHAR(19),
+        removido INTEGER NOT NULL DEFAULT 0,
+        ultimo_inicio VARCHAR(19),
+        ultimo_fim VARCHAR(19),
+        ultimo_estado VARCHAR(10),
+        ultimo_codigo INTEGER,
+        ultima_duracao INTEGER,
+        ultima_msg TEXT,
+        execucoes INTEGER NOT NULL DEFAULT 0,
+        falta_em VARCHAR(19),
+        criado VARCHAR(19)
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS cliente_execucoes (
+        id {ID},
+        cliente_id INTEGER NOT NULL,
+        agendado_id INTEGER,
+        job_id VARCHAR(20),
+        script VARCHAR(500),
+        inicio VARCHAR(19),
+        fim VARCHAR(19),
+        duracao INTEGER,
+        codigo INTEGER,
+        estado VARCHAR(10),
+        fonte VARCHAR(20),
+        mensagem TEXT,
+        recebido VARCHAR(19) NOT NULL
+    ){SUFFIX}""",
+    "CREATE INDEX IF NOT EXISTS ix_cliente_agendados ON cliente_agendados (cliente_id, job_id)",
+    "CREATE INDEX IF NOT EXISTS ix_cliente_execucoes ON cliente_execucoes (cliente_id, agendado_id, id)",
     "CREATE INDEX IF NOT EXISTS ix_cliente_comandos ON cliente_comandos (cliente_id, estado)",
         """CREATE TABLE IF NOT EXISTS cache_dados (
         chave VARCHAR(200) NOT NULL PRIMARY KEY,

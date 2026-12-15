@@ -12,6 +12,7 @@
 <div class="dash-bar">
   <nav class="subtabs" style="margin:0">{% for k, t in abas %}<a href="{{ url_for('clientes.detalhe', cid=c.id, aba=k) }}" class="{{ 'on' if aba == k }}">{{ t }}
     {%- if k == 'atualizacoes' and dd.atualizacoes and dd.atualizacoes.dados.total %} <span class="nbadge {{ 'bad' if dd.atualizacoes.dados.seguranca else '' }}">{{ dd.atualizacoes.dados.total }}</span>{% endif %}
+    {%- if k == 'agendados' and agd_resumo and (agd_resumo.erro + agd_resumo.nao_correu) %} <span class="nbadge bad">{{ agd_resumo.erro + agd_resumo.nao_correu }}</span>{% endif %}
     {%- if k == 'bds' and bds %} <span class="nbadge">{{ bds|length }}</span>{% endif %}</a>{% endfor %}</nav>
   <div class="dash-ctl">
     {% if aba in ('processos', 'sistema', 'logs', 'atualizacoes') %}
@@ -376,6 +377,9 @@
   <p class="hint">O mesmo que em Oracle → Definições → Editar base de dados → Agente cliente.</p>
   {% endif %}
 </section>
+
+{% elif aba == 'agendados' %}
+{% include "clientes/_agendados.html" %}
 
 {% elif aba == 'agente' %}
 {% set ua = i.atualizacao if i else None %}

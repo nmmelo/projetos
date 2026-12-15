@@ -244,8 +244,9 @@ def autenticar(codigo: str, tk: str) -> dict | None:
 
 # ============================================================ dados extra do agente (processos, sistema, logs, ...)
 TIPOS_DADOS = {"processos": "Processos", "sistema": "Sistema", "logs": "Logs", "atualizacoes": "Atualizações pendentes",
-               "ficheiros": "Ficheiros de log", "scan": "Ficheiros em /var/log", "firewall": "Firewall"}
-TIPOS_PEDIDO = ("processos", "sistema", "logs", "atualizacoes", "scan")
+               "ficheiros": "Ficheiros de log", "scan": "Ficheiros em /var/log", "firewall": "Firewall",
+               "agendados": "Scripts agendados"}
+TIPOS_PEDIDO = ("processos", "sistema", "logs", "atualizacoes", "scan", "agendados")
 
 
 def guardar_dados(cid: int, extras: dict) -> None:
@@ -280,7 +281,7 @@ def dados(cid: int) -> dict:
 
 
 NOMES_PEDIDO = {"processos": "processos", "sistema": "sistema", "logs": "logs", "atualizacoes": "atualizações pendentes",
-                "scan": "ficheiros em /var/log", "ficheiros": "ficheiros de log"}
+                "scan": "ficheiros em /var/log", "ficheiros": "ficheiros de log", "agendados": "scripts agendados"}
 
 
 def pedir_dados(cid: int, tipos: list[str], por: str = "", motivo: str = "") -> int:
@@ -321,6 +322,8 @@ def _resumo_dados(tipo: str, d: dict) -> str:
     if tipo == "ficheiros":
         erros = sum(1 for x in d.values() if isinstance(x, dict) and x.get("erro"))
         return f"{len(d)} ficheiro(s) de log" + (f", {erros} com erro" if erros else "")
+    if tipo == "agendados":
+        return f"{len(d.get('jobs') or [])} trabalho(s) agendado(s) (cron e timers)"
     return ""
 
 
@@ -1117,6 +1120,9 @@ def sync(c: dict, info: dict, ip: str, link: str = "", extras: dict | None = Non
         eventos.emitir("clientes.contacto", "recuperou", f"Cliente {c['nome']}: o agente voltou a contactar",
                        f"Último contacto anterior: {c.get('ultimo_contacto')}.", link, dados={"cliente": c["nome"]})
     if extras:
+        if isinstance(extras.get("agendados"), dict):
+            from . import clientes_agendados
+            clientes_agendados.receber_inventario(c, extras["agendados"])
         guardar_dados(c["id"], extras)
         _dados_recebidos(c["id"], extras)
     ped = store.get_setting(f"cliente_pedido:{c['id']}") or ""
@@ -1149,10 +1155,15 @@ def sync(c: dict, info: dict, ip: str, link: str = "", extras: dict | None = Non
           for r in logs_cfg(c["id"])]
     return {"ok": True, "nome": c["nome"], "intervalo": iv, "pedidos": [x for x in ped.split(",") if x],
             "ficheiros_log": fl, "atualizar": atualizar, "intervalos": intervalos_recolha(),
-            "servicos": servicos_monit(c["id"]),
+            "servicos": servicos_monit(c["id"]), "agendados": _agendados_cfg(c["id"]),
             "regras": [{"id": r["codigo"], "nome": r["nome"], "log": r["log_path"] or "",
                         "padrao_erro": r["padrao_erro"] or "", "padrao_aviso": r["padrao_aviso"] or ""}
                        for r in regras(c["id"], so_ativas=True)]}
+
+
+def _agendados_cfg(cid: int) -> dict:
+    from . import clientes_agendados
+    return clientes_agendados.para_agente(cid)
 
 
 def receber_eventos(c: dict, evs: list, link: str = "") -> int:
@@ -1160,6 +1171,11 @@ def receber_eventos(c: dict, evs: list, link: str = "") -> int:
     n = 0
     for e in (evs or [])[:500]:
         if not isinstance(e, dict):
+            continue
+        if e.get("tipo") == "agendado":          # execucao de um script agendado (agente 1.9+)
+            from . import clientes_agendados
+            clientes_agendados.receber_execucao(c, e, (link or "") + "?aba=agendados")
+            n += 1
             continue
         cod = str(e.get("regra", ""))[:40]
         est = e.get("estado") if e.get("estado") in ESTADOS_EV else "info"

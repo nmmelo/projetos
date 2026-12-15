@@ -26,8 +26,22 @@ LOG_FILE="${LOG_DIR}/mount-islive.log"
 VERBOSE=0
 [[ "${1:-}" == "-v" ]] && VERBOSE=1
 
+# Portal (agente-portal 1.9+): no fim reporta o resultado (codigo de saida, duracao, mensagem) ao portal.
+# Sem o agente instalado nao faz nada; PORTAL_AGENTE=nao (na configuracao) desliga.
+PORTAL_MSG=""
+portal_report() {
+    local rc=$? ap
+    [[ "${PORTAL_AGENTE:-sim}" == "nao" || -n "${_PORTAL_SKIP:-}" || -n "${AGENTE_PORTAL_EXECUTAR:-}" ]] && return 0
+    ap="$(command -v agente-portal 2>/dev/null || echo /usr/local/bin/agente-portal)"
+    [[ -x "$ap" ]] || return 0
+    timeout 20 "$ap" executado --script "$(readlink -f "$0")" --codigo "$rc" --duracao "$SECONDS" \
+        --mensagem "${PORTAL_MSG:-}" --silencioso >/dev/null 2>&1 || true
+}
+trap portal_report EXIT
+
 if [[ ! -f "$ENV_FILE" ]]; then
     echo "Configuração não encontrada (${ENV_FILE}). Execute primeiro: ${APP_HOME}/setup.sh" >&2
+    PORTAL_MSG="Configuração não encontrada (${ENV_FILE})"
     exit 1
 fi
 
@@ -64,6 +78,7 @@ duration() {
 exec 9>"${STATE_DIR}/.lock"
 if ! flock -n 9; then
     log_q "Outra execução ainda está a decorrer; a sair."
+    _PORTAL_SKIP=1
     exit 0
 fi
 
@@ -167,6 +182,7 @@ EOF
 
 if [[ -z "${MOUNTS:-}" ]]; then
     log "Nenhum mount configurado (MOUNTS vazio). Execute o setup.sh."
+    PORTAL_MSG="Nenhum mount configurado (MOUNTS vazio)"
     exit 1
 fi
 
@@ -198,8 +214,10 @@ for i in "${!_MOUNTS[@]}"; do
                 "$(cat "$f_try" 2>/dev/null || echo 0)" "$(cat "$f_reason" 2>/dev/null || echo '-')" \
                 "$(cat "${STATE_DIR}/${k}.file" 2>/dev/null)"
             rm -f "$f_down" "$f_try" "$f_reason" "$f_alert" "${STATE_DIR}/${k}.lastok" "${STATE_DIR}/${k}.file"
+            PORTAL_MSG+="OK ${mp}: recuperado"$'\n'
         else
             log_q "OK ${mp}"
+            PORTAL_MSG+="OK ${mp}"$'\n'
         fi
         continue
     fi
@@ -224,11 +242,13 @@ for i in "${!_MOUNTS[@]}"; do
     if (( rc2 == 0 )); then
         echo "$ts2" > "$f_ok"
         log "OK ${mp}: recuperado após remount (teste com sucesso às ${ts2})"
+        PORTAL_MSG+="AVISO ${mp}: falhou (${why}) e recuperou após remount"$'\n'
         notify_recovered "$mp" "$(cat "$f_down")" "$ts2" "$(cat "${STATE_DIR}/${k}.lastok" 2>/dev/null)" \
             "$tries" "$(cat "$f_reason")" "$(cat "${STATE_DIR}/${k}.file" 2>/dev/null)"
         rm -f "$f_down" "$f_try" "$f_reason" "$f_alert" "${STATE_DIR}/${k}.lastok" "${STATE_DIR}/${k}.file"
     else
         log "FALHA ${mp}: continua em baixo após o remount ($(reason "$rc2"))."
+        PORTAL_MSG+="FALHA ${mp}: em baixo após o remount ($(reason "$rc2"))"$'\n'
         rc_global=1
         if [[ "$NOTIFY_ON_FAIL" == "sim" && ! -f "$f_alert" ]]; then
             notify_down "$mp" "$(cat "$f_down")" "$why" && touch "$f_alert"

@@ -595,6 +595,9 @@ Outras opções: `--intervalo 60`, `--inseguro` (certificado autoassinado), `--c
 | `agente-portal intervalo 120` | Muda o intervalo de sincronização (só no cliente; o portal mostra-o na sincronização seguinte) |
 | `agente-portal notificar <ID> ok "Backup terminado"` | Notifica o portal (estados `ok`, `aviso`, `erro`, `info`; o texto também pode vir do stdin) |
 | `agente-portal testar` | Testa a ligação e lista as regras deste cliente |
+| `agente-portal agendados` | Lista os scripts agendados detetados (crontab de cada utilizador, `/etc/crontab`, `/etc/cron.d`, timers systemd) |
+| `agente-portal executar -- /caminho/script.sh` | Corre o script e reporta o código de saída, a duração e o fim da saída (para usar no crontab) |
+| `agente-portal executado --script "$0" --codigo $rc` | Chamado pelo próprio script no fim (ex. `trap ... EXIT`) |
 | `journalctl -u agente-portal -f` | Registo do serviço |
 
 Exemplo no fim de um script RMAN:
@@ -639,6 +642,7 @@ A página de cada cliente tem, como a Home, a **atualização automática** (man
 | **Sistema** | Processador, memória, swap, arranque, fuso, NTP, SELinux, firewall, sessões, pacotes; rede (IPs, rota, DNS, portas TCP à escuta); serviços com falha | Agente, cada hora |
 | **Logs** | Avisos e erros das últimas 24 h (`journalctl -p warning`; sem journald, `/var/log/messages`), até 300 linhas, com filtro | Agente, cada 5 min |
 | **Atualizações** | Pacotes pendentes (dnf/yum `check-update`, apt `list --upgradable`), os de segurança e se é preciso reiniciar (`needs-restarting -r`, `/var/run/reboot-required`) | Agente, cada 6 h (corre em segundo plano) |
+| **Agendados** | Scripts no cron e timers systemd, estado da última execução, próxima e histórico (ver abaixo) | Lista a cada 10 min, execuções quando terminam |
 | **Bases de dados** | Bases de dados associadas ao cliente com o estado do módulo Oracle (estado, versão, instância, papel, Data Guard, log), quem faz os pedidos e o modo; **associar/desassociar** aqui (o mesmo que em Oracle → Definições) | Cache do módulo Oracle |
 | **Zabbix** | Com a API do Zabbix configurada (Gerir clientes → Zabbix: endereço e token): anfitrião, interfaces (se o agente estiver indisponível: o erro do Zabbix, desde quando e o último dado recebido; **Diagnóstico** portal → Zabbix (versão, tempo de resposta) e Zabbix → anfitrião (interfaces, agente em modo ativo no Zabbix 7, itens passivos/ativos, itens não suportados): uma interface passiva indisponível com dados recentes é assinalada como "a receber dados" e não como indisponível), problemas por gravidade, **gráficos do histórico** ao estilo do Zabbix (CPU por tipo, carga, memória, swap, rede, discos, com último/mín/méd/máx e a barra de disponibilidade do agente; 1 h a 30 dias — até 2 dias pelo histórico, depois pelas tendências horárias; guardados em cache por cliente e período: a página mostra logo os últimos gráficos e atualiza-os em segundo plano, 60 s até 1 dia, 5 min nos períodos maiores, ↻ para ler já; os itens são lidos num só pedido por tipo de valor) e os itens principais (clicar num valor numérico abre o gráfico desse item) | API do Zabbix (cache 60 s; gráficos lidos a pedido) |
 
@@ -734,6 +738,30 @@ Cada upgrade aparece na nova aba **Clientes → Execuções** (como as execuçõ
 As mesmas opções estão em Atualizações → **Opções de espaço**, antes de pedir o upgrade.
 
 ![Execução com falta de espaço](docs/clientes-execucao-espaco.png)
+
+### Cliente → Agendados (scripts no cron e timers)
+
+O agente (1.9.0+) deteta sozinho os trabalhos agendados — `crontab -l` de cada utilizador (`/var/spool/cron`), `/etc/crontab`, `/etc/cron.d/*` e os timers systemd que não são do sistema — envia a lista a cada 10 min (ou com **⟳ Detetar agora**) e vigia cada execução. A aba **Agendados** do cliente e **Clientes → Agendados** (todos os clientes) mostram o horário, a origem, o estado da última execução, a duração, a próxima execução e o histórico.
+
+| Como o agente sabe o resultado | O que é preciso | Resultado |
+|---|---|---|
+| Automático | Nada: o arranque vem do log do cron (`CMD (...)`) ou do processo do script | Linhas novas do log do script (redirecionamento `>> ficheiro` do cron ou o log indicado no portal): `ORA-`, `RMAN-`, `ERRO`, `FAIL` → erro; `WARN`, `AVISO` → aviso. Timers systemd: código de saída da unidade |
+| Embrulho | `30 2 * * * /usr/local/bin/agente-portal executar -- /caminho/script.sh` | Código de saída, duração e o fim da saída |
+| O script reporta-se | `trap 'rc=$?; command -v agente-portal >/dev/null && agente-portal executado --script "$0" --codigo $rc --silencioso' EXIT` | Código de saída e mensagem (`--mensagem`) |
+
+| Função | Detalhe |
+|---|---|
+| Acrescentar à mão | **＋ Acrescentar script** (permissão `clientes.agendados`): script e/ou log, horário cron opcional e tolerância; o agente recebe-o na sincronização seguinte |
+| Deixar de vigiar | ✎ num trabalho detetado: desliga a vigilância (fica marcado "não vigiado"); os que saem do cron ficam "removido do cron" |
+| Não correu | A tarefa **Verificar os scripts agendados dos clientes** (5 em 5 min) avisa quando um trabalho com horário cron, já visto a correr, não arrancou até à hora prevista + tolerância (15 min por omissão) |
+| Avisos | Evento **Script agendado de um cliente** (erro, aviso, não correu, voltou a correr bem); o parâmetro da regra filtra por parte do caminho do script ou pelo cliente. Regras por omissão: portal (erro, aviso, não correu, recuperou) e email (erro, não correu) |
+| Utilizadores sem root | `executar`/`executado` falam com o agente pelo socket local: o utilizador (ex. `oracle`) tem de estar no grupo `agente-portal` |
+| Desligar | `AGENDADOS=0` no `/opt/agente-portal/.env` |
+
+Os scripts `check_mount.sh` (mount-islive) e `check_rman_backup.sh` (monitor RMAN) do repositório já se reportam sozinhos quando o agente está instalado (`PORTAL_AGENTE=nao` na configuração desliga).
+
+![Cliente → Agendados](docs/clientes-agendados.png)
+![Clientes → Agendados](docs/clientes-agendados-todos.png)
 
 ### Cliente → Resumo (painel de cartões)
 

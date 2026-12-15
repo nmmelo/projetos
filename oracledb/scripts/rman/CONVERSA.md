@@ -20,3 +20,8 @@ Resumo do funcionamento (detalhe completo no [`README.md`](README.md) e no [`DIA
 | 3 | `notify_rman.sh` | Envia o email SMTP de erro, sucesso ou alerta de espaço (≥ 80%), conforme `NOTIFY_ON` |
 | — | `setup_smtp.sh` | Assistente que grava a configuração e cifra a password SMTP (AES-256) |
 | — | `update.sh` / `migrate_config.sh` | Atualizar a instalação ou migrar a configuração de uma instalação antiga |
+
+**Pergunta:**
+> quero que o agente que temos nas maquinas possa verificar se existem scripts a correr ... os scripts são neste momento o /oracle/admin/tools/mount-islive/bin/check_mount.sh, /oracle/backup/rman/monitor/bin/check_rman_backup.sh
+
+**Resposta (1.4.0):** o `check_rman_backup.sh` reporta o resultado ao portal no fim (quando o agente do portal 1.9.0+ está instalado): `trap` no `EXIT` que chama `agente-portal executado` com o código de saída e a linha `OK: ...` ou `FAILED: ...`. Sem o agente não faz nada; `PORTAL_AGENTE=nao` no `config/rman_monitor.env` desliga. Se correr como `oracle`, este tem de estar no grupo `agente-portal`.

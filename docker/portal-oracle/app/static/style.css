@@ -1494,3 +1494,9 @@ section.cert-larga + .eq-filtros { margin-top: 14px; }
 .cert-opc legend { padding: 0 4px; color: var(--muted); }
 .cert-opc input:not([type=checkbox]), .cert-opc select { width: 100%; }
 .gl-lado-abas button { white-space: nowrap; padding: 8px 2px; font-size: 11.5px; }
+/* clientes: scripts agendados */
+.ag-card + .ag-card { margin-top: 14px; }
+pre.ag-msg { margin: 0; max-width: 560px; max-height: 6.5em; overflow: auto; white-space: pre-wrap; font-size: 12px; background: none;
+  border: 0; padding: 0; color: var(--ink); }
+.ag-card td small { white-space: nowrap; }
+.ag-card td small.muted { white-space: normal; display: inline-block; max-width: 340px; }

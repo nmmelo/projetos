@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Traducoes do portal para ingles. Catalogo dos textos: cada <origem> e um texto do portal (portugues).
      Alteracoes feitas no portal (Configuracao > Aparencia > Linguagem) ficam na base de dados e tem prioridade. -->
-<lingua codigo="en" nome="English" textos="2709">
+<lingua codigo="en" nome="English" textos="2782">
   <texto>
     <origem>(ainda sem diálogo: a mensagem não foi enviada)</origem>
     <traducao>(no dialogue yet: the message was not sent)</traducao>
@@ -10837,5 +10837,297 @@
   <texto>
     <origem>YAML com valores cifrados (!vault): clique para ver</origem>
     <traducao>YAML with encrypted values (!vault): click to view</traducao>
+  </texto>
+  <texto>
+    <origem>Agendados</origem>
+    <traducao>Scheduled</traducao>
+  </texto>
+  <texto>
+    <origem>Scripts agendados</origem>
+    <traducao>Scheduled scripts</traducao>
+  </texto>
+  <texto>
+    <origem>Trabalhos</origem>
+    <traducao>Jobs</traducao>
+  </texto>
+  <texto>
+    <origem>Correram bem</origem>
+    <traducao>Ran fine</traducao>
+  </texto>
+  <texto>
+    <origem>Com aviso</origem>
+    <traducao>With warning</traducao>
+  </texto>
+  <texto>
+    <origem>Não correram</origem>
+    <traducao>Did not run</traducao>
+  </texto>
+  <texto>
+    <origem>Sem execuções</origem>
+    <traducao>No runs</traducao>
+  </texto>
+  <texto>
+    <origem>Não correu</origem>
+    <traducao>Did not run</traducao>
+  </texto>
+  <texto>
+    <origem>Correu</origem>
+    <traducao>Ran</traducao>
+  </texto>
+  <texto>
+    <origem>⟳ Detetar agora</origem>
+    <traducao>⟳ Detect now</traducao>
+  </texto>
+  <texto>
+    <origem>＋ Acrescentar script</origem>
+    <traducao>＋ Add script</traducao>
+  </texto>
+  <texto>
+    <origem>Mostrar removidos</origem>
+    <traducao>Show removed</traducao>
+  </texto>
+  <texto>
+    <origem>Esconder removidos</origem>
+    <traducao>Hide removed</traducao>
+  </texto>
+  <texto>
+    <origem>Script / comando</origem>
+    <traducao>Script / command</traducao>
+  </texto>
+  <texto>
+    <origem>Horário</origem>
+    <traducao>Schedule</traducao>
+  </texto>
+  <texto>
+    <origem>removido do cron</origem>
+    <traducao>removed from cron</traducao>
+  </texto>
+  <texto>
+    <origem>não vigiado</origem>
+    <traducao>not monitored</traducao>
+  </texto>
+  <texto>
+    <origem>timer systemd</origem>
+    <traducao>systemd timer</traducao>
+  </texto>
+  <texto>
+    <origem>portal</origem>
+    <traducao>portal</traducao>
+  </texto>
+  <texto>
+    <origem>Nenhum script agendado recebido.</origem>
+    <traducao>No scheduled scripts received.</traducao>
+  </texto>
+  <texto>
+    <origem>O agente 1.9.0 ou superior envia a lista a cada 10 min (ou com "Detetar agora").</origem>
+    <traducao>Agent 1.9.0 or later sends the list every 10 min (or with "Detect now").</traducao>
+  </texto>
+  <texto>
+    <origem>Script</origem>
+    <traducao>Script</traducao>
+  </texto>
+  <texto>
+    <origem>Detetado por</origem>
+    <traducao>Detected by</traducao>
+  </texto>
+  <texto>
+    <origem>o script</origem>
+    <traducao>the script</traducao>
+  </texto>
+  <texto>
+    <origem>agente-portal executar</origem>
+    <traducao>agente-portal executar</traducao>
+  </texto>
+  <texto>
+    <origem>log do cron</origem>
+    <traducao>cron log</traducao>
+  </texto>
+  <texto>
+    <origem>processo</origem>
+    <traducao>process</traducao>
+  </texto>
+  <texto>
+    <origem>systemd</origem>
+    <traducao>systemd</traducao>
+  </texto>
+  <texto>
+    <origem>Sem execuções recebidas.</origem>
+    <traducao>No runs received.</traducao>
+  </texto>
+  <texto>
+    <origem>Como o agente sabe o resultado</origem>
+    <traducao>How the agent knows the result</traducao>
+  </texto>
+  <texto>
+    <origem>Forma</origem>
+    <traducao>Method</traducao>
+  </texto>
+  <texto>
+    <origem>O que tem de fazer</origem>
+    <traducao>What you have to do</traducao>
+  </texto>
+  <texto>
+    <origem>Automática</origem>
+    <traducao>Automatic</traducao>
+  </texto>
+  <texto>
+    <origem>Nada: o agente lê o crontab de cada utilizador,</origem>
+    <traducao>Nothing: the agent reads each user's crontab,</traducao>
+  </texto>
+  <texto>
+    <origem>e os timers systemd e vigia o processo do script.</origem>
+    <traducao>and the systemd timers and watches the script's process.</traducao>
+  </texto>
+  <texto>
+    <origem>Pelas linhas novas do log (o redirecionamento</origem>
+    <traducao>From the new lines of the log (the cron</traducao>
+  </texto>
+  <texto>
+    <origem>do cron ou o log indicado no portal): ORA-, RMAN-, ERRO, FAIL → erro; WARN, AVISO → aviso. Timers: código de saída.</origem>
+    <traducao>redirection or the log set in the portal): ORA-, RMAN-, ERRO, FAIL → error; WARN, AVISO → warning. Timers: exit code.</traducao>
+  </texto>
+  <texto>
+    <origem>Embrulho no cron</origem>
+    <traducao>Wrapper in cron</traducao>
+  </texto>
+  <texto>
+    <origem>Código de saída, duração e o fim da saída.</origem>
+    <traducao>Exit code, duration and the end of the output.</traducao>
+  </texto>
+  <texto>
+    <origem>O script reporta-se</origem>
+    <traducao>The script reports itself</traducao>
+  </texto>
+  <texto>
+    <origem>Código de saída (e</origem>
+    <traducao>Exit code (and</traducao>
+  </texto>
+  <texto>
+    <origem>, se indicada).</origem>
+    <traducao>, if given).</traducao>
+  </texto>
+  <texto>
+    <origem>"Não correu": avisa quando um trabalho com horário cron já visto a correr não arrancou até à hora prevista mais a tolerância (tarefa "Verificar os scripts agendados dos clientes"). Regras de aviso em Configuração → Notificações, evento "Script agendado de um cliente".</origem>
+    <traducao>"Did not run": warns when a job with a cron schedule, already seen running, did not start by the expected time plus the tolerance (task "Check the clients' scheduled scripts"). Alert rules in Configuration → Notifications, event "Scheduled script of a client".</traducao>
+  </texto>
+  <texto>
+    <origem>Acrescentar script</origem>
+    <traducao>Add script</traducao>
+  </texto>
+  <texto>
+    <origem>O agente passa a vigiar este script ou log.</origem>
+    <traducao>The agent starts monitoring this script or log.</traducao>
+  </texto>
+  <texto>
+    <origem>Horário cron (opcional)</origem>
+    <traducao>Cron schedule (optional)</traducao>
+  </texto>
+  <texto>
+    <origem>Tolerância (min)</origem>
+    <traducao>Tolerance (min)</traducao>
+  </texto>
+  <texto>
+    <origem>Avisar quando não correr à hora prevista</origem>
+    <traducao>Warn when it does not run at the expected time</traducao>
+  </texto>
+  <texto>
+    <origem>Vigiar</origem>
+    <traducao>Monitor</traducao>
+  </texto>
+  <texto>
+    <origem>Deixar de vigiar</origem>
+    <traducao>Stop monitoring</traducao>
+  </texto>
+  <texto>
+    <origem>Trabalho</origem>
+    <traducao>Job</traducao>
+  </texto>
+  <texto>
+    <origem>← Todos</origem>
+    <traducao>← All</traducao>
+  </texto>
+  <texto>
+    <origem>Log</origem>
+    <traducao>Log</traducao>
+  </texto>
+  <texto>
+    <origem>Próxima execução</origem>
+    <traducao>Next run</traducao>
+  </texto>
+  <texto>
+    <origem>Alerta de "não correu"</origem>
+    <traducao>"Did not run" alert</traducao>
+  </texto>
+  <texto>
+    <origem>Execuções recebidas</origem>
+    <traducao>Runs received</traducao>
+  </texto>
+  <texto>
+    <origem>Sem script nem log identificados no comando: o agente só sabe o resultado se o comando usar</origem>
+    <traducao>No script or log identified in the command: the agent only knows the result if the command uses</traducao>
+  </texto>
+  <texto>
+    <origem>Verificação dos backups RMAN</origem>
+    <traducao>RMAN backup check</traducao>
+  </texto>
+  <texto>
+    <origem>Trabalho guardado: o agente recebe-o na próxima sincronização.</origem>
+    <traducao>Job saved: the agent receives it at the next sync.</traducao>
+  </texto>
+  <texto>
+    <origem>Trabalho removido (os detetados ficam desligados).</origem>
+    <traducao>Job removed (detected ones are switched off).</traducao>
+  </texto>
+  <texto>
+    <origem>Caminho do script inválido (absoluto, sem espaços).</origem>
+    <traducao>Invalid script path (absolute, no spaces).</traducao>
+  </texto>
+  <texto>
+    <origem>Caminho do log inválido (absoluto, sem espaços).</origem>
+    <traducao>Invalid log path (absolute, no spaces).</traducao>
+  </texto>
+  <texto>
+    <origem>Indique o caminho do script e/ou do log.</origem>
+    <traducao>Enter the script and/or log path.</traducao>
+  </texto>
+  <texto>
+    <origem>Horário cron inválido (5 campos, ex. 30 2 * * *, ou @daily).</origem>
+    <traducao>Invalid cron schedule (5 fields, e.g. 30 2 * * *, or @daily).</traducao>
+  </texto>
+  <texto>
+    <origem>Trabalho inexistente.</origem>
+    <traducao>Job does not exist.</traducao>
+  </texto>
+  <texto>
+    <origem>Acrescentar, editar e desligar scripts agendados vigiados (aba Agendados)</origem>
+    <traducao>Add, edit and switch off monitored scheduled scripts (Scheduled tab)</traducao>
+  </texto>
+  <texto>
+    <origem>Script agendado de um cliente (cron/timer)</origem>
+    <traducao>Scheduled script of a client (cron/timer)</traducao>
+  </texto>
+  <texto>
+    <origem>Voltou a correr bem</origem>
+    <traducao>Ran fine again</traducao>
+  </texto>
+  <texto>
+    <origem>Scripts (parte do caminho) ou clientes (vazio = todos)</origem>
+    <traducao>Scripts (part of the path) or clients (empty = all)</traducao>
+  </texto>
+  <texto>
+    <origem>Verificar os scripts agendados dos clientes</origem>
+    <traducao>Check the clients' scheduled scripts</traducao>
+  </texto>
+  <texto>
+    <origem>Gera o evento "Script agendado: não correu" quando um script vigiado (cron) não correu à hora prevista mais a tolerância. Só para trabalhos já vistos a correr pelo agente.</origem>
+    <traducao>Raises the event "Scheduled script: did not run" when a monitored (cron) script did not run at the expected time plus the tolerance. Only for jobs already seen running by the agent.</traducao>
+  </texto>
+  <texto>
+    <origem>Cliente: script agendado com erro ou que não correu</origem>
+    <traducao>Client: scheduled script with error or that did not run</traducao>
+  </texto>
+  <texto>
+    <origem>Scripts agendados (cron e timers)</origem>
+    <traducao>Scheduled scripts (cron and timers)</traducao>
   </texto>
 </lingua>

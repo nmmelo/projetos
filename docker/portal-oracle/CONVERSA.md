@@ -957,3 +957,21 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 
 **Resposta:** Nova aba **🔒 Vault** na árvore do repositório: lista todos os ficheiros cifrados por inteiro (`$ANSIBLE_VAULT`, ícone 🔒) e os YAML com valores `!vault |` (🔐, com o número de valores), incluindo os das roles. Ao clicar, o portal pede a password do próprio utilizador (a mesma do login, local ou AD), confirma-a no servidor e mostra o ficheiro desencriptado com a chave do vault guardada no repositório; nos `!vault` inline mostra cada valor decifrado no lugar (só leitura). A confirmação vale 10 minutos (5 tentativas erradas bloqueiam 10 minutos); desencriptar e guardar ficheiros do vault exigem-na; cada visualização e cada password errada ficam na auditoria. Precisa da permissão `gitlab.ansible`.
 
+
+## 104. Clientes: scripts agendados (cron e timers) vigiados pelo agente
+
+**Pergunta:**
+> quero que o agente que temos nas maquinas possa verificar se existem scripts a correr, a ideia é que quando corre esse script, o agente recebe um aviso que correu bem, se houve algum problema, no cliente, o script está definido no crontab -l do root ou no /etc/crontab, a ideia é o agente detetar de forma automatica, sendo possivel fazer manualmente, os scripts são neste momento o /oracle/admin/tools/mount-islive/bin/check_mount.sh, /oracle/backup/rman/monitor/bin/check_rman_backup.sh, que estão no repositorio projetos.
+
+**Resposta:**
+
+| Peça | Implementação |
+|---|---|
+| Agente 1.9.0: deteção | Lê o crontab de cada utilizador (`/var/spool/cron`), `/etc/crontab`, `/etc/cron.d` e os timers systemd que não são do sistema; tira de cada linha o horário, o utilizador, o script e o log (`>> ficheiro`). Envia a lista a cada 10 min (`agente-portal agendados` mostra-a) |
+| Agente: vigilância | A cada 15 s vê o arranque (linha `CMD` do log do cron ou o processo do script) e o fim; o resultado vem das linhas novas do log (ORA-/RMAN-/ERRO/FAIL → erro, WARN/AVISO → aviso); timers pelo código de saída da unidade |
+| Agente: reporte direto | `agente-portal executar -- script` (embrulho no crontab) e `agente-portal executado --script "$0" --codigo $rc` (no fim do script): código de saída, duração e mensagem. Quem se reporta deixa de ser seguido pelo processo |
+| Portal | Aba **Agendados** no cliente e **Clientes → Agendados** (todos): estado, última e próxima execução, duração, histórico. **＋ Acrescentar script** (manual: script/log, horário, tolerância) e **Deixar de vigiar** (permissão `clientes.agendados`) |
+| Avisos | Evento **Script agendado de um cliente** (erro, aviso, não correu, voltou a correr bem) e a tarefa **Verificar os scripts agendados dos clientes**, que deteta as execuções que não aconteceram à hora prevista + tolerância |
+| `check_mount.sh` e `check_rman_backup.sh` | `trap` no `EXIT` que chama `agente-portal executado` com o código de saída e um resumo (mounts OK/recuperados/em baixo; `OK`/`FAILED` do RMAN). Sem o agente não faz nada; `PORTAL_AGENTE=nao` desliga. Monitor RMAN passa a 1.4.0 |
+
+Testado com crontabs de teste: deteção dos 4 trabalhos, script com erro no log apanhado pelo cron + processo, os dois scripts a reportarem erro e depois OK ("voltou a correr bem"), `executar` com código 3 e o aviso de "não correu".

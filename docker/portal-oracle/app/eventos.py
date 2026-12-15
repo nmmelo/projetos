@@ -126,6 +126,7 @@ def regras_iniciais_3() -> None:
 def regras_iniciais_4() -> None:
     """Regras do modulo Certificados."""
     if store.get_setting("regras_iniciais_4"):
+        regras_iniciais_5()
         return
     base = [
         ("Certificado a expirar ou expirado", "portal", "certificados.validade", ["a_expirar", "expirado", "erro"], None,
@@ -136,6 +137,23 @@ def regras_iniciais_4() -> None:
         guardar_regra({"nome": nome, "canal": canal, "evento": ev, "situacoes": sit, "parametro": par,
                        "destino": dest, "ativo": True})
     store.save_settings({"regras_iniciais_4": "1"})
+    regras_iniciais_5()
+
+
+def regras_iniciais_5() -> None:
+    """Regras dos scripts agendados dos clientes (cron/timers vigiados pelo agente)."""
+    if store.get_setting("regras_iniciais_5"):
+        return
+    base = [
+        ("Cliente: script agendado com erro ou que não correu", "portal", "clientes.agendado",
+         ["erro", "aviso", "nao_correu", "recuperou"], None, {"modulo": True}),
+        ("Cliente: script agendado com erro ou que não correu", "email", "clientes.agendado",
+         ["erro", "nao_correu"], None, {"padrao": True}),
+    ]
+    for nome, canal, ev, sit, par, dest in base:
+        guardar_regra({"nome": nome, "canal": canal, "evento": ev, "situacoes": sit, "parametro": par,
+                       "destino": dest, "ativo": True})
+    store.save_settings({"regras_iniciais_5": "1"})
 
 
 # ============================================================================ destinatarios
@@ -193,6 +211,10 @@ def _emitir(evento, situacao, titulo, texto, link, autor, dados):
     if evento == "sistema.disco":            # cada regra de disco tem o seu limiar
         regras = [r for r in regras if r["parametro"] not in (None, "")
                   and str(dados.get("limiar")).strip() == str(r["parametro"]).strip()]
+    if evento == "clientes.agendado":        # parametro = scripts ou clientes (vazio = todos)
+        regras = [r for r in regras if not (r["parametro"] or "").strip()
+                  or any(x and (x in str(dados.get("script", "")) or x == str(dados.get("cliente", "")))
+                         for x in re.split(r"[\s,;]+", r["parametro"].strip()))]
     if evento == "clientes.notificacao":     # parametro = IDs das regras do agente (vazio = todas)
         regras = [r for r in regras if not (r["parametro"] or "").strip()
                   or str(dados.get("regra", "")) in re.split(r"[\s,;]+", r["parametro"].strip())]

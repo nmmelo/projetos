@@ -120,7 +120,8 @@ def detalhe(cid):
     from ... import agente_rpc, tarefas_bg, zabbix_api
     aba = request.args.get("aba") or "resumo"
     abas = [("resumo", "Resumo"), ("processos", "Processos"), ("sistema", "Sistema"), ("logs", "Logs"),
-            ("atualizacoes", "Atualizações"), ("bds", "Bases de dados"), ("firewall", "Firewall"), ("agente", "Agente")]
+            ("atualizacoes", "Atualizações"), ("agendados", "Agendados"), ("bds", "Bases de dados"), ("firewall", "Firewall"),
+            ("agente", "Agente")]
     clientes.expirar_comandos(cid)
     zbx_ok = zabbix_api.configurado()
     if zbx_ok:
@@ -137,7 +138,8 @@ def detalhe(cid):
                                forcar=request.args.get("atualizar") == "1", link=url_for("clientes.detalhe", cid=cid, aba="zabbix"))
         if zbx["a_atualizar"]:
             zbx = tarefas_bg.esperar(ch, 3)
-    return render_template("clientes/detalhe.html", c=c, regras=clientes.regras(cid), bds=bds, url_portal=_url_portal(),
+    agd = _agendados_ctx(cid) if aba == "agendados" else {}
+    return render_template("clientes/detalhe.html", c=c, regras=clientes.regras(cid), bds=bds, url_portal=_url_portal(), **agd,
                            eventos=clientes.listar_eventos(cliente_id=cid, limite=50), familias=clientes.FAMILIAS,
                            estados=clientes.ESTADOS_EV, alarmes=clientes_alarmes.ativos(cid), aba=aba, abas=abas,
                            dd=clientes.dados(cid), zbx=zbx, zbx_ok=zbx_ok, logs_cfg=clientes.logs_cfg(cid),
@@ -536,6 +538,51 @@ def regra_apagar(rid):
     clientes.apagar_regra(rid)
     flash("Regra apagada.", "ok")
     return redirect(url_for("clientes.regras"))
+
+
+# ============================================================ scripts agendados (cron/timers vigiados pelo agente)
+def _agendados_ctx(cid=None) -> dict:
+    from ... import clientes_agendados as ca
+    rows = ca.listar(cid, incluir_removidos=request.args.get("removidos") == "1")
+    est = request.args.get("estado", "")
+    if est:
+        rows = [r for r in rows if (r["estado_atual"] or "sem") == est or (est == "ok" and r["estado_atual"] == "info")]
+    job = None
+    if request.args.get("job"):
+        job = next((r for r in rows if str(r["id"]) == request.args["job"]), None)
+    return {"agd": rows, "agd_resumo": ca.resumo(rows), "agd_estados": ca.ESTADOS, "agd_job": job,
+            "agd_execs": ca.execucoes(cid, job["id"] if job else None, limite=100 if job else 30)}
+
+
+@bp.route("/agendados")
+@auth.requires(MODULO.acesso)
+def agendados():
+    cid = request.args.get("cliente", type=int)
+    return render_template("clientes/agendados.html", clientes=clientes.listar(), f=request.args, **_agendados_ctx(cid))
+
+
+@bp.route("/cliente/<int:cid>/agendados", methods=["POST"])
+@auth.requires("clientes.agendados")
+def agendados_guardar(cid):
+    from ... import clientes_agendados as ca, seguranca
+    clientes.obter(cid) or abort(404)
+    f = request.form
+    aid = f.get("id", type=int)
+    try:
+        if f.get("acao") == "apagar" and aid:
+            ca.apagar(cid, aid)
+            flash("Trabalho removido (os detetados ficam desligados).", "ok")
+        else:
+            aid = ca.guardar_manual(cid, {"nome": f.get("nome"), "script": f.get("script"), "log_path": f.get("log_path"),
+                                          "horario": f.get("horario"), "tolerancia": f.get("tolerancia") or 15,
+                                          "alertar_falta": f.get("alertar_falta") == "1", "ativo": f.get("ativo") == "1"},
+                                   aid)
+            flash("Trabalho guardado: o agente recebe-o na próxima sincronização.", "ok")
+        seguranca.auditar("clientes.agendado", "ok", request.remote_addr, g.user.username,
+                          f"cliente {cid}, trabalho {aid}, {f.get('acao') or 'guardar'}", request.path)
+    except ValueError as e:
+        flash(str(e), "error")
+    return redirect(url_for("clientes.detalhe", cid=cid, aba="agendados"))
 
 
 @bp.route("/eventos")

@@ -178,12 +178,17 @@ ERROR_LIST_FILE="${MONITOR_HOME}/config/tipos_error.txt"
 EXEC_LOG="${MONITOR_HOME}/logs/monitor_execution.log"
 
 # Configuração de E-mail / SMTP
-SMTP_SERVER="smtp.emfa.pt"
+SMTP_SERVER="smtp.exemplo.pt"
 SMTP_PORT=25
 SMTP_USE_TLS=false
-MAIL_FROM="oracle-backup@fap-teste.emfa.pt"
-MAIL_TO="dba-team@emfa.pt,suporte-sistemas@emfa.pt"
+MAIL_FROM="oracle-backup@srv-teste.exemplo.pt"
+MAIL_TO="dba-team@exemplo.pt,suporte-sistemas@exemplo.pt"
 ```
+
+Com o agente do portal (1.9.0+) instalado no servidor, o `check_rman_backup.sh` reporta cada execução ao portal
+(`agente-portal executado`: código de saída e a linha `OK: ...`/`FAILED: ...`), que a mostra em Clientes → Agendados e
+avisa quando falha ou não corre. `PORTAL_AGENTE=nao` neste ficheiro desliga. Se correr como `oracle`, este tem de estar
+no grupo `agente-portal`.
 
 ---
 
@@ -246,7 +251,7 @@ O parâmetro `NOTIFY_ON` define em que situações é enviado o email de notific
 
 Pode ser configurado interativamente através de `bin/setup_smtp.sh` ou definido em `config/rman_monitor.env` / `config/rman_monitor.conf`. Se a notificação for ignorada por política, o evento é registado em `logs/monitor_execution.log` e a tabela `logs/rman_status.txt` mantém o histórico completo.
 
-- **Exceção de Alerta de Disco (`PARTITION_ALERT_THRESHOLD`):** Se `NOTIFY_ON` estiver definido como `error` (notificar apenas erro), mas qualquer partição monitorizada (`MONITORED_PARTITIONS` ou `RMAN_PARTITION`) estiver com ocupação **$\ge$ 80%** (limiar configurável em `setup_smtp.sh` ou através de `PARTITION_ALERT_THRESHOLD`), o monitor **força na mesma o envio do email** com um alerta explícito no assunto e no corpo da mensagem (ex.: `fap-db01 - Backup RMAN OK - ALERTA: Partição /oracle/backup atingiu 82%`). Defina `PARTITION_ALERT_THRESHOLD=0` se pretender desativar este comportamento.
+- **Exceção de Alerta de Disco (`PARTITION_ALERT_THRESHOLD`):** Se `NOTIFY_ON` estiver definido como `error` (notificar apenas erro), mas qualquer partição monitorizada (`MONITORED_PARTITIONS` ou `RMAN_PARTITION`) estiver com ocupação **$\ge$ 80%** (limiar configurável em `setup_smtp.sh` ou através de `PARTITION_ALERT_THRESHOLD`), o monitor **força na mesma o envio do email** com um alerta explícito no assunto e no corpo da mensagem (ex.: `srv-db01 - Backup RMAN OK - ALERTA: Partição /oracle/backup atingiu 82%`). Defina `PARTITION_ALERT_THRESHOLD=0` se pretender desativar este comportamento.
 
 ### 8.2 Monitorização de Espaço em Disco / Partições no Email (`MONITORED_PARTITIONS`)
 

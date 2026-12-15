@@ -1,0 +1,125 @@
+{# Scripts agendados (cron/timers): usado na aba Agendados do cliente (c definido) e em Clientes -> Agendados (c = None) #}
+{% from "_cartoes.html" import kv %}
+{% macro ag_pill(e) -%}<span class="tag {{ {'ok': 'ok', 'info': 'ok', 'aviso': 'warn', 'erro': 'bad', 'nao_correu': 'bad'}.get(e, '') }}">{{ agd_estados.get(e, '—') if e else 'Sem execuções' }}</span>{%- endmacro %}
+{% macro segs(s) -%}{% if s is none %}—{% elif s < 120 %}{{ s }} s{% elif s < 7200 %}{{ s // 60 }} min{% else %}{{ s // 3600 }} h {{ (s % 3600) // 60 }} min{% endif %}{%- endmacro %}
+{% set pode = user.can('clientes.agendados') %}
+{% set base_args = {'aba': 'agendados'} if c else {} %}
+<div class="eq-kpis">
+  {% for k, r, cls in [('', 'Trabalhos', 'info'), ('ok', 'Correram bem', 'ok'), ('erro', 'Com erro', 'bad'), ('aviso', 'Com aviso', 'warn'), ('nao_correu', 'Não correram', 'bad'), ('sem', 'Sem execuções', '')] %}
+  <a class="eq-kpi {{ cls }}" href="{{ url_for('clientes.detalhe', cid=c.id, aba='agendados', estado=k) if c else url_for('clientes.agendados', cliente=request.args.get('cliente', ''), estado=k) }}">
+    <b>{{ agd_resumo.total if not k else agd_resumo[k] }}</b><span>{{ r }}</span></a>{% endfor %}
+</div>
+
+{% if agd_job %}{% set a = agd_job %}
+<section class="card full ag-card">
+  <div class="modulo-head"><h2 translate="no">{{ a.nome_mostrar }} {{ ag_pill(a.estado_atual) }}</h2>
+    <div class="buttons">{% if c and pode %}<button type="button" class="btn small" data-ag='{{ {"id": a.id, "nome": a.nome or "", "script": a.script or "", "log_path": a.log_path or "", "horario": a.horario or "", "tolerancia": a.tolerancia, "alertar_falta": a.alertar_falta, "ativo": a.ativo, "manual": a.manual}|tojson|forceescape }}'>✎ Editar</button>{% endif %}
+    <a class="btn small" href="{{ url_for('clientes.detalhe', cid=a.cliente_id, aba='agendados') if c else url_for('clientes.agendados') }}">← Todos</a></div></div>
+  {{ kv([('Cliente', a.cliente_nome), ('Origem', (a.origem or '') ~ (' · ' ~ a.utilizador if a.utilizador else '')), ('Horário', a.horario_txt ~ (' (' ~ a.horario ~ ')' if a.horario and a.horario_txt != a.horario else '')),
+         ('Comando', a.comando), ('Script', a.script or '—'), ('Log', a.log_path or '—'),
+         ('Próxima execução', a.proxima.strftime('%Y-%m-%d %H:%M') if a.proxima else '—'),
+         ('Alerta de "não correu"', ('sim, tolerância ' ~ a.tolerancia ~ ' min') if a.alertar_falta and a.horario else 'não'),
+         ('Execuções recebidas', a.execucoes)]) }}
+  {% if not a.script and not a.log_path %}<p class="hint">Sem script nem log identificados no comando: o agente só sabe o resultado se o comando usar <code>agente-portal executar</code>.</p>{% endif %}
+</section>
+{% else %}
+<section class="card full ag-card">
+  <div class="modulo-head"><h2>Scripts agendados</h2>
+    <div class="buttons">
+      {% if c %}<form method="post" action="{{ url_for('clientes.pedir_dados', cid=c.id) }}" style="display:inline">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="aba" value="agendados"><input type="hidden" name="tipo" value="agendados">
+        <button class="btn small" title="O agente volta a ler o crontab, /etc/crontab, /etc/cron.d e os timers">⟳ Detetar agora</button></form>
+      {% if pode %}<button type="button" class="btn small primary" id="ag-novo">＋ Acrescentar script</button>{% endif %}{% endif %}
+      <a class="btn small" href="?{{ 'aba=agendados&' if c }}removidos={{ '0' if request.args.get('removidos') == '1' else '1' }}">{{ 'Esconder removidos' if request.args.get('removidos') == '1' else 'Mostrar removidos' }}</a>
+    </div></div>
+  {% if agd %}
+  <div class="table-wrap"><table class="small-tab">
+    <thead><tr>{% if not c %}<th>Cliente</th>{% endif %}<th>Script / comando</th><th>Horário</th><th>Origem</th><th>Estado</th><th>Última execução</th><th>Duração</th><th>Próxima</th><th></th></tr></thead>
+    <tbody>{% for a in agd %}<tr class="{{ 'muted' if not a.ativo or a.removido }}">
+      {% if not c %}<td translate="no"><a href="{{ url_for('clientes.detalhe', cid=a.cliente_id, aba='agendados') }}">{{ a.cliente_nome }}</a></td>{% endif %}
+      <td translate="no"><a href="{{ url_for('clientes.detalhe', cid=a.cliente_id, aba='agendados', job=a.id) if c else url_for('clientes.agendados', job=a.id) }}" title="{{ a.comando }}">{{ a.nome_mostrar }}</a>
+        {% if a.nome and a.script %}<br><small class="muted">{{ a.script }}</small>{% endif %}
+        {% if a.removido %} <span class="tag">removido do cron</span>{% elif not a.ativo %} <span class="tag">não vigiado</span>{% endif %}</td>
+      <td><small>{{ a.horario_txt or '—' }}</small></td>
+      <td><small translate="no">{{ {'cron': 'cron', 'timer': 'timer systemd', 'manual': 'portal'}.get(a.tipo, a.tipo) }}{{ ' · ' ~ a.utilizador if a.utilizador }}</small></td>
+      <td>{{ ag_pill(a.estado_atual) }}</td>
+      <td><small>{{ a.ultimo_inicio or '—' }}</small>{% if a.ultima_msg and a.estado_atual in ('erro', 'aviso') %}<br><small class="muted" title="{{ a.ultima_msg }}">{{ a.ultima_msg[:90] }}</small>{% endif %}</td>
+      <td class="num"><small>{{ segs(a.ultima_duracao) if a.ultimo_inicio else '—' }}</small></td>
+      <td><small>{{ a.proxima.strftime('%m-%d %H:%M') if a.proxima else '—' }}</small></td>
+      <td>{% if c and pode %}<button type="button" class="btn small" data-ag='{{ {"id": a.id, "nome": a.nome or "", "script": a.script or "", "log_path": a.log_path or "", "horario": a.horario or "", "tolerancia": a.tolerancia, "alertar_falta": a.alertar_falta, "ativo": a.ativo, "manual": a.manual}|tojson|forceescape }}'>✎</button>{% endif %}</td>
+    </tr>{% endfor %}</tbody></table></div>
+  {% else %}
+  <p class="muted">{{ 'Nenhum script agendado recebido.' }} {% if c %}O agente 1.9.0 ou superior envia a lista a cada 10 min (ou com "Detetar agora").{% endif %}</p>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="card full ag-card">
+  <h2>{{ 'Execuções' if agd_job else 'Últimas execuções' }}</h2>
+  {% if agd_execs %}<div class="table-wrap"><table class="small-tab">
+    <thead><tr>{% if not c %}<th>Cliente</th>{% endif %}<th>Início</th><th>Script</th><th>Estado</th><th>Código</th><th>Duração</th><th>Detetado por</th><th>Mensagem</th></tr></thead>
+    <tbody>{% for e in agd_execs %}<tr>
+      {% if not c %}<td translate="no">{{ e.cliente_nome }}</td>{% endif %}
+      <td><small>{{ e.inicio }}</small></td><td translate="no"><small>{{ e.ag_nome or e.ag_script or e.script or '—' }}</small></td>
+      <td>{{ ag_pill(e.estado) }}</td><td class="num">{{ e.codigo if e.codigo is not none else '—' }}</td>
+      <td class="num"><small>{{ segs(e.duracao) }}</small></td>
+      <td><small>{{ {'script': 'o script', 'executar': 'agente-portal executar', 'cron': 'log do cron', 'processo': 'processo', 'systemd': 'systemd'}.get(e.fonte, e.fonte) }}</small></td>
+      <td><pre class="ag-msg" translate="no">{{ e.mensagem }}</pre></td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<p class="muted">Sem execuções recebidas.</p>{% endif %}
+</section>
+
+{% if c %}
+<section class="card full ag-card">
+  <h2>Como o agente sabe o resultado</h2>
+  <div class="table-wrap"><table class="small-tab">
+    <thead><tr><th>Forma</th><th>O que tem de fazer</th><th>Resultado</th></tr></thead>
+    <tbody>
+      <tr><td>Automática</td><td>Nada: o agente lê o crontab de cada utilizador, <code>/etc/crontab</code>, <code>/etc/cron.d</code> e os timers systemd e vigia o processo do script.</td>
+        <td>Pelas linhas novas do log (o redirecionamento <code>&gt;&gt; ficheiro</code> do cron ou o log indicado no portal): ORA-, RMAN-, ERRO, FAIL → erro; WARN, AVISO → aviso. Timers: código de saída.</td></tr>
+      <tr><td>Embrulho no cron</td><td><code translate="no">30 2 * * * /usr/local/bin/agente-portal executar -- /caminho/script.sh</code></td><td>Código de saída, duração e o fim da saída.</td></tr>
+      <tr><td>O script reporta-se</td><td><pre class="mono-area small cmd" translate="no">trap 'rc=$?; command -v agente-portal &gt;/dev/null &amp;&amp; agente-portal executado --script "$0" --codigo $rc --silencioso' EXIT</pre></td><td>Código de saída (e <code>--mensagem</code>, se indicada).</td></tr>
+    </tbody></table></div>
+  <p class="hint">"Não correu": avisa quando um trabalho com horário cron já visto a correr não arrancou até à hora prevista mais a tolerância (tarefa "Verificar os scripts agendados dos clientes"). Regras de aviso em Configuração → Notificações, evento "Script agendado de um cliente".</p>
+</section>
+
+{% if pode %}
+<dialog id="dag" class="jx-dlg">
+  <div class="jx-dlg-head"><div><h2 id="dag-t">Acrescentar script</h2><div class="muted small">O agente passa a vigiar este script ou log.</div></div>
+    <button type="button" class="small" data-fechar aria-label="Fechar">✕</button></div>
+  <form method="post" action="{{ url_for('clientes.agendados_guardar', cid=c.id) }}" class="stack dlg-corpo">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="id"><input type="hidden" name="acao">
+    <label>Nome (opcional) <input name="nome" maxlength="200" placeholder="Verificação dos backups RMAN"></label>
+    <label class="so-manual">Script <input name="script" maxlength="500" placeholder="/caminho/bin/script.sh" translate="no"></label>
+    <label class="so-manual">Log (opcional) <input name="log_path" maxlength="500" placeholder="/caminho/logs/script.log" translate="no"></label>
+    <div class="grid2">
+      <label class="so-manual">Horário cron (opcional) <input name="horario" maxlength="100" placeholder="30 2 * * *" translate="no"></label>
+      <label>Tolerância (min) <input name="tolerancia" type="number" min="1" max="1440" value="15"></label>
+    </div>
+    <label class="inline"><input type="checkbox" name="alertar_falta" value="1" checked> Avisar quando não correr à hora prevista</label>
+    <label class="inline"><input type="checkbox" name="ativo" value="1" checked> Vigiar</label>
+    <div class="buttons"><button class="primary">Guardar</button>
+      <button type="button" class="danger" id="dag-apagar" hidden>Remover</button><button type="button" data-fechar>Cancelar</button></div>
+  </form>
+</dialog>
+<script>
+(() => {
+  const d = document.getElementById('dag'); if (!d) return;
+  const f = d.querySelector('form'), tr = window.t || (s => s);
+  d.querySelectorAll('[data-fechar]').forEach(b => b.onclick = () => d.close());
+  const abrir = a => {
+    f.reset(); f.id.value = a ? a.id : ''; f.acao.value = '';
+    document.getElementById('dag-t').textContent = a ? (a.nome || a.script || tr('Trabalho')) : tr('Acrescentar script');
+    if (a) { for (const k of ['nome', 'script', 'log_path', 'horario', 'tolerancia']) f[k].value = a[k] ?? '';
+      f.alertar_falta.checked = !!a.alertar_falta; f.ativo.checked = !!a.ativo; }
+    d.querySelectorAll('.so-manual input').forEach(i => i.disabled = !!(a && !a.manual));
+    const ap = document.getElementById('dag-apagar'); ap.hidden = !a;
+    ap.textContent = a && !a.manual ? tr('Deixar de vigiar') : tr('Remover');
+    d.showModal();
+  };
+  document.getElementById('dag-apagar').onclick = () => { f.acao.value = 'apagar'; f.submit(); };
+  const n = document.getElementById('ag-novo'); if (n) n.onclick = () => abrir(null);
+  document.querySelectorAll('[data-ag]').forEach(b => b.onclick = () => abrir(JSON.parse(b.dataset.ag)));
+})();
+</script>
+{% endif %}
+{% endif %}

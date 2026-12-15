@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "_cartoes.html" import kv %}
+{% block title %}Clientes · Agendados{% endblock %}
+{% block content %}
+{% include "clientes/_tabs.html" %}
+<section class="jx-filtros">
+  <form method="get" class="jx-toolbar">
+    <label class="jx-sel"><span>Cliente</span><select name="cliente" onchange="this.form.submit()"><option value="">Todos</option>
+      {% for x in clientes %}<option value="{{ x.id }}" {{ 'selected' if f.cliente == x.id|string }} translate="no">{{ x.nome }}</option>{% endfor %}</select></label>
+    <label class="jx-sel"><span>Estado</span><select name="estado" onchange="this.form.submit()"><option value="">Todos</option>
+      {% for k, v in agd_estados.items() if k != 'info' %}<option value="{{ k }}" {{ 'selected' if f.estado == k }}>{{ v }}</option>{% endfor %}
+      <option value="sem" {{ 'selected' if f.estado == 'sem' }}>Sem execuções</option></select></label>
+  </form>
+</section>
+{% set c = None %}
+{% include "clientes/_agendados.html" %}
+{% endblock %}

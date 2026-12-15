@@ -21,6 +21,19 @@ if [[ -r "${MONITOR_HOME}/config/rman_monitor.conf" ]]; then
     set +a
 fi
 
+# Portal (agente-portal 1.9+): no fim reporta o resultado (codigo de saida, duracao, mensagem) ao portal.
+# Sem o agente instalado nao faz nada; PORTAL_AGENTE=nao (na configuracao) desliga.
+PORTAL_MSG=""
+portal_report() {
+    local rc=$? ap
+    [[ "${PORTAL_AGENTE:-sim}" == "nao" || -n "${_PORTAL_SKIP:-}" || -n "${AGENTE_PORTAL_EXECUTAR:-}" ]] && return 0
+    ap="$(command -v agente-portal 2>/dev/null || echo /usr/local/bin/agente-portal)"
+    [[ -x "$ap" ]] || return 0
+    timeout 20 "$ap" executado --script "$(readlink -f "$0")" --codigo "$rc" --duracao "$SECONDS" \
+        --mensagem "${PORTAL_MSG:-}" --silencioso >/dev/null 2>&1 || true
+}
+trap portal_report EXIT
+
 SUCCESS_LIST_FILE="${SUCCESS_LIST_FILE:-${MONITOR_HOME}/config/tipos_success.txt}"
 EXEC_LOG="${EXEC_LOG:-${MONITOR_HOME}/logs/monitor_execution.log}"
 ERROR_LIST_FILE="${ERROR_LIST_FILE:-${MONITOR_HOME}/config/tipos_error.txt}"
@@ -35,6 +48,7 @@ log() {
 finish_anomaly() {
     local detail="$1" log_path="${2:-nenhum}" excerpt="${3:-}"
     log "FAILED: ${detail}"
+    PORTAL_MSG="FAILED: ${detail} (log: ${log_path})"
     "${SCRIPT_DIR}/clean_rman_space.sh" || true
     "${SCRIPT_DIR}/update_status.sh" FAILED "$log_path" "${detail} ${excerpt}" || true
     "${SCRIPT_DIR}/notify_rman.sh" || log "ERRO: falha ao enviar notificação SMTP"
@@ -108,6 +122,7 @@ if ! success_match=$(grep -F -m 1 -f "$SUCCESS_LIST_FILE" -- "$newest"); then
 fi
 
 log "OK: ${success_match}. Log analisado: ${newest}"
+PORTAL_MSG="OK: ${success_match}. Log analisado: ${newest}"
 "${SCRIPT_DIR}/clean_rman_space.sh" || true
 "${SCRIPT_DIR}/update_status.sh" SUCCESS "$newest" "$success_match" || true
 "${SCRIPT_DIR}/notify_rman.sh" || log "ERRO: falha ao enviar notificação SMTP"

@@ -189,6 +189,7 @@ Na password, **Enter** mantém a atual e escrever uma nova substitui-a. A passwo
 | `TEST_FILE` | `teste.txt` | Nome do ficheiro escrito em cada pasta de teste com a data do teste |
 | `TOUCH_TIMEOUT` | `15` | Segundos até considerar que o mount não responde |
 | `NOTIFY_ON_FAIL` | `sim` | Enviar um alerta (uma vez) se o remount falhar |
+| `PORTAL_AGENTE` | `sim` | Com o agente do portal (1.9.0+) instalado, reporta cada execução (`agente-portal executado`: código de saída e resumo por mount); `nao` desliga |
 | `SMTP_SERVER` | — | Servidor SMTP (nome DNS ou IP) |
 | `SMTP_PORT` | `25` / `587` / `465` | Porta (a omissão depende do TLS) |
 | `SMTP_SECURITY` | `nao` | TLS: `nao`, `starttls` ou `ssl` |

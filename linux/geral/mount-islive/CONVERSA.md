@@ -68,3 +68,8 @@ para simular o ambiente do cron.
 | Falha antiga ao mudar a pasta | Se a pasta de teste de um mount mudar no setup e houver uma falha registada, o estado é limpo (não envia "recuperado" da pasta antiga) |
 | `setup.sh --systemd` | Mostra a configuração, o estado do timer, os passos pelo setup ou à mão (com o `.service` e o `.timer` gerados com os valores atuais) e os comandos para confirmar |
 | README | Nova secção "systemd: passos" |
+
+**Pergunta:**
+> quero que o agente que temos nas maquinas possa verificar se existem scripts a correr ... os scripts são neste momento o /oracle/admin/tools/mount-islive/bin/check_mount.sh, /oracle/backup/rman/monitor/bin/check_rman_backup.sh
+
+**Resposta:** O `check_mount.sh` reporta o resultado ao portal no fim de cada execução quando o agente do portal (1.9.0+) está instalado: `trap` no `EXIT` que chama `agente-portal executado` com o código de saída e um resumo por mount (OK, recuperado após remount, em baixo). Sem o agente não faz nada; `PORTAL_AGENTE=nao` no `config/.env` desliga; as saídas por "outra execução a decorrer" não são reportadas.

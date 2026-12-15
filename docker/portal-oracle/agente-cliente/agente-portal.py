@@ -47,7 +47,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSAO = "1.8.6"
+VERSAO = "1.9.0"
 BASE = os.environ.get("AGENTE_DIR", "/opt/agente-portal")
 ENV = os.path.join(BASE, ".env")
 CHAVE = os.path.join(BASE, ".chave")
@@ -269,7 +269,8 @@ def estado_servicos() -> list:
 # Enviados na sincronizacao quando estao "devidos" (cada tipo tem o seu intervalo) ou quando o portal os pede
 # (botao "Pedir dados agora"). As atualizacoes pendentes sao lentas (dnf/yum consultam os repositorios): correm
 # numa thread e seguem na sincronizacao seguinte. EXTRAS=0 no .env desliga tudo.
-EXTRAS_CADA = {"processos": 0, "sistema": 3600, "logs": 300, "ficheiros": 300, "atualizacoes": 6 * 3600, "scan": None}
+EXTRAS_CADA = {"processos": 0, "sistema": 3600, "logs": 300, "ficheiros": 300, "atualizacoes": 6 * 3600, "scan": None,
+               "agendados": 600}
 _ext = {"ultimo": {}, "prontos": {}, "a_correr": set(), "ficheiros_cfg": []}
 LOGS_PASTAS = "/var/log /u01 /u02 /opt /oracle /app /home"    # onde o portal pode pedir ficheiros (LOGS_PASTAS no .env)
 ROTADO_RE = re.compile(r"([-._]\d{8}(\d{2,6})?|\.\d{1,3})$|\.(gz|xz|bz2|zst|zip|old)$")
@@ -796,7 +797,8 @@ def recolher_scan() -> dict:
 
 
 RECOLHER = {"processos": recolher_processos, "sistema": recolher_sistema, "logs": recolher_logs,
-            "atualizacoes": recolher_atualizacoes, "ficheiros": recolher_ficheiros, "scan": recolher_scan}
+            "atualizacoes": recolher_atualizacoes, "ficheiros": recolher_ficheiros, "scan": recolher_scan,
+            "agendados": lambda: recolher_agendados()}
 
 
 def _extra_thread(tipo: str) -> None:
@@ -1218,6 +1220,9 @@ def sincronizar(cfg: dict, pedidos=()) -> dict:
                     json.dump([x for x in r["servicos"] if isinstance(x, str) and SERV_RE.match(x)][:60], fh)
             except OSError:
                 pass
+        if isinstance(r.get("agendados"), dict):            # manuais e desligados (Clientes -> Agendados)
+            _agd["manuais"] = [m for m in (r["agendados"].get("manuais") or []) if isinstance(m, dict)][:200]
+            _agd["auto"] = {"desligados": [x for x in (r["agendados"].get("desligados") or []) if isinstance(x, str)][:500]}
         if isinstance(r.get("ficheiros_log"), list):
             novos = r["ficheiros_log"] != _ext["ficheiros_cfg"]
             _ext["ficheiros_cfg"] = r["ficheiros_log"]
@@ -1312,6 +1317,389 @@ def verificar_logs(regras: list, mem: dict) -> list:
     return evs
 
 
+# ============================================================ scripts agendados (cron e timers systemd)
+AGENDADOS_F = os.path.join(BASE, "agendados.json")      # estado do vigilante (execucoes em curso, offsets)
+RAIZ_CRON = os.environ.get("AGENTE_RAIZ_CRON", "")      # prefixo das pastas do cron (so para testes)
+CRON_LOGS = tuple(RAIZ_CRON + x for x in ("/var/log/cron", "/var/log/syslog", "/var/log/cron.log"))
+CRON_CMD_RE = re.compile(r"\((\S+)\) CMD \((.*)\)\s*$")
+CRON_ESPECIAIS = ("@reboot", "@yearly", "@annually", "@monthly", "@weekly", "@daily", "@midnight", "@hourly")
+SCRIPT_EXT = (".sh", ".bash", ".ksh", ".py", ".pl", ".rb", ".php")
+INTERPRETES = ("agente-portal", "bash", "sh", "ksh", "zsh", "python", "python3", "perl", "env", "nice", "ionice", "nohup", "timeout", "flock")
+_agd = {"jobs": [], "manuais": [], "auto": {}, "rep": {}}   # rep: job -> hora do ultimo auto-reporte
+
+
+def _id_job(*partes) -> str:
+    return "j" + hashlib.sha1("|".join(str(p) for p in partes).encode()).hexdigest()[:11]
+
+
+def _script_do_comando(cmd: str) -> str:
+    """O script que o comando corre: o primeiro caminho absoluto de um ficheiro executavel/script (saltando
+    interpretadores, 'cd X &&', variaveis e redirecionamentos)."""
+    try:
+        import shlex
+        toks = shlex.split(cmd.replace("&&", " ; ").replace("||", " ; "), posix=True)
+    except ValueError:
+        toks = cmd.split()
+    for t in toks:
+        if t in (";", "|") or t.startswith((">", "<", "2>", "1>", "&")) or "=" in t.split("/")[0]:
+            continue
+        base = os.path.basename(t)
+        if base in INTERPRETES or base.startswith("python"):
+            continue
+        if t.startswith("/") and os.path.isfile(t) and (t.endswith(SCRIPT_EXT) or os.access(t, os.X_OK)):
+            if not t.startswith(("/usr/bin/", "/bin/", "/usr/sbin/", "/sbin/")) or t.endswith(SCRIPT_EXT):
+                return t
+    return ""
+
+
+def _log_do_comando(cmd: str) -> str:
+    m = re.findall(r"(?:^|\s)(?:\d|&)?>>?\s*(/[^\s;|&]+)", cmd)
+    for p in m:
+        if p != "/dev/null":
+            return p
+    return ""
+
+
+def _ler_crontab(caminho: str, utilizador, origem: str) -> list:
+    out = []
+    try:
+        with open(caminho, errors="replace") as f:
+            linhas = f.read().splitlines()
+    except OSError:
+        return out
+    for n, ln in enumerate(linhas, 1):
+        s = ln.strip()
+        if not s or s.startswith("#") or re.match(r"^[A-Za-z_][A-Za-z0-9_]*\s*=", s):
+            continue
+        if s.split()[0] in CRON_ESPECIAIS:
+            p = re.split(r"\s+", s, maxsplit=1)
+            horario, resto = p[0], (p[1] if len(p) > 1 else "")
+        else:
+            p = re.split(r"\s+", s, maxsplit=5)
+            if len(p) < 6:
+                continue
+            horario, resto = " ".join(p[:5]), p[5]
+        user = utilizador
+        if user is None:                         # /etc/crontab e /etc/cron.d: 6.o campo = utilizador
+            q = re.split(r"\s+", resto, maxsplit=1)
+            if len(q) < 2:
+                continue
+            user, resto = q
+        cmd = resto.strip()
+        if not cmd:
+            continue
+        embrulhado = "agente-portal executar" in cmd
+        out.append({"id": _id_job(origem, user, cmd), "tipo": "cron", "origem": f"{origem}:{n}", "utilizador": user,
+                    "horario": horario, "comando": cmd[:1000], "script": _script_do_comando(cmd),
+                    "log": _log_do_comando(cmd), "agente": embrulhado})
+    return out
+
+
+def _timers() -> list:
+    out = []
+    if not shutil.which("systemctl"):
+        return out
+    try:
+        r = subprocess.run(["systemctl", "list-units", "--type=timer", "--all", "--plain", "--no-legend", "--no-pager"],
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, universal_newlines=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return out
+    for ln in r.stdout.splitlines():
+        t = ln.split()[0] if ln.split() else ""
+        if not t.endswith(".timer"):
+            continue
+        sh = _systemd_show(t, "Unit,TimersCalendar,TimersMonotonic,FragmentPath")
+        svc = sh.get("Unit") or t[:-6] + ".service"
+        if (sh.get("FragmentPath") or "").startswith(("/usr/lib/", "/lib/")):
+            continue                             # timers do sistema (logrotate, fstrim...): nao interessam
+        ss = _systemd_show(svc, "ExecStart")
+        m = re.search(r"argv\[\]=([^;]+);", ss.get("ExecStart") or "")
+        cmd = (m.group(1).strip() if m else "")
+        cal = re.search(r"OnCalendar=([^;}]+)", sh.get("TimersCalendar") or "")
+        out.append({"id": _id_job("timer", t), "tipo": "timer", "origem": t, "utilizador": "root",
+                    "horario": (cal.group(1).strip() if cal else (sh.get("TimersMonotonic") or "")[:80]),
+                    "comando": cmd[:1000], "script": _script_do_comando(cmd), "log": "", "servico": svc, "agente": False})
+    return out
+
+
+def _systemd_show(unidade: str, props: str) -> dict:
+    try:
+        r = subprocess.run(["systemctl", "show", unidade, "-p", props, "--no-pager"], stdout=subprocess.PIPE,
+                           stderr=subprocess.DEVNULL, universal_newlines=True, timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    return dict(l.split("=", 1) for l in r.stdout.splitlines() if "=" in l)
+
+
+def recolher_agendados() -> dict:
+    """Scripts agendados: crontab de cada utilizador (/var/spool/cron), /etc/crontab, /etc/cron.d e timers systemd."""
+    jobs = []
+    for pasta in (RAIZ_CRON + "/var/spool/cron", RAIZ_CRON + "/var/spool/cron/crontabs"):
+        try:
+            for u in sorted(os.listdir(pasta)):
+                f = os.path.join(pasta, u)
+                if os.path.isfile(f) and re.match(r"^[a-z_][a-z0-9_.-]*$", u):
+                    jobs += _ler_crontab(f, u, f"crontab {u}")
+        except OSError:
+            pass
+    jobs += _ler_crontab(RAIZ_CRON + "/etc/crontab", None, "/etc/crontab")
+    try:
+        for f in sorted(os.listdir(RAIZ_CRON + "/etc/cron.d")):
+            if not f.startswith(".") and not f.endswith((".rpmsave", ".rpmnew", "~", ".dpkg-old")):
+                jobs += _ler_crontab(os.path.join(RAIZ_CRON + "/etc/cron.d", f), None, f"/etc/cron.d/{f}")
+    except OSError:
+        pass
+    jobs += _timers()
+    vistos, unicos = set(), []
+    for j in jobs:
+        if j["id"] not in vistos:
+            vistos.add(j["id"])
+            unicos.append(j)
+    _agd["jobs"] = unicos
+    return {"jobs": unicos, "vigilante": True}
+
+
+def _jobs_vigiados() -> list:
+    """Detetados + manuais (do portal); os desligados no portal ficam de fora."""
+    desligados = set(_agd["auto"].get("desligados") or [])
+    js = [j for j in _agd["jobs"] if j["id"] not in desligados]
+    for m in _agd["manuais"]:
+        if isinstance(m, dict) and m.get("id") and (m.get("script") or m.get("log")):
+            js.append({"id": m["id"], "tipo": "manual", "script": m.get("script") or "", "log": m.get("log") or "",
+                       "comando": m.get("script") or "", "servico": ""})
+    return js
+
+
+def _cauda_desde(caminho: str, offset: int, maximo: int = 65536) -> list:
+    try:
+        with open(caminho, "rb") as f:
+            f.seek(0, 2)
+            tam = f.tell()
+            if offset > tam:                      # rodou
+                offset = 0
+            f.seek(max(offset, tam - maximo))
+            return [l for l in f.read().decode(errors="replace").splitlines() if l.strip()]
+    except OSError:
+        return []
+
+
+def _tamanho(caminho: str) -> int:
+    try:
+        return os.path.getsize(caminho)
+    except OSError:
+        return 0
+
+
+def _avaliar(linhas: list) -> tuple:
+    """(estado, mensagem) pelas linhas novas do log do script."""
+    if not linhas:
+        return "info", "correu (sem saída no log)"
+    regra = {}
+    piores = [l for l in linhas if estado_linha(l, regra) == "erro"]
+    if piores:
+        return "erro", piores[-1][-500:]
+    avisos = [l for l in linhas if estado_linha(l, regra) == "aviso"]
+    if avisos:
+        return "aviso", avisos[-1][-500:]
+    return "ok", linhas[-1][-500:]
+
+
+def _exec_evento(job: dict, estado: str, mensagem: str, inicio: float, fim: float, codigo=None, fonte: str = "",
+                 sem_duracao: bool = False) -> None:
+    ev = evento("agendado", estado, mensagem, "agendado")
+    ev.update(tipo="agendado", job=job.get("id", ""), script=job.get("script", ""), comando=(job.get("comando") or "")[:300],
+              inicio=datetime.datetime.fromtimestamp(inicio).isoformat(timespec="seconds"),
+              fim=datetime.datetime.fromtimestamp(fim).isoformat(timespec="seconds"),
+              duracao=None if sem_duracao else int(max(0, fim - inicio)), codigo=codigo, fonte=fonte)
+    enfileirar(ev)
+
+
+def _procs_script() -> dict:
+    """pid -> cmdline dos processos que estao a correr (para apanhar os scripts em execucao)."""
+    out = {}
+    for p in os.listdir("/proc"):
+        if not p.isdigit():
+            continue
+        try:
+            with open(f"/proc/{p}/cmdline", "rb") as f:
+                c = f.read().replace(b"\0", b" ").decode(errors="replace").strip()
+            if c:
+                out[int(p)] = c
+        except OSError:
+            continue
+    return out
+
+
+def _embrulhado(pid: int, procs: dict) -> bool:
+    """O processo corre debaixo de 'agente-portal executar' (esse ja reporta o codigo de saida)?"""
+    for _ in range(6):
+        try:
+            with open(f"/proc/{pid}/stat") as f:
+                pid = int(f.read().rsplit(")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            return False
+        c = procs.get(pid, "")
+        if "agente-portal" in c and " executar" in c:
+            return True
+        if pid <= 1:
+            return False
+    return False
+
+
+def _linhas_cron_log(est: dict) -> list:
+    """Linhas novas 'CMD (...)' do cron (ficheiro de log ou journal)."""
+    for f in CRON_LOGS:
+        if os.path.isfile(f) and os.access(f, os.R_OK):
+            off = est.get("cronlog", {}).get(f)
+            tam = _tamanho(f)
+            est.setdefault("cronlog", {})[f] = tam
+            if off is None:
+                return []                          # primeira vez: so memoriza o fim
+            return [l for l in _cauda_desde(f, off) if " CMD (" in l]
+    if shutil.which("journalctl") and not RAIZ_CRON:
+        desde = est.get("journal") or time.time()
+        est["journal"] = time.time()
+        try:
+            r = subprocess.run(["journalctl", "-u", "cron", "-u", "crond", "--since", f"@{int(desde)}", "-o", "cat", "--no-pager", "-q"],
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, universal_newlines=True, timeout=20)
+            return [l for l in r.stdout.splitlines() if " CMD (" in l]
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return []
+
+
+def vigiar_agendados() -> None:
+    """Deteta as execucoes dos scripts agendados: arranque pelo log do cron (CMD) ou pelo processo, fim pelo processo
+    (ou 60 s depois do arranque, nos rapidos), resultado pelas linhas novas do log do script; timers systemd pelo
+    resultado da unidade. Os scripts corridos com 'agente-portal executar' ou que chamam 'agente-portal executado'
+    reportam eles proprios (com o codigo de saida)."""
+    est = _ler_json(AGENDADOS_F) or {}
+    est.setdefault("correr", {})
+    est.setdefault("timers", {})
+    _agd["rep"].update(est.get("rep") or {})
+    recolher_agendados()
+    proximo_inv = time.time() + 300
+    while True:
+        try:
+            agora = time.time()
+            if agora >= proximo_inv:
+                for k in [k for k, v in _agd["rep"].items() if agora - v > 8 * 86400]:
+                    _agd["rep"].pop(k, None)           # deixou de se reportar ha mais de 8 dias: volta a ser seguido
+                recolher_agendados()
+                proximo_inv = agora + 300
+            # os que se reportam sozinhos (executado/executar) ja nao sao seguidos pelo processo/log
+            jobs = [j for j in _jobs_vigiados() if not j.get("agente") and j["id"] not in _agd["rep"]]
+            por_script = {}
+            for j in jobs:
+                if j.get("script"):
+                    por_script.setdefault(j["script"], j)
+            procs = _procs_script()
+            vivos = {}
+            for pid, c in procs.items():
+                for s, j in por_script.items():
+                    if s in c and "agente-portal" not in c:
+                        vivos.setdefault(j["id"], (pid, j))
+            correr = est["correr"]
+            tam = est.setdefault("tam", {})
+            def _off(j):                           # tamanho do log antes do arranque (visto na volta anterior)
+                return tam.get(j["id"], _tamanho(j["log"])) if j.get("log") else 0
+            # arranques vistos no log do cron
+            for l in _linhas_cron_log(est):
+                m = CRON_CMD_RE.search(l)
+                if not m:
+                    continue
+                cmd = m.group(2).strip()
+                for j in jobs:
+                    if j["tipo"] in ("cron", "manual") and (cmd == (j.get("comando") or "").strip()
+                                                            or (j.get("script") and j["script"] in cmd)):
+                        if j["id"] not in correr and not j.get("agente"):
+                            correr[j["id"]] = {"inicio": agora, "pid": None, "log": j.get("log") or "",
+                                               "off": _off(j), "fonte": "cron"}
+                        break
+            # arranques vistos pelo processo
+            for jid, (pid, j) in vivos.items():
+                if jid not in correr and not j.get("agente") and not _embrulhado(pid, procs):
+                    correr[jid] = {"inicio": agora, "pid": pid, "log": j.get("log") or "",
+                                   "off": _off(j), "fonte": "processo"}
+                elif jid in correr and not correr[jid].get("pid"):
+                    correr[jid]["pid"] = pid
+            # fins
+            jmap = {j["id"]: j for j in jobs}
+            for jid in list(correr):
+                r = correr[jid]
+                j = jmap.get(jid)
+                if not j:
+                    correr.pop(jid)
+                    continue
+                pid_vivo = r.get("pid") and r["pid"] in procs and jid in vivos
+                if pid_vivo or (not r.get("pid") and jid in vivos):
+                    continue
+                if not r.get("pid") and agora - r["inicio"] < 60:
+                    continue                       # visto so pelo cron: espera um pouco pelo log
+                novas = _cauda_desde(r["log"], r["off"]) if r.get("log") else []
+                estado, msg = _avaliar(novas)
+                if not r.get("log"):
+                    msg = "correu" + (" (sem log configurado: resultado desconhecido; use 'agente-portal executar' "
+                                      "ou 'agente-portal executado' no script)" if estado == "info" else "")
+                _exec_evento(j, estado, msg, r["inicio"], agora if r.get("pid") else r["inicio"], None, r.get("fonte", ""),
+                             sem_duracao=not r.get("pid"))
+                correr.pop(jid)
+            for j in jobs:                         # tamanho atual dos logs (offset do proximo arranque)
+                if j.get("log") and j["id"] not in correr:
+                    tam[j["id"]] = _tamanho(j["log"])
+            # timers systemd: resultado da ultima execucao da unidade
+            for j in jobs:
+                if j["tipo"] != "timer" or not j.get("servico"):
+                    continue
+                s = _systemd_show(j["servico"], "ExecMainStartTimestampMonotonic,ExecMainExitTimestampMonotonic,"
+                                                "ExecMainStatus,Result,ExecMainStartTimestamp,ExecMainExitTimestamp")
+                fim_m = s.get("ExecMainExitTimestampMonotonic") or "0"
+                ant = est["timers"].get(j["id"])
+                est["timers"][j["id"]] = fim_m
+                if ant is None or fim_m in ("0", ant):
+                    continue
+                try:
+                    cod = int(s.get("ExecMainStatus") or 0)
+                except ValueError:
+                    cod = None
+                ini_m, fim_mm = int(s.get("ExecMainStartTimestampMonotonic") or 0), int(fim_m)
+                dur = max(0, (fim_mm - ini_m) / 1e6) if ini_m and fim_mm else 0
+                estado = "ok" if s.get("Result") == "success" and not cod else "erro"
+                _exec_evento(j, estado, f"systemd: {s.get('Result')} (código {cod})", agora - dur, agora, cod, "systemd")
+            est["rep"] = _agd["rep"]
+            with open(AGENDADOS_F, "w") as f:
+                json.dump(est, f)
+        except Exception as e:  # noqa: BLE001
+            log(f"vigilante dos agendados: {e}")
+        time.sleep(15)
+
+
+def agendado_reportado(m: dict) -> dict:
+    """Execucao reportada pelo proprio script ('executado') ou pelo embrulho ('executar'): liga-a ao job pelo
+    script ou pelo id; o vigilante nao a volta a reportar."""
+    script = str(m.get("script") or "")
+    jid = str(m.get("job") or "")
+    jobs = _jobs_vigiados()
+    j = next((x for x in jobs if jid and x["id"] == jid), None) or \
+        next((x for x in jobs if script and x.get("script") and (x["script"] == script or os.path.realpath(x["script"]) == script)), None)
+    j = j or {"id": "", "script": script, "comando": str(m.get("comando") or script)}
+    try:
+        cod = int(m.get("codigo")) if m.get("codigo") is not None else None
+    except (TypeError, ValueError):
+        cod = None
+    estado = m.get("estado") if m.get("estado") in ESTADOS else ("ok" if cod == 0 else "erro" if cod else "info")
+    fim = time.time()
+    try:
+        dur = max(0, float(m.get("duracao") or 0))
+    except (TypeError, ValueError):
+        dur = 0
+    _exec_evento(j, estado, str(m.get("mensagem") or (f"código de saída {cod}" if cod is not None else ""))[:2000],
+                 fim - dur, fim, cod, str(m.get("fonte") or "script")[:20])
+    if j.get("id"):
+        _agd["rep"][j["id"]] = time.time()     # o vigilante deixa de seguir este trabalho (reporta-se sozinho)
+    return j
+
+
 # ============================================================ socket local
 def servidor_socket(cfg: dict) -> None:
     d = os.path.dirname(SOCKET)
@@ -1343,6 +1731,14 @@ def servidor_socket(cfg: dict) -> None:
                         break
                     dados += b
                 m = json.loads(dados.decode())
+                if m.get("tipo") == "agendado":
+                    j = agendado_reportado(m)
+                    try:
+                        esvaziar_fila(ler_env())
+                        c.sendall(f"ok {j.get('id') or '(job nao detetado: fica pelo script)'}\n".encode())
+                    except Exception as e:  # noqa: BLE001
+                        c.sendall(f"fila: {e}\n".encode())
+                    return
                 if not ID_RE.match(m.get("regra", "")):
                     raise ValueError("id invalido")
                 ev = evento(m["regra"], m.get("estado", "info"), str(m.get("mensagem", "")), "comando")
@@ -1860,6 +2256,8 @@ def cmd_run(_a):
         RPC["thread"] = True
         threading.Thread(target=servidor_rpc, args=(cfg,), daemon=True).start()
     threading.Thread(target=ciclo_comandos, daemon=True).start()
+    if cfg.get("AGENDADOS", "1") != "0":
+        threading.Thread(target=vigiar_agendados, daemon=True).start()
     mem = {}
     try:
         with open(ESTADO) as f:
@@ -1974,6 +2372,80 @@ def cmd_notificar(a):
         sys.exit(f"o agente nao esta a correr ({e}): systemctl status agente-portal")
 
 
+def _socket_enviar(m: dict) -> str:
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(15)
+    s.connect(SOCKET)
+    s.sendall((json.dumps(m) + "\n").encode())
+    r = s.recv(1024).decode().strip()
+    s.close()
+    return r
+
+
+def _reportar_execucao(m: dict, silencioso: bool = False) -> None:
+    m["tipo"] = "agendado"
+    try:
+        r = _socket_enviar(m)
+    except (PermissionError, OSError) as e:
+        if os.access(ENV, os.R_OK):            # root com o servico parado: fica na fila (enviada quando arrancar)
+            recolher_agendados()
+            agendado_reportado(m)
+            r = f"fila ({e})"
+        else:
+            r = f"erro: o agente nao recebeu ({e}); utilizador sem acesso ao socket? (grupo {GRUPO})"
+    if not silencioso:
+        print(r, file=sys.stderr)
+
+
+def cmd_executar(a):
+    """Corre um comando (ex. no crontab) e reporta ao portal o resultado, a duracao e o fim da saida."""
+    import collections
+    cmd = list(a.comando or [])
+    if cmd and cmd[0] == "--":
+        cmd = cmd[1:]
+    if not cmd:
+        sys.exit("uso: agente-portal executar [--id JOB] -- /caminho/script.sh [argumentos]")
+    ini = time.time()
+    cauda = collections.deque(maxlen=40)
+    try:
+        env = dict(os.environ, AGENTE_PORTAL_EXECUTAR="1")     # o script nao se reporta outra vez (trap)
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+        for b in iter(p.stdout.readline, b""):
+            sys.stdout.buffer.write(b)
+            sys.stdout.flush()
+            t = b.decode(errors="replace").rstrip()
+            if t.strip():
+                cauda.append(t)
+        cod = p.wait()
+    except OSError as e:
+        cauda.append(f"nao foi possivel correr {cmd[0]}: {e}")
+        cod = 127
+    script = next((x for x in cmd if x.startswith("/") and os.path.isfile(x) and not os.path.basename(x).startswith(INTERPRETES)), cmd[0])
+    estado = "ok" if cod == 0 else "erro"
+    if cod == 0:
+        piores = [l for l in cauda if estado_linha(l, {}) in ("erro", "aviso")]
+        if piores:
+            estado = "aviso"
+    msg = "\n".join(list(cauda)[-8:]) or f"código de saída {cod}"
+    _reportar_execucao({"job": a.id or "", "script": os.path.realpath(script), "comando": " ".join(cmd)[:300], "codigo": cod,
+                        "duracao": round(time.time() - ini, 1), "estado": estado, "mensagem": msg, "fonte": "executar"},
+                       silencioso=a.silencioso)
+    sys.exit(cod)
+
+
+def cmd_executado(a):
+    """Chamado pelo proprio script no fim: agente-portal executado --script "$0" --codigo $rc [--mensagem M]."""
+    script = os.path.realpath(a.script) if a.script else ""
+    msg = a.mensagem
+    if msg == "-":                             # --mensagem - : le a mensagem do stdin
+        msg = sys.stdin.read()[-2000:]
+    estado = a.estado or ""
+    if not estado and a.codigo == 0 and msg and any(estado_linha(l, {}) in ("erro", "aviso") for l in msg.splitlines()):
+        estado = "aviso"                       # saiu com 0 mas a mensagem traz falhas (ex. recuperou depois de falhar)
+    _reportar_execucao({"job": a.id or "", "script": script, "codigo": a.codigo, "duracao": a.duracao or 0,
+                        "estado": estado, "mensagem": msg or "", "fonte": "script"}, silencioso=a.silencioso)
+
+
 def cmd_testar(_a):
     cfg = ler_env()
     print(f"portal: {cfg['PORTAL_URL']}  id: {cfg['CLIENTE_ID']}  intervalo: {cfg.get('INTERVALO')} s")
@@ -2079,6 +2551,15 @@ def main():
     n = sp.add_parser("notificar", help="envia uma notificacao ao portal: notificar <ID> [ok|aviso|erro|info] mensagem")
     n.add_argument("id"), n.add_argument("estado", nargs="?", default="info"), n.add_argument("mensagem", nargs="?", default="")
     n.set_defaults(f=cmd_notificar)
+    x = sp.add_parser("executar", help="corre um comando e reporta o resultado ao portal: executar [--id JOB] -- /script.sh args")
+    x.add_argument("--id", default=""), x.add_argument("--silencioso", action="store_true")
+    x.add_argument("comando", nargs=argparse.REMAINDER), x.set_defaults(f=cmd_executar)
+    y = sp.add_parser("executado", help="o script reporta o seu resultado: executado --script \"$0\" --codigo $rc [--mensagem M]")
+    y.add_argument("--script", default=""), y.add_argument("--codigo", type=int), y.add_argument("--mensagem", default="")
+    y.add_argument("--duracao", type=float, default=0), y.add_argument("--estado", default=""), y.add_argument("--id", default="")
+    y.add_argument("--silencioso", action="store_true"), y.set_defaults(f=cmd_executado)
+    sp.add_parser("agendados", help="lista os scripts agendados detetados (cron e timers)").set_defaults(
+        f=lambda _a: print(json.dumps(recolher_agendados()["jobs"], indent=2, ensure_ascii=False)))
     sp.add_parser("testar", help="testa a ligacao ao portal").set_defaults(f=cmd_testar)
     e = sp.add_parser("estado", help="estado do agente")
     e.add_argument("--curto", action="store_true"), e.set_defaults(f=cmd_estado)
