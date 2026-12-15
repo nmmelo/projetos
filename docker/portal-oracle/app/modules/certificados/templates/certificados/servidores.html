@@ -37,7 +37,7 @@
   <button class="btn">Filtrar</button>
   {% if f.q or f.grupo or f.dominio or f.estado %}<a class="btn" href="{{ url_for('certificados.servidores') }}">Limpar</a>{% endif %}
   <span class="eq-esp"></span><span class="small muted">{{ es|length }} de {{ total }}</span>
-  {% if pode %}<button class="btn" formmethod="post" formaction="{{ url_for('certificados.servidores_verificar') }}" name="csrf" value="{{ csrf_token }}">⟳ Verificar todos</button>{% endif %}
+  {% if pode %}<button type="button" class="btn" id="ver-todos">⟳ Verificar todos</button>{% endif %}
 </form>
 {% endif %}
 {% if es %}
@@ -85,17 +85,70 @@
 <p class="hint">Nome: o DNS consta do certificado (CN/SAN). Cadeia: ✓ = confiável para as CAs instaladas no servidor do portal; o número é quantos certificados o servidor envia (o certificado + subCA; se só enviar 1, falta a cadeia no Apache/nginx).</p>
 {% elif total %}<section class="card cert-larga"><p class="muted">Nenhum servidor com estes filtros.</p></section>
 {% else %}<section class="card cert-larga"><p class="muted">Ainda não há servidores na lista.</p></section>{% endif %}
+<dialog id="dver" class="jx-dlg dlg-largo">
+  <div class="jx-dlg-head"><div><h2 id="dver-t">Verificação dos certificados</h2><div class="muted small" id="dver-s">a arrancar…</div></div>
+    <button type="button" class="small" id="dver-x" aria-label="Fechar">✕</button></div>
+  <div class="dlg-corpo">
+    <div class="ver-barra"><span id="dver-b"></span></div>
+    <div class="ver-info"><b id="dver-n">0 / 0</b> <span class="muted" id="dver-a"></span><span class="eq-esp"></span><span class="muted small" id="dver-tempo"></span></div>
+    <div class="ver-res" id="dver-r"></div>
+    <pre class="ver-log" id="dver-l" translate="no"></pre>
+    <p class="hint">A verificação continua no servidor se fechar esta janela (aparece na barra "A atualizar" em baixo).</p>
+    <div class="buttons"><button type="button" class="primary" id="dver-ok" hidden>Fechar e atualizar a lista</button></div>
+  </div>
+</dialog>
 <script>
 (() => {
   const CSRF = (document.querySelector('meta[name=csrf]') || {}).content || '';
-  const VER = "{{ url_for('certificados.servidor_verificar', eid=0) }}".replace('/0/', '/§/');
-  document.querySelectorAll('[data-v]').forEach(b => b.onclick = async () => {
-    b.disabled = true; b.textContent = '…';
-    const r = await fetch(VER.replace('§', b.dataset.v), {method: 'POST', headers: {'X-CSRF': CSRF}});
+  const URL_V = "{{ url_for('certificados.servidores_verificar') }}", URL_E = "{{ url_for('certificados.servidores_verificar_estado') }}";
+  const tr = window.t || (s => s);
+  const d = document.getElementById('dver'), $ = id => document.getElementById(id);
+  let timer = null, acabou = false;
+  const esc = x => String(x ?? '').replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
+  const mostrar = j => {
+    const tot = j.total || 0, feitos = j.feitos || 0, pct = tot ? Math.round(100 * feitos / tot) : (j.a_correr ? 3 : 100);
+    if (j.titulo) $('dver-t').textContent = j.titulo;
+    $('dver-b').style.width = pct + '%';
+    $('dver-b').classList.toggle('ver-fim', !j.a_correr);
+    $('dver-n').textContent = `${feitos} / ${tot}`;
+    $('dver-a').textContent = j.a_correr ? (j.atual ? tr('a verificar') + ' ' + j.atual + '…' : tr('a arrancar…')) : '';
+    $('dver-tempo').textContent = j.segundos != null ? j.segundos + ' s' : '';
+    $('dver-s').textContent = j.a_correr ? tr('em curso') : (j.erro ? tr('erro') + ': ' + j.erro : (j.msg || tr('terminada')));
+    const l = $('dver-l'), embaixo = l.scrollTop + l.clientHeight >= l.scrollHeight - 20;
+    l.innerHTML = (j.linhas || []).map(x => `<span class="vl-${x.n}">${esc(x.h)} ${esc(x.t)}</span>`).join('\n');
+    if (embaixo) l.scrollTop = l.scrollHeight;
+    const res = j.resultados || [];
+    $('dver-r').innerHTML = res.length ? ['ok', 'aviso', 'erro'].map(k => {
+      const n = res.filter(r => r.estado === k).length;
+      return n ? `<span class="tag ${k === 'ok' ? 'ok' : k === 'aviso' ? 'warn' : 'bad'}">${n} ${k === 'ok' ? 'OK' : k === 'aviso' ? tr('a expirar') : tr('com erro')}</span>` : '';
+    }).join(' ') : '';
+    $('dver-ok').hidden = !!j.a_correr;
+    if (!j.a_correr && !acabou) { acabou = true; clearInterval(timer); timer = null; }
+  };
+  const seguir = () => {
+    acabou = false; if (!d.open) d.showModal();
+    if (timer) clearInterval(timer);
+    timer = setInterval(async () => {
+      const r = await fetch(URL_E).then(x => x.json()).catch(() => null);
+      if (r) mostrar(r);
+    }, 700);
+  };
+  const arrancar = async ids => {
+    $('dver-l').textContent = ''; $('dver-r').innerHTML = ''; $('dver-b').style.width = '3%'; $('dver-ok').hidden = true;
+    d.showModal();
+    const fd = new FormData(); fd.append('ids', ids || '');
+    const r = await fetch(URL_V, {method: 'POST', body: fd, headers: {'X-CSRF': CSRF}});
     const j = await r.json().catch(() => ({ok: false, erro: r.statusText}));
-    if (!j.ok) (window.PortalDialogo ? PortalDialogo.aviso(j.erro) : alert(j.erro));
-    location.reload();
-  });
+    if (!j.ok) { $('dver-s').textContent = j.erro || tr('erro'); return; }
+    mostrar(j); seguir();
+  };
+  $('dver-x').onclick = () => { d.close(); if (timer) clearInterval(timer); timer = null; };
+  $('dver-ok').onclick = () => { location.href = location.pathname + location.search.replace(/([?&])verificar=\d+&?/, '$1').replace(/[?&]$/, ''); };
+  const vt = $('ver-todos'); if (vt) vt.onclick = () => arrancar('');
+  document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => arrancar(b.dataset.v));
+  const q = new URLSearchParams(location.search).get('verificar');
+  if (q) arrancar(q);
+  else fetch(URL_E).then(x => x.json()).then(j => { if (j.a_correr) { mostrar(j); seguir(); } }).catch(() => {});
   const t = document.getElementById('selTipo'), p = document.getElementById('porta');
   if (t) t.onchange = () => { p.value = t.selectedOptions[0].dataset.p; };
 })();

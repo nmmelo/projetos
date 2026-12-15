@@ -158,8 +158,8 @@ def _editar(eid):
 def servidor_guardar(eid=None):
     try:
         novo = certs.guardar_endpoint(request.form, eid)
-        e = certs.verificar_endpoint(novo)
-        flash(f"Servidor guardado e verificado{': ' + e['erro'] if e.get('erro') else '.'}", "warn" if e.get("erro") else "ok")
+        flash("Servidor guardado; a verificar o certificado.", "ok")
+        return redirect(url_for("certificados.servidores", verificar=novo))
     except certs.ErroCert as exc:
         flash(str(exc), "error")
     return redirect(url_for("certificados.servidores"))
@@ -176,11 +176,19 @@ def servidor_verificar(eid):
 
 
 @bp.route("/servidores/verificar", methods=["POST"])
-@auth.requires("certificados.servidores")
+@auth.requires(MODULO.acesso)
 def servidores_verificar():
-    st, msg = certs.verificar_tudo()
-    flash(msg, "ok" if st == "sucesso" else "warn")
-    return redirect(url_for("certificados.servidores"))
+    """Arranca a verificacao em segundo plano (todos, ou ids=1,2); o progresso vem de /servidores/verificar/estado."""
+    ids = [int(x) for x in (request.form.get("ids") or "").split(",") if x.strip().isdigit()]
+    if not ids and not g.user.can("certificados.servidores"):
+        return _json_erro(certs.ErroCert("Sem permissão para verificar todos os servidores."))
+    return jsonify(ok=True, **certs.verificar_em_fundo(ids or None, g.user.username))
+
+
+@bp.route("/servidores/verificar/estado")
+@auth.requires(MODULO.acesso)
+def servidores_verificar_estado():
+    return jsonify(ok=True, **certs.progresso_verificacao())
 
 
 @bp.route("/servidores/<int:eid>/apagar", methods=["POST"])

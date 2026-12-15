@@ -13,6 +13,7 @@ import shutil
 import socket
 import ssl
 import subprocess
+import time
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -728,8 +729,10 @@ def _e_ip(h: str) -> bool:
         return False
 
 
-def ligar(host: str, porta: int, sni: str | None = None, timeout: int = 10) -> dict:
-    """Le a cadeia apresentada por um servidor TLS e verifica-a (confianca do sistema e nome)."""
+def ligar(host: str, porta: int, sni: str | None = None, timeout: int = 10, passo=None) -> dict:
+    """Le a cadeia apresentada por um servidor TLS e verifica-a (confianca do sistema e nome).
+    passo(texto, nivel) recebe cada fase (DNS, TCP, TLS, cadeia, confianca) para mostrar o progresso."""
+    p = passo or (lambda *_a, **_k: None)
     nome = sni or (None if _e_ip(host) else host)
     out = {"host": host, "porta": porta, "sni": nome or "", "erro": "", "confiavel": False, "erro_confianca": "",
            "nome_ok": False, "protocolo": "", "cifra": ""}
@@ -744,22 +747,29 @@ def ligar(host: str, porta: int, sni: str | None = None, timeout: int = 10) -> d
     t0 = dt.datetime.now()
     h = host.strip("[]")
     # 1) DNS
+    p(f"DNS: a resolver {h}")
     try:
         ips = list(dict.fromkeys(a[4][0] for a in socket.getaddrinfo(h, porta, type=socket.SOCK_STREAM)))
     except socket.gaierror as exc:
         out["erro"] = f"DNS: o servidor do portal não resolve {h} ({exc.strerror})."
+        p(out["erro"], "erro")
         return out
     out["ips"] = ips
+    if not _e_ip(h):
+        p(f"DNS: {h} → {', '.join(ips[:4])}", "ok")
     # 2) TCP (cada IP) e 3) TLS
     ultimo, ders, fase = "", [], "tcp"
     for ip in ips[:4]:
         fase = "tcp"
+        p(f"TCP: a ligar a {ip}:{porta} (até {timeout} s)")
         try:
             with socket.create_connection((ip, porta), timeout=timeout) as s:
                 fase = "tls"
+                p(f"TLS: handshake com {ip}:{porta}" + (f" (SNI {nome})" if nome else " (sem SNI)"))
                 s.settimeout(timeout)
                 with ctx.wrap_socket(s, server_hostname=nome) as ss:
                     out["protocolo"], out["cifra"], out["ip"] = ss.version() or "", (ss.cipher() or ("",))[0], ip
+                    p(f"TLS: {out['protocolo']} · {out['cifra']}", "ok")
                     if hasattr(ss, "get_unverified_chain"):          # Python 3.13+: a cadeia toda que o servidor enviou
                         try:
                             ders = [c if isinstance(c, bytes) else c.public_bytes(ssl._ssl.ENCODING_DER)
@@ -782,6 +792,8 @@ def ligar(host: str, porta: int, sni: str | None = None, timeout: int = 10) -> d
                 ultimo = f"{ip}:{porta}: sem rota para o destino (rede/routing a partir do servidor do portal)."
             else:
                 ultimo = f"{ip}:{porta}: {type(exc).__name__}: {exc}"
+        if ultimo and not ders:
+            p(ultimo, "erro")
     if not ders:
         out["erro"] = ultimo or "sem resposta"
         return out
@@ -797,7 +809,10 @@ def ligar(host: str, porta: int, sni: str | None = None, timeout: int = 10) -> d
         return out
     out["certs"] = certs
     out["cadeia_pem"] = "".join(pem(c) for c in certs)
+    p(f"Cadeia: {len(certs)} certificado(s) · {_nome(certs[0].subject, NameOID.COMMON_NAME)} até "
+      f"{_datas(certs[0])[1]:%Y-%m-%d}", "ok")
     # confianca e nome, com as CA do sistema
+    p("Confiança: a validar a cadeia com as CAs do servidor do portal")
     v = ssl.create_default_context()
     v.check_hostname = False
     try:
@@ -808,6 +823,10 @@ def ligar(host: str, porta: int, sni: str | None = None, timeout: int = 10) -> d
     except (OSError, ssl.SSLError) as exc:
         out["erro_confianca"] = str(exc)
     out["nome_ok"] = nome_coincide(certs[0], nome or host)
+    p("Confiança: " + ("cadeia confiável" if out["confiavel"] else f"não confiável ({out['erro_confianca'][:160]})"),
+      "ok" if out["confiavel"] else "aviso")
+    p(f"Nome: {nome or host} " + ("consta do certificado (CN/SAN)" if out["nome_ok"] else "NÃO consta do certificado"),
+      "ok" if out["nome_ok"] else "aviso")
     return out
 
 
@@ -824,11 +843,11 @@ def nome_coincide(c, nome: str) -> bool:
     return False
 
 
-def verificar_endpoint(eid: int) -> dict:
+def verificar_endpoint(eid: int, passo=None) -> dict:
     e = obter_endpoint(eid)
     if not e:
         raise ErroCert("Servidor inexistente.")
-    r = ligar(e["host"], e["porta"], e["sni"])
+    r = ligar(e["host"], e["porta"], e["sni"], passo=passo)
     d = {"verificado_em": store.now(), "erro": r["erro"][:500] or None}
     if not r["erro"]:
         i = info(r["certs"][0])
@@ -846,7 +865,9 @@ def verificar_endpoint(eid: int) -> dict:
     if aliases:
         res = []
         for a in aliases:       # cada DNS alternativo: liga-se a esse nome, com SNI = esse nome
-            ra = ligar(a, e["porta"], a, timeout=8)
+            if passo:
+                passo(f"DNS alternativo {a}:")
+            ra = ligar(a, e["porta"], a, timeout=8, passo=passo)
             x = {"nome": a, "erro": ra["erro"][:300], "verificado_em": store.now()}
             if not ra["erro"]:
                 ia = info(ra["certs"][0])
@@ -860,17 +881,30 @@ def verificar_endpoint(eid: int) -> dict:
 
 
 # ============================================================================ avisos (tarefa agendada)
-def verificar_tudo(par: dict | None = None) -> tuple[str, str]:
-    """Verifica os servidores e avisa (eventos 'certificados.validade') dos certificados a expirar ou expirados."""
+def verificar_tudo(par: dict | None = None, prog=None) -> tuple[str, str]:
+    """Verifica os servidores e avisa (eventos 'certificados.validade') dos certificados a expirar ou expirados.
+    prog: _Progresso (verificacao pedida na pagina, com barra e detalhe)."""
     from . import eventos
     hoje = dt.date.today().isoformat()
     erros, n_ep = [], 0
-    for e in listar_endpoints():
+    eps = listar_endpoints()
+    if prog:
+        prog.inicio(len(eps) + 1)
+    for e in eps:
         try:
-            verificar_endpoint(e["id"])
+            if prog:
+                prog.servidor(e)
+            r = verificar_endpoint(e["id"], prog.passo if prog else None)
+            if prog:
+                prog.fim_servidor(e, r)
             n_ep += 1
         except Exception as exc:  # noqa: BLE001
             erros.append(f"{e['host']}: {exc}")
+            if prog:
+                prog.passo(f"{e['host']}: {exc}", "erro")
+    if prog:
+        prog.servidor({"nome": "Avisos de validade", "host": "", "porta": ""})
+        prog.passo("A procurar certificados a expirar ou expirados (eventos e emails)")
     avisos = []
     for c in listar():
         if c["estado"] in ("a_expirar", "expirado") and c.get("aviso_em") != hoje:
@@ -911,7 +945,114 @@ def verificar_tudo(par: dict | None = None) -> tuple[str, str]:
     msg = f"{n_ep} servidor(es) verificado(s); {len(avisos)} aviso(s)" + (f": {', '.join(avisos[:10])}" if avisos else "") + "."
     if erros:
         msg += " Erros: " + "; ".join(erros[:5])
+    if prog:
+        prog.passo(f"{len(avisos)} aviso(s) enviado(s)" + (f": {', '.join(avisos[:10])}" if avisos else ""), "aviso" if avisos else "ok")
+        prog.feitos += 1
     return ("aviso" if avisos or erros else "sucesso"), msg
+
+
+# ============================================================================ verificacao pedida na pagina (progresso)
+CHAVE_VERIF = "certificados:verificar"
+
+
+class _Progresso:
+    """Estado da verificacao em curso, guardado em cache_dados (visivel em qualquer worker), com o detalhe de cada
+    fase (DNS, TCP, TLS, cadeia, confianca) de cada servidor."""
+
+    def __init__(self, titulo: str):
+        self.titulo, self.total, self.feitos, self.atual = titulo, 0, 0, ""
+        self.linhas, self.res, self._t = [], [], 0.0
+        self.t0 = time.time()
+
+    def inicio(self, total: int) -> None:
+        self.total = total
+        self._gravar(True)
+
+    def servidor(self, e: dict) -> None:
+        self.atual = e.get("nome") or e.get("host") or ""
+        alvo = f" ({e['host']}:{e['porta']})" if e.get("host") else ""
+        self.linhas.append({"h": dt.datetime.now().strftime("%H:%M:%S"), "t": f"▶ {self.atual}{alvo}", "n": "titulo"})
+        self._gravar(True)
+
+    def passo(self, texto: str, nivel: str = "info") -> None:
+        self.linhas.append({"h": dt.datetime.now().strftime("%H:%M:%S"), "t": "   " + texto, "n": nivel})
+        self.linhas = self.linhas[-600:]
+        self._gravar()
+
+    def fim_servidor(self, e: dict, r: dict) -> None:
+        self.feitos += 1
+        if r.get("erro"):
+            est, txt = "erro", r["erro"]
+        else:
+            dias = None
+            try:
+                dias = (dt.datetime.fromisoformat(r["not_after"][:19]) - dt.datetime.now()).days
+            except (TypeError, ValueError, KeyError):
+                pass
+            est = "erro" if dias is not None and dias < 0 else ("aviso" if dias is not None and dias <= alerta_padrao()
+                                                                else "ok")
+            txt = f"{r.get('cn') or ''} · até {(r.get('not_after') or '')[:10]}" + (f" ({dias} dias)" if dias is not None else "")
+        self.res.append({"id": e.get("id"), "nome": e.get("nome"), "estado": est, "texto": txt})
+        self.linhas.append({"h": dt.datetime.now().strftime("%H:%M:%S"),
+                            "t": "   " + {"ok": "✓ ", "aviso": "! ", "erro": "✗ "}[est] + txt, "n": est})
+        self._gravar(True)
+
+    def estado(self) -> dict:
+        return {"titulo": self.titulo, "total": self.total, "feitos": self.feitos, "atual": self.atual,
+                "linhas": self.linhas, "resultados": self.res, "segundos": round(time.time() - self.t0, 1)}
+
+    def _gravar(self, ja: bool = False) -> None:
+        if not ja and time.time() - self._t < 0.4:
+            return
+        self._t = time.time()
+        with store.tx() as t:
+            t.run("UPDATE cache_dados SET dados = ?, atualizado = ? WHERE chave = ?",
+                  (json.dumps(self.estado()), store.now(), CHAVE_VERIF))
+
+
+def verificar_em_fundo(ids: list[int] | None, utilizador: str, link: str = "/certificados/servidores") -> dict:
+    """Arranca a verificacao (todos os servidores, com os avisos, ou so os ids) numa thread; o progresso le-se em
+    progresso_verificacao(). Se ja houver uma a correr, devolve essa."""
+    from . import tarefas_bg
+    titulo = "Certificados · verificar " + ("todos os servidores" if not ids else f"{len(ids)} servidor(es)")
+    if not tarefas_bg._reservar(CHAVE_VERIF, titulo, utilizador, link):
+        return progresso_verificacao()
+    prog = _Progresso(titulo)
+    prog._gravar(True)
+
+    def correr():
+        if not ids:
+            est, msg = verificar_tudo(prog=prog)
+        else:
+            prog.inicio(len(ids))
+            n_err = 0
+            for eid in ids:
+                e = obter_endpoint(eid)
+                if not e:
+                    continue
+                prog.servidor(e)
+                try:
+                    r = verificar_endpoint(eid, prog.passo)
+                    prog.fim_servidor(e, r)
+                    n_err += 1 if r.get("erro") else 0
+                except ErroCert as exc:
+                    prog.passo(str(exc), "erro")
+            est, msg = ("aviso" if n_err else "sucesso"), f"{len(ids)} servidor(es) verificado(s)" + (f", {n_err} com erro" if n_err else "") + "."
+        d = prog.estado()
+        d.update(estado=est, msg=msg, fim=True)
+        return d
+
+    with tarefas_bg._TRAVA:
+        tarefas_bg._LOCAL.add(CHAVE_VERIF)
+    tarefas_bg._EXEC.submit(tarefas_bg._correr, CHAVE_VERIF, correr)
+    return progresso_verificacao()
+
+
+def progresso_verificacao() -> dict:
+    from . import tarefas_bg
+    r = tarefas_bg._resposta(tarefas_bg.obter(CHAVE_VERIF))
+    d = r.get("dados") or {}
+    return {"a_correr": r["a_atualizar"], "erro": r.get("erro"), "atualizado": r.get("atualizado"), **d}
 
 
 # ============================================================================ ferramentas

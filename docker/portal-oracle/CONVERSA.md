@@ -975,3 +975,18 @@ Chat de 20 de novembro de 2026. Pedido grande, feito por fases (cada uma com o s
 | `check_mount.sh` e `check_rman_backup.sh` | `trap` no `EXIT` que chama `agente-portal executado` com o código de saída e um resumo (mounts OK/recuperados/em baixo; `OK`/`FAILED` do RMAN). Sem o agente não faz nada; `PORTAL_AGENTE=nao` desliga. Monitor RMAN passa a 1.4.0 |
 
 Testado com crontabs de teste: deteção dos 4 trabalhos, script com erro no log apanhado pelo cron + processo, os dois scripts a reportarem erro e depois OK ("voltou a correr bem"), `executar` com código 3 e o aviso de "não correu".
+
+## 105. Certificados: verificação com barra de progresso e detalhe
+
+**Pergunta:**
+> nos certificados quando colocamos a fazer verificar, não existe nada e nem output, devia haver um ouput com o detalhe o que está a fazer, por exemplo com uma barra de progressão.
+
+**Resposta:**
+
+| Antes | Agora |
+|---|---|
+| "Verificar todos" era um pedido síncrono: a página ficava parada até ao fim (10 s por servidor sem resposta) e só no fim aparecia uma mensagem | Corre em segundo plano e abre uma janela com barra de progresso (feitos / total), o servidor em curso, o tempo e um registo ao vivo |
+| Sem detalhe | Cada fase por servidor e por DNS alternativo: DNS (IPs), TCP, handshake TLS (protocolo, cifra, SNI), cadeia (n.º de certificados, CN, validade), confiança e nome; resultado ✓ / ! / ✗; no fim os avisos de validade enviados e o resumo (OK, a expirar, com erro) |
+| O ⟳ de um servidor e "Guardar e verificar" também esperavam sem nada | Usam a mesma janela |
+
+O progresso fica na base de dados (vale com vários workers): fechar a janela não para a verificação, que aparece na barra "A atualizar"; ao voltar à página, uma verificação em curso reabre a janela. Só uma verificação de cada vez (um segundo pedido segue a que já está a correr).

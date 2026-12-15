@@ -1500,3 +1500,16 @@ pre.ag-msg { margin: 0; max-width: 560px; max-height: 6.5em; overflow: auto; whi
   border: 0; padding: 0; color: var(--ink); }
 .ag-card td small { white-space: nowrap; }
 .ag-card td small.muted { white-space: normal; display: inline-block; max-width: 340px; }
+/* certificados: progresso da verificacao */
+.ver-barra { height: 10px; border-radius: 6px; background: var(--chip); overflow: hidden; margin: 4px 0 10px; }
+.ver-barra span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .4s ease; }
+.ver-barra span.ver-fim { background: var(--ok); }
+.ver-info { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.ver-res { margin-bottom: 8px; min-height: 0; }
+pre.ver-log { max-height: 380px; min-height: 160px; overflow: auto; font-size: 12px; line-height: 1.5; margin: 0 0 8px;
+  background: var(--th-bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; }
+.ver-log .vl-titulo { font-weight: 700; color: var(--ink); }
+.ver-log .vl-ok { color: var(--ok); }
+.ver-log .vl-aviso { color: var(--warn); }
+.ver-log .vl-erro { color: var(--danger); }
+.ver-log .vl-info { color: var(--muted); }

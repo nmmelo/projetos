@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Traducoes do portal para ingles. Catalogo dos textos: cada <origem> e um texto do portal (portugues).
      Alteracoes feitas no portal (Configuracao > Aparencia > Linguagem) ficam na base de dados e tem prioridade. -->
-<lingua codigo="en" nome="English" textos="2782">
+<lingua codigo="en" nome="English" textos="2791">
   <texto>
     <origem>(ainda sem diálogo: a mensagem não foi enviada)</origem>
     <traducao>(no dialogue yet: the message was not sent)</traducao>
@@ -11129,5 +11129,41 @@
   <texto>
     <origem>Scripts agendados (cron e timers)</origem>
     <traducao>Scheduled scripts (cron and timers)</traducao>
+  </texto>
+  <texto>
+    <origem>Verificação dos certificados</origem>
+    <traducao>Certificate check</traducao>
+  </texto>
+  <texto>
+    <origem>a arrancar…</origem>
+    <traducao>starting…</traducao>
+  </texto>
+  <texto>
+    <origem>a verificar</origem>
+    <traducao>checking</traducao>
+  </texto>
+  <texto>
+    <origem>terminada</origem>
+    <traducao>finished</traducao>
+  </texto>
+  <texto>
+    <origem>a expirar</origem>
+    <traducao>expiring</traducao>
+  </texto>
+  <texto>
+    <origem>Fechar e atualizar a lista</origem>
+    <traducao>Close and refresh the list</traducao>
+  </texto>
+  <texto>
+    <origem>A verificação continua no servidor se fechar esta janela (aparece na barra "A atualizar" em baixo).</origem>
+    <traducao>The check keeps running on the server if you close this window (it shows in the "Updating" bar at the bottom).</traducao>
+  </texto>
+  <texto>
+    <origem>Servidor guardado; a verificar o certificado.</origem>
+    <traducao>Server saved; checking the certificate.</traducao>
+  </texto>
+  <texto>
+    <origem>Sem permissão para verificar todos os servidores.</origem>
+    <traducao>No permission to check all servers.</traducao>
   </texto>
 </lingua>
