@@ -550,8 +550,21 @@ def _agendados_ctx(cid=None) -> dict:
     job = None
     if request.args.get("job"):
         job = next((r for r in rows if str(r["id"]) == request.args["job"]), None)
+    c = clientes.obter(cid) if cid else None
     return {"agd": rows, "agd_resumo": ca.resumo(rows), "agd_estados": ca.ESTADOS, "agd_job": job,
+            "dias_logs": ca.dias_logs(c) if c else ca.dias_logs_padrao(),
             "agd_execs": ca.execucoes(cid, job["id"] if job else None, limite=100 if job else 30)}
+
+
+@bp.route("/cliente/<int:cid>/agendados/execucao/<int:xid>/log")
+@auth.requires(MODULO.acesso)
+def agendados_log(cid, xid):
+    x = _ca().log_execucao(cid, xid) or abort(404)
+    if request.args.get("descarregar"):
+        nome = re.sub(r"[^\w.-]+", "_", os.path.basename(x["log_path"] or x["script"] or "script")) or "script"
+        return Response(x["log"] or "", mimetype="text/plain; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{nome}_{(x["inicio"] or "").replace(" ", "_").replace(":", "")}.log"'})
+    return jsonify(ok=True, **{k: x[k] for k in ("id", "inicio", "fim", "estado", "codigo", "log", "log_path", "log_bytes", "script", "ag_nome")})
 
 
 @bp.route("/agendados")
@@ -633,7 +646,29 @@ def gerir():
         chave, erro_chave = "", str(exc)
     return render_template("clientes/gerir.html", clientes=clientes.listar(), familias=clientes.FAMILIAS,
                            chave=chave, erro_chave=erro_chave, cfg=_cfg(), tab="portal", sub="clientes",
-                           recolha=clientes.RECOLHA, intervalos=clientes.intervalos_recolha())
+                           recolha=clientes.RECOLHA, intervalos=clientes.intervalos_recolha(),
+                           dias_logs=_ca().dias_logs_padrao(), log_kb=_ca().log_kb(), dias_max=_ca().DIAS_LOGS_MAX,
+                           kb_max=_ca().LOG_KB_MAX)
+
+
+def _ca():
+    from ... import clientes_agendados
+    return clientes_agendados
+
+
+@bp.route("/gerir/agendados", methods=["POST"])
+@auth.requires(MODULO.acesso, "clientes.gerir")
+def gerir_agendados():
+    ca = _ca()
+    try:
+        dias, kb = int(request.form.get("dias") or ca.DIAS_LOGS_PADRAO), int(request.form.get("kb") or ca.LOG_KB_PADRAO)
+    except ValueError:
+        flash("Valores inválidos.", "error")
+        return redirect(url_for("clientes.gerir") + "#agendados")
+    store.save_settings({"clientes_dias_logs_agendados": str(max(1, min(ca.DIAS_LOGS_MAX, dias))),
+                         "clientes_log_agendados_kb": str(max(16, min(ca.LOG_KB_MAX, kb)))})
+    flash("Scripts agendados: definições guardadas (os clientes sem valor próprio usam estes dias).", "ok")
+    return redirect(url_for("clientes.gerir") + "#agendados")
 
 
 @bp.route("/gerir/recolha", methods=["POST"])
@@ -704,7 +739,7 @@ def gerir_cliente(cid=None):
     return render_template("clientes/cliente_form.html", c=c, cfg=cfg, familias=clientes.FAMILIAS,
                            token=clientes.token(c) if c and c.get("id") else "",
                            fp=clientes.impressao_host(c["endereco"], int(c.get("ssh_porta") or 22)) if c and c.get("id") else "",
-                           tab="portal", sub="clientes")
+                           dias_logs_padrao=_ca().dias_logs_padrao(), tab="portal", sub="clientes")
 
 
 @bp.route("/gerir/<int:cid>/testar", methods=["POST"])

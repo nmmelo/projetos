@@ -990,3 +990,18 @@ Testado com crontabs de teste: deteção dos 4 trabalhos, script com erro no log
 | O ⟳ de um servidor e "Guardar e verificar" também esperavam sem nada | Usam a mesma janela |
 
 O progresso fica na base de dados (vale com vários workers): fechar a janela não para a verificação, que aparece na barra "A atualizar"; ao voltar à página, uma verificação em curso reabre a janela. Só uma verificação de cada vez (um segundo pedido segue a que já está a correr).
+
+## 106. Agendados: log do script guardado em cada execução
+
+**Pergunta:**
+> eu quero dizer onde está o log do script, no agendados, assim cada vez que corre o script pelo cron, o agente sabe, e guarda o log na base de dados do portal, podendo guardar até 1 ano de logs, isso pode ser definido em cada cliente ou por defeito nas configurações do agente.
+
+**Resposta (agente 1.9.1):**
+
+| Peça | Implementação |
+|---|---|
+| Log do script | Em Agendados → ✎ indica-se o log de qualquer trabalho; num trabalho detetado substitui o do `>>` do cron (ex. `check_rman_backup.sh`, sem redirecionamento, escreve em `.../logs/monitor_execution.log`). O agente recebe-o na sincronização |
+| Captura | Em cada execução o agente envia o que o script escreveu no log nessa execução (do tamanho antes do arranque até ao fim; log rodado lê do início); com `executar`, a saída do comando; com `executado`, as linhas desde a execução anterior. Saída 0 com erros/avisos no log fica "Aviso" |
+| Portal | Log guardado com a execução (`cliente_execucoes.log`); **📄** na lista de execuções abre-o (procura, erros/avisos a cor, descarregar) |
+| Quanto tempo | Configuração → Clientes → **Scripts agendados**: dias por omissão (90, até 366) e tamanho máximo por execução (1024 KB, o início é cortado); cada cliente pode ter os seus dias (Configuração → Clientes → cliente). A tarefa dos agendados apaga as execuções e os logs mais antigos |
+| Envio | A fila do agente vai em lotes de até 4 MB; o socket local aceita a saída do `executar` |

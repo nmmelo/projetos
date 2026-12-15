@@ -20,6 +20,33 @@ NOMES_MES = {n: i for i, n in enumerate("jan feb mar apr may jun jul aug sep oct
 NOMES_DIA = {n: i for i, n in enumerate("sun mon tue wed thu fri sat".split())}
 
 
+DIAS_LOGS_PADRAO, DIAS_LOGS_MAX = 90, 366
+LOG_KB_PADRAO, LOG_KB_MAX = 1024, 10240
+
+
+def dias_logs_padrao() -> int:
+    try:
+        return max(1, min(DIAS_LOGS_MAX, int(store.get_setting("clientes_dias_logs_agendados") or DIAS_LOGS_PADRAO)))
+    except ValueError:
+        return DIAS_LOGS_PADRAO
+
+
+def dias_logs(c: dict) -> int:
+    """Dias que os logs (e as execucoes) ficam guardados neste cliente: o do cliente ou o de Configuracao -> Clientes."""
+    try:
+        v = int(c.get("dias_logs_agendados") or 0)
+    except (TypeError, ValueError):
+        v = 0
+    return max(1, min(DIAS_LOGS_MAX, v)) if v else dias_logs_padrao()
+
+
+def log_kb() -> int:
+    try:
+        return max(16, min(LOG_KB_MAX, int(store.get_setting("clientes_log_agendados_kb") or LOG_KB_PADRAO)))
+    except ValueError:
+        return LOG_KB_PADRAO
+
+
 # ============================================================ expressoes cron
 def _campo(txt: str, lo: int, hi: int, nomes: dict | None = None) -> set:
     out = set()
@@ -149,6 +176,8 @@ def listar(cid: int | None = None, incluir_removidos: bool = False) -> list[dict
         if r.get("falta_em") and (not r["ultimo_inicio"] or r["ultimo_inicio"] < r["falta_em"]):
             r["estado_atual"] = "nao_correu"
         r["nome_mostrar"] = r["nome"] or (r["script"] or (r["comando"] or "")[:80])
+        r["log_detetado"] = r["log_path"] or ""
+        r["log_efetivo"] = r.get("log_portal") or r["log_path"] or ""
     return rows
 
 
@@ -158,7 +187,9 @@ def obter(aid: int) -> dict | None:
 
 
 def execucoes(cid: int | None = None, aid: int | None = None, estado: str = "", limite: int = 200) -> list[dict]:
-    q = ("SELECT e.*, c.nome AS cliente_nome, a.nome AS ag_nome, a.script AS ag_script FROM cliente_execucoes e "
+    q = ("SELECT e.id, e.cliente_id, e.agendado_id, e.job_id, e.script, e.inicio, e.fim, e.duracao, e.codigo, e.estado, "
+         "e.fonte, e.mensagem, e.recebido, e.log_path, e.log_bytes, c.nome AS cliente_nome, a.nome AS ag_nome, "
+         "a.script AS ag_script FROM cliente_execucoes e "
          "JOIN clientes c ON c.id = e.cliente_id LEFT JOIN cliente_agendados a ON a.id = e.agendado_id WHERE 1=1")
     par: list = []
     if cid:
@@ -172,6 +203,13 @@ def execucoes(cid: int | None = None, aid: int | None = None, estado: str = "", 
         par.append(estado)
     with store.tx() as t:
         return t.all(q + f" ORDER BY e.id DESC LIMIT {int(limite)}", tuple(par))
+
+
+def log_execucao(cid: int, xid: int) -> dict | None:
+    with store.tx() as t:
+        return t.one("SELECT e.id, e.inicio, e.fim, e.estado, e.codigo, e.log, e.log_path, e.log_bytes, e.script, "
+                     "a.nome AS ag_nome FROM cliente_execucoes e LEFT JOIN cliente_agendados a ON a.id = e.agendado_id "
+                     "WHERE e.id = ? AND e.cliente_id = ?", (xid, cid))
 
 
 def receber_inventario(c: dict, dados: dict) -> None:
@@ -207,11 +245,13 @@ def receber_inventario(c: dict, dados: dict) -> None:
 def para_agente(cid: int) -> dict:
     """O que segue na resposta da sincronizacao: trabalhos manuais e os desligados."""
     with store.tx() as t:
-        rows = t.all("SELECT job_id, manual, ativo, script, log_path FROM cliente_agendados WHERE cliente_id = ? "
+        rows = t.all("SELECT job_id, manual, ativo, script, log_path, log_portal FROM cliente_agendados WHERE cliente_id = ? "
                      "AND removido = 0", (cid,))
-    return {"manuais": [{"id": r["job_id"], "script": r["script"] or "", "log": r["log_path"] or ""}
+    return {"manuais": [{"id": r["job_id"], "script": r["script"] or "", "log": r["log_portal"] or r["log_path"] or ""}
                         for r in rows if r["manual"] and r["ativo"]],
-            "desligados": [r["job_id"] for r in rows if not r["manual"] and not r["ativo"]]}
+            "desligados": [r["job_id"] for r in rows if not r["manual"] and not r["ativo"]],
+            "logs": {r["job_id"]: r["log_portal"] for r in rows if not r["manual"] and r["log_portal"]},
+            "log_max": log_kb() * 1024, "guardar_log": True}
 
 
 def guardar_manual(cid: int, d: dict, aid: int | None = None) -> int:
@@ -221,7 +261,7 @@ def guardar_manual(cid: int, d: dict, aid: int | None = None) -> int:
         raise ValueError("Caminho do script inválido (absoluto, sem espaços).")
     if log and not CAMINHO_RE.match(log):
         raise ValueError("Caminho do log inválido (absoluto, sem espaços).")
-    if not script and not log:
+    if not script and not log and not aid:
         raise ValueError("Indique o caminho do script e/ou do log.")
     horario = (d.get("horario") or "").strip()
     if horario and not analisar(horario):
@@ -234,8 +274,9 @@ def guardar_manual(cid: int, d: dict, aid: int | None = None) -> int:
             r = t.one("SELECT * FROM cliente_agendados WHERE id = ? AND cliente_id = ?", (aid, cid))
             if not r:
                 raise ValueError("Trabalho inexistente.")
-            if not r["manual"]:                 # nos detetados so se mudam nome, alertas, tolerancia e ativo
-                campos = {k: campos[k] for k in ("nome", "tolerancia", "alertar_falta", "ativo")}
+            if not r["manual"]:                 # nos detetados: nome, log (substitui o detetado), alertas, tolerancia, ativo
+                campos = {**{k: campos[k] for k in ("nome", "tolerancia", "alertar_falta", "ativo")},
+                          "log_portal": log if log and log != (r["log_path"] or "") else None}
             t.update("cliente_agendados", aid, campos)
             return aid
         import hashlib
@@ -271,6 +312,11 @@ def receber_execucao(c: dict, e: dict, link: str = "") -> None:
         dur = int(e["duracao"]) if e.get("duracao") is not None else None
     except (TypeError, ValueError):
         dur = None
+    log_txt = e.get("log") if isinstance(e.get("log"), str) else None
+    if log_txt is not None:
+        lim = log_kb() * 1024
+        if len(log_txt) > lim:
+            log_txt = "[… início cortado: o log tinha " + f"{len(log_txt)} caracteres]\n" + log_txt[-lim:]
     with store.tx() as t:
         a = None
         if JOB_RE.match(jid):
@@ -290,7 +336,9 @@ def receber_execucao(c: dict, e: dict, link: str = "") -> None:
         t.insert("cliente_execucoes", {"cliente_id": c["id"], "agendado_id": a["id"] if a else None, "job_id": jid,
                                        "script": script, "inicio": ini, "fim": fim, "duracao": dur, "codigo": cod,
                                        "estado": est, "fonte": str(e.get("fonte", ""))[:20], "mensagem": msg,
-                                       "recebido": store.now()})
+                                       "recebido": store.now(), "log": log_txt,
+                                       "log_path": str(e.get("log_path") or "")[:500] or None,
+                                       "log_bytes": len(log_txt.encode()) if log_txt is not None else None})
         anterior_est = None
         if a:
             anterior_est = "nao_correu" if a.get("falta_em") and (not a["ultimo_inicio"] or a["ultimo_inicio"] < a["falta_em"]) \
@@ -344,9 +392,10 @@ def verificar_faltas(_par=None) -> tuple[str, str]:
                        f"Devia ter corrido às {p} ({a['horario_txt']}); última execução: {a['ultimo_inicio'] or 'nunca'}. "
                        f"Tolerância {a['tolerancia']} min.", f"/clientes/cliente/{c['id']}?aba=agendados",
                        dados={"cliente": c["nome"], "script": a["script"] or ""})
-    with store.tx() as t:
-        t.run("DELETE FROM cliente_execucoes WHERE recebido < ?",
-              (store.ago(days=int(store.get_setting("clientes_dias_eventos") or 90)),))
+    for c in estados.values():                # execucoes e logs: guardados os dias do cliente (ou os de omissao)
+        with store.tx() as t:
+            t.run("DELETE FROM cliente_execucoes WHERE cliente_id = ? AND recebido < ?",
+                  (c["id"], store.ago(days=dias_logs(c))))
     if faltas:
         return "aviso", "Não correram: " + ", ".join(faltas)
     return "sucesso", "Sem execuções em falta."

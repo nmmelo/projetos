@@ -1513,3 +1513,6 @@ pre.ver-log { max-height: 380px; min-height: 160px; overflow: auto; font-size: 1
 .ver-log .vl-aviso { color: var(--warn); }
 .ver-log .vl-erro { color: var(--danger); }
 .ver-log .vl-info { color: var(--muted); }
+pre.ag-log { max-height: 60vh; min-height: 240px; color: var(--ink); }
+pre.ag-log span:not([class]), pre.ag-log span[class=""] { color: var(--ink); }
+.ver-log .vl-hit { background: #fde68a; color: #111; }

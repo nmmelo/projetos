@@ -128,10 +128,15 @@ def guardar(d: dict, utilizador: str, cid=None) -> int:
     except (ValueError, AssertionError):
         raise ValueError("Porta SSH inválida.") from None
     fam = d.get("familia") if d.get("familia") in FAMILIAS else "redhat"
+    dias = (str(d.get("dias_logs_agendados") or "")).strip()
+    if dias:
+        if not dias.isdigit() or not 1 <= int(dias) <= 366:
+            raise ValueError("Dias dos logs dos scripts agendados: de 1 a 366 (vazio = o valor por omissão).")
+    dias = int(dias) if dias else None
     dados = {"nome": nome, "endereco": end, "descricao": (d.get("descricao") or "").strip()[:500],
              "vm": 1 if d.get("vm") in ("1", "on", 1, True) else 0, "familia": fam,
              "ssh_utilizador": util, "ssh_porta": porta,
-             "zabbix_host": (d.get("zabbix_host") or "").strip()[:128]}
+             "zabbix_host": (d.get("zabbix_host") or "").strip()[:128], "dias_logs_agendados": dias}
     with store.tx() as t:
         outro = t.one("SELECT id FROM clientes WHERE nome = ?", (nome,))
         if outro and str(outro["id"]) != str(cid or ""):

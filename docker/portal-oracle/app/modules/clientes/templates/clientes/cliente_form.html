@@ -26,6 +26,9 @@
     </div>
     <label>Host no Zabbix (opcional) <input name="zabbix_host" value="{{ c.zabbix_host if c and c.zabbix_host }}" maxlength="128" placeholder="igual ao nome" translate="no">
       <span class="hint">Para a integração com o Zabbix: o nome do host lá (vazio = o nome do cliente).</span></label>
+    <label>Guardar os logs dos scripts agendados (dias)
+      <input name="dias_logs_agendados" type="number" min="1" max="366" value="{{ c.dias_logs_agendados if c and c.dias_logs_agendados }}" placeholder="omissão ({{ dias_logs_padrao }})">
+      <span class="hint">Até 366 (1 ano). Vazio = o valor de Configuração → Clientes → Scripts agendados.</span></label>
     <div class="buttons"><button class="primary">{{ 'Guardar' if c and c.id else 'Criar' }}</button></div>
   </form>
   {% if c and c.id %}

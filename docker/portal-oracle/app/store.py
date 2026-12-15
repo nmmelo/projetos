@@ -689,6 +689,12 @@ class Store:
         self._add_column("cert_endpoints", "grupo", "VARCHAR(60)")
         self._add_column("cert_endpoints", "aliases", "TEXT")
         self._add_column("cert_endpoints", "aliases_res", "TEXT")
+        lt = _DIALECT[self.kind]["LONGTEXT"]
+        self._add_column("cliente_execucoes", "log", lt)            # log do script nesta execucao
+        self._add_column("cliente_execucoes", "log_path", "VARCHAR(500)")
+        self._add_column("cliente_execucoes", "log_bytes", "INTEGER")
+        self._add_column("cliente_agendados", "log_portal", "VARCHAR(500)")   # log indicado no portal (substitui o detetado)
+        self._add_column("clientes", "dias_logs_agendados", "INTEGER")       # vazio = Configuracao -> Clientes
 
     def _alargar(self, table: str, col: str, ddl: str) -> None:
         """Aumenta o tamanho de uma coluna VARCHAR (no SQLite o tamanho nao conta)."""

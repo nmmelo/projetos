@@ -47,7 +47,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSAO = "1.9.0"
+VERSAO = "1.9.1"
 BASE = os.environ.get("AGENTE_DIR", "/opt/agente-portal")
 ENV = os.path.join(BASE, ".env")
 CHAVE = os.path.join(BASE, ".chave")
@@ -1223,6 +1223,12 @@ def sincronizar(cfg: dict, pedidos=()) -> dict:
         if isinstance(r.get("agendados"), dict):            # manuais e desligados (Clientes -> Agendados)
             _agd["manuais"] = [m for m in (r["agendados"].get("manuais") or []) if isinstance(m, dict)][:200]
             _agd["auto"] = {"desligados": [x for x in (r["agendados"].get("desligados") or []) if isinstance(x, str)][:500]}
+            lg = r["agendados"].get("logs")
+            _agd["logs"] = {k: v for k, v in lg.items() if isinstance(v, str) and v.startswith("/")} if isinstance(lg, dict) else {}
+            try:
+                _agd["log_max"] = max(16384, min(10 * 1024 * 1024, int(r["agendados"].get("log_max") or _agd["log_max"])))
+            except (TypeError, ValueError):
+                pass
         if isinstance(r.get("ficheiros_log"), list):
             novos = r["ficheiros_log"] != _ext["ficheiros_cfg"]
             _ext["ficheiros_cfg"] = r["ficheiros_log"]
@@ -1251,13 +1257,26 @@ def esvaziar_fila(cfg: dict) -> int:
         os.remove(FILA)
     if not evs:
         return 0
-    try:
-        pedido(cfg, "evento", {"eventos": evs})
-        return len(evs)
-    except Exception:
-        for e in evs:
-            enfileirar(e)
-        raise
+    lotes, lote, tam = [], [], 0              # lotes ate ~4 MB (as execucoes dos agendados levam o log)
+    for e in evs:
+        n = len(json.dumps(e))
+        if lote and tam + n > 4 * 1024 * 1024:
+            lotes.append(lote)
+            lote, tam = [], 0
+        lote.append(e)
+        tam += n
+    lotes.append(lote)
+    enviados = 0
+    for i, lote in enumerate(lotes):
+        try:
+            pedido(cfg, "evento", {"eventos": lote}, timeout=120)
+            enviados += len(lote)
+        except Exception:
+            for l2 in lotes[i:]:
+                for e in l2:
+                    enfileirar(e)
+            raise
+    return enviados
 
 
 def evento(regra: str, estado: str, mensagem: str, origem: str = "comando", linha: str = "") -> dict:
@@ -1325,7 +1344,9 @@ CRON_CMD_RE = re.compile(r"\((\S+)\) CMD \((.*)\)\s*$")
 CRON_ESPECIAIS = ("@reboot", "@yearly", "@annually", "@monthly", "@weekly", "@daily", "@midnight", "@hourly")
 SCRIPT_EXT = (".sh", ".bash", ".ksh", ".py", ".pl", ".rb", ".php")
 INTERPRETES = ("agente-portal", "bash", "sh", "ksh", "zsh", "python", "python3", "perl", "env", "nice", "ionice", "nohup", "timeout", "flock")
-_agd = {"jobs": [], "manuais": [], "auto": {}, "rep": {}}   # rep: job -> hora do ultimo auto-reporte
+_agd = {"jobs": [], "manuais": [], "auto": {}, "rep": {},    # rep: job -> hora do ultimo auto-reporte
+        "logs": {}, "log_max": 1024 * 1024, "tam": {}, "correr": {}}   # logs indicados no portal; tamanho dos logs
+_agd_trava = threading.Lock()
 
 
 def _id_job(*partes) -> str:
@@ -1462,7 +1483,7 @@ def recolher_agendados() -> dict:
 def _jobs_vigiados() -> list:
     """Detetados + manuais (do portal); os desligados no portal ficam de fora."""
     desligados = set(_agd["auto"].get("desligados") or [])
-    js = [j for j in _agd["jobs"] if j["id"] not in desligados]
+    js = [dict(j, log=_agd["logs"].get(j["id"]) or j.get("log") or "") for j in _agd["jobs"] if j["id"] not in desligados]
     for m in _agd["manuais"]:
         if isinstance(m, dict) and m.get("id") and (m.get("script") or m.get("log")):
             js.append({"id": m["id"], "tipo": "manual", "script": m.get("script") or "", "log": m.get("log") or "",
@@ -1481,6 +1502,26 @@ def _cauda_desde(caminho: str, offset: int, maximo: int = 65536) -> list:
             return [l for l in f.read().decode(errors="replace").splitlines() if l.strip()]
     except OSError:
         return []
+
+
+def _ler_log(caminho: str, offset) -> str:
+    """O que o script escreveu no log desde offset (ate ao tamanho maximo; o inicio e cortado). offset None = o fim
+    do log (ultimos log_max bytes); offset maior do que o ficheiro = o log rodou (le do inicio)."""
+    maximo = _agd["log_max"]
+    try:
+        with open(caminho, "rb") as f:
+            f.seek(0, 2)
+            tam = f.tell()
+            if offset is None or offset > tam:
+                offset = 0 if offset is not None else max(0, tam - maximo)
+            ini = max(offset, tam - maximo)
+            f.seek(ini)
+            txt = f.read().decode(errors="replace")
+    except OSError as e:
+        return f"[não foi possível ler {caminho}: {e.strerror}]"
+    if ini > offset:
+        txt = f"[… início cortado: {ini - offset} bytes]\n" + txt.split("\n", 1)[-1]
+    return txt
 
 
 def _tamanho(caminho: str) -> int:
@@ -1505,12 +1546,14 @@ def _avaliar(linhas: list) -> tuple:
 
 
 def _exec_evento(job: dict, estado: str, mensagem: str, inicio: float, fim: float, codigo=None, fonte: str = "",
-                 sem_duracao: bool = False) -> None:
+                 sem_duracao: bool = False, log_txt=None, log_path: str = "") -> None:
     ev = evento("agendado", estado, mensagem, "agendado")
     ev.update(tipo="agendado", job=job.get("id", ""), script=job.get("script", ""), comando=(job.get("comando") or "")[:300],
               inicio=datetime.datetime.fromtimestamp(inicio).isoformat(timespec="seconds"),
               fim=datetime.datetime.fromtimestamp(fim).isoformat(timespec="seconds"),
               duracao=None if sem_duracao else int(max(0, fim - inicio)), codigo=codigo, fonte=fonte)
+    if log_txt is not None:
+        ev.update(log=log_txt, log_path=log_path)
     enfileirar(ev)
 
 
@@ -1577,6 +1620,8 @@ def vigiar_agendados() -> None:
     est.setdefault("correr", {})
     est.setdefault("timers", {})
     _agd["rep"].update(est.get("rep") or {})
+    _agd["tam"].update(est.get("tam") or {})
+    _agd["correr"] = est["correr"]
     recolher_agendados()
     proximo_inv = time.time() + 300
     while True:
@@ -1600,7 +1645,7 @@ def vigiar_agendados() -> None:
                     if s in c and "agente-portal" not in c:
                         vivos.setdefault(j["id"], (pid, j))
             correr = est["correr"]
-            tam = est.setdefault("tam", {})
+            tam = _agd["tam"]
             def _off(j):                           # tamanho do log antes do arranque (visto na volta anterior)
                 return tam.get(j["id"], _tamanho(j["log"])) if j.get("log") else 0
             # arranques vistos no log do cron
@@ -1626,7 +1671,9 @@ def vigiar_agendados() -> None:
             # fins
             jmap = {j["id"]: j for j in jobs}
             for jid in list(correr):
-                r = correr[jid]
+                r = correr.get(jid)
+                if r is None:
+                    continue
                 j = jmap.get(jid)
                 if not j:
                     correr.pop(jid)
@@ -1636,17 +1683,29 @@ def vigiar_agendados() -> None:
                     continue
                 if not r.get("pid") and agora - r["inicio"] < 60:
                     continue                       # visto so pelo cron: espera um pouco pelo log
-                novas = _cauda_desde(r["log"], r["off"]) if r.get("log") else []
+                if r.get("pid") and not r.get("fim_visto"):
+                    r["fim_visto"] = agora         # acabou: espera uma volta (o script pode reportar-se no fim)
+                    continue
+                txt = _ler_log(r["log"], r["off"]) if r.get("log") else None
+                novas = [l for l in (txt or "").splitlines() if l.strip() and not l.startswith("[… início cortado")]
                 estado, msg = _avaliar(novas)
                 if not r.get("log"):
                     msg = "correu" + (" (sem log configurado: resultado desconhecido; use 'agente-portal executar' "
                                       "ou 'agente-portal executado' no script)" if estado == "info" else "")
-                _exec_evento(j, estado, msg, r["inicio"], agora if r.get("pid") else r["inicio"], None, r.get("fonte", ""),
-                             sem_duracao=not r.get("pid"))
-                correr.pop(jid)
-            for j in jobs:                         # tamanho atual dos logs (offset do proximo arranque)
-                if j.get("log") and j["id"] not in correr:
-                    tam[j["id"]] = _tamanho(j["log"])
+                _exec_evento(j, estado, msg, r["inicio"], r.get("fim_visto") or r["inicio"], None, r.get("fonte", ""),
+                             sem_duracao=not r.get("pid"), log_txt=txt, log_path=r.get("log") or "")
+                with _agd_trava:
+                    correr.pop(jid, None)
+                    if r.get("log"):
+                        tam[jid] = _tamanho(r["log"])
+            with _agd_trava:                       # tamanho dos logs antes do proximo arranque
+                for j in _jobs_vigiados():
+                    if not j.get("log") or j["id"] in correr:
+                        continue
+                    if j["id"] in _agd["rep"] or j.get("agente"):
+                        tam.setdefault(j["id"], _tamanho(j["log"]))   # reportam-se: o tamanho avanca no reporte
+                    else:
+                        tam[j["id"]] = _tamanho(j["log"])
             # timers systemd: resultado da ultima execucao da unidade
             for j in jobs:
                 if j["tipo"] != "timer" or not j.get("servico"):
@@ -1666,8 +1725,8 @@ def vigiar_agendados() -> None:
                 dur = max(0, (fim_mm - ini_m) / 1e6) if ini_m and fim_mm else 0
                 estado = "ok" if s.get("Result") == "success" and not cod else "erro"
                 _exec_evento(j, estado, f"systemd: {s.get('Result')} (código {cod})", agora - dur, agora, cod, "systemd")
-            est["rep"] = _agd["rep"]
-            with open(AGENDADOS_F, "w") as f:
+            est["rep"], est["tam"] = _agd["rep"], tam
+            with _agd_trava, open(AGENDADOS_F, "w") as f:
                 json.dump(est, f)
         except Exception as e:  # noqa: BLE001
             log(f"vigilante dos agendados: {e}")
@@ -1693,8 +1752,28 @@ def agendado_reportado(m: dict) -> dict:
         dur = max(0, float(m.get("duracao") or 0))
     except (TypeError, ValueError):
         dur = 0
+    # log desta execucao: a saida capturada pelo 'executar' ou as linhas novas do log do trabalho
+    txt, lp = (m.get("log") if isinstance(m.get("log"), str) and m.get("log") else None), ""
+    if txt is not None:
+        if len(txt) > _agd["log_max"]:
+            txt = f"[… início cortado: {len(txt) - _agd['log_max']} caracteres]\n" + txt[-_agd["log_max"]:]
+    elif j.get("log"):
+        lp = j["log"]
+        with _agd_trava:
+            r = _agd["correr"].pop(j["id"], None) if j.get("id") else None
+            off = r["off"] if r else _agd["tam"].get(j.get("id"))
+        txt = _ler_log(lp, off)
+        if j.get("id"):
+            with _agd_trava:
+                _agd["tam"][j["id"]] = _tamanho(lp)
+    if txt and not m.get("estado") and cod == 0:  # saiu com 0 mas o log desta execucao tem erros/avisos
+        e2, _m2 = _avaliar([l for l in txt.splitlines() if l.strip() and not l.startswith("[… início cortado")])
+        if e2 in ("erro", "aviso"):
+            estado = "aviso"
+            m["mensagem"] = m.get("mensagem") or _m2
     _exec_evento(j, estado, str(m.get("mensagem") or (f"código de saída {cod}" if cod is not None else ""))[:2000],
-                 fim - dur, fim, cod, str(m.get("fonte") or "script")[:20])
+                 fim - dur, fim, cod, str(m.get("fonte") or "script")[:20], log_txt=txt,
+                 log_path=lp or ("saída do comando" if txt is not None else ""))
     if j.get("id"):
         _agd["rep"][j["id"]] = time.time()     # o vigilante deixa de seguir este trabalho (reporta-se sozinho)
     return j
@@ -1723,10 +1802,10 @@ def servidor_socket(cfg: dict) -> None:
     def atender(c):
         with c:
             try:
-                c.settimeout(5)
+                c.settimeout(30)
                 dados = b""
-                while not dados.endswith(b"\n") and len(dados) < 8192:
-                    b = c.recv(4096)
+                while not dados.endswith(b"\n") and len(dados) < 24 * 1024 * 1024:   # o 'executar' envia a saida
+                    b = c.recv(65536)
                     if not b:
                         break
                     dados += b
@@ -2374,7 +2453,7 @@ def cmd_notificar(a):
 
 def _socket_enviar(m: dict) -> str:
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.settimeout(15)
+    s.settimeout(60)
     s.connect(SOCKET)
     s.sendall((json.dumps(m) + "\n").encode())
     r = s.recv(1024).decode().strip()
@@ -2407,12 +2486,20 @@ def cmd_executar(a):
         sys.exit("uso: agente-portal executar [--id JOB] -- /caminho/script.sh [argumentos]")
     ini = time.time()
     cauda = collections.deque(maxlen=40)
+    saida, cortado, LIM = collections.deque(), 0, 10 * 1024 * 1024
+    tam_saida = 0
     try:
         env = dict(os.environ, AGENTE_PORTAL_EXECUTAR="1")     # o script nao se reporta outra vez (trap)
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
         for b in iter(p.stdout.readline, b""):
             sys.stdout.buffer.write(b)
             sys.stdout.flush()
+            saida.append(b)
+            tam_saida += len(b)
+            while tam_saida > LIM and saida:
+                x = saida.popleft()
+                tam_saida -= len(x)
+                cortado += len(x)
             t = b.decode(errors="replace").rstrip()
             if t.strip():
                 cauda.append(t)
@@ -2427,8 +2514,12 @@ def cmd_executar(a):
         if piores:
             estado = "aviso"
     msg = "\n".join(list(cauda)[-8:]) or f"código de saída {cod}"
+    texto = b"".join(saida).decode(errors="replace")
+    if cortado:
+        texto = f"[… início cortado: {cortado} bytes]\n" + texto
     _reportar_execucao({"job": a.id or "", "script": os.path.realpath(script), "comando": " ".join(cmd)[:300], "codigo": cod,
-                        "duracao": round(time.time() - ini, 1), "estado": estado, "mensagem": msg, "fonte": "executar"},
+                        "duracao": round(time.time() - ini, 1), "estado": estado, "mensagem": msg, "fonte": "executar",
+                        "log": texto},
                        silencioso=a.silencioso)
     sys.exit(cod)
 

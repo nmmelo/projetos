@@ -56,6 +56,20 @@
   <p class="hint">Por omissão: processos em cada sincronização (0), sistema 60 min, logs e ficheiros de log 5 min, atualizações pendentes 360 min (6 h).</p>
 </section>
 
+<section class="card full" id="agendados" style="margin-top:16px">
+  <h2>Scripts agendados</h2>
+  <p class="small">Em cada execução de um script agendado (cron/timer) o agente envia as linhas que o script escreveu no log
+    nessa execução, e o portal guarda-as com a execução (Cliente → Agendados → 📄).</p>
+  <form method="post" action="{{ url_for('clientes.gerir_agendados') }}" class="inline-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label>Guardar os logs e as execuções (dias) <input type="number" name="dias" min="1" max="{{ dias_max }}" value="{{ dias_logs }}" style="width:110px"></label>
+    <label>Tamanho máximo do log por execução (KB) <input type="number" name="kb" min="16" max="{{ kb_max }}" value="{{ log_kb }}" style="width:110px"></label>
+    <button class="primary small">Guardar</button>
+  </form>
+  <p class="hint">Por omissão 90 dias (máximo 366, um ano) e 1024 KB (o início de um log maior é cortado). Cada cliente pode ter os seus dias
+    (Configuração → Clientes → cliente).</p>
+</section>
+
 <section class="card full" id="zabbix" style="margin-top:16px">
   <h2>Integração Zabbix <span class="tag">preparada</span></h2>
   <p class="small">O portal pode servir as métricas dos clientes ao Zabbix com as chaves de um agente Zabbix

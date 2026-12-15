@@ -751,6 +751,8 @@ O agente (1.9.0+) deteta sozinho os trabalhos agendados — `crontab -l` de cada
 
 | Função | Detalhe |
 |---|---|
+| Log de cada execução | Em ✎ indica-se onde o script escreve o log (num trabalho detetado substitui o do `>>` do cron; útil quando o cron não redireciona, ex. `check_rman_backup.sh` → `.../logs/monitor_execution.log`). Em cada execução o agente envia as linhas que o script escreveu nesse log (com `executar`, a saída do comando) e o portal guarda-as com a execução: **📄** abre o log (procura, linhas de erro/aviso a cor, descarregar) |
+| Guardar os logs | **Configuração → Clientes → Scripts agendados**: dias por omissão (90; até 366 = 1 ano) e tamanho máximo por execução (1024 KB; o início de um log maior é cortado). Cada cliente pode ter os seus dias (Configuração → Clientes → cliente) |
 | Acrescentar à mão | **＋ Acrescentar script** (permissão `clientes.agendados`): script e/ou log, horário cron opcional e tolerância; o agente recebe-o na sincronização seguinte |
 | Deixar de vigiar | ✎ num trabalho detetado: desliga a vigilância (fica marcado "não vigiado"); os que saem do cron ficam "removido do cron" |
 | Não correu | A tarefa **Verificar os scripts agendados dos clientes** (5 em 5 min) avisa quando um trabalho com horário cron, já visto a correr, não arrancou até à hora prevista + tolerância (15 min por omissão) |

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Traducoes do portal para ingles. Catalogo dos textos: cada <origem> e um texto do portal (portugues).
      Alteracoes feitas no portal (Configuracao > Aparencia > Linguagem) ficam na base de dados e tem prioridade. -->
-<lingua codigo="en" nome="English" textos="2791">
+<lingua codigo="en" nome="English" textos="2806">
   <texto>
     <origem>(ainda sem diálogo: a mensagem não foi enviada)</origem>
     <traducao>(no dialogue yet: the message was not sent)</traducao>
@@ -11165,5 +11165,65 @@
   <texto>
     <origem>Sem permissão para verificar todos os servidores.</origem>
     <traducao>No permission to check all servers.</traducao>
+  </texto>
+  <texto>
+    <origem>Log do script</origem>
+    <traducao>Script log</traducao>
+  </texto>
+  <texto>
+    <origem>Em cada execução o agente envia as linhas novas deste log e o portal guarda-as com a execução.</origem>
+    <traducao>On each run the agent sends the new lines of this log and the portal stores them with the run.</traducao>
+  </texto>
+  <texto>
+    <origem>Detetado no cron:</origem>
+    <traducao>Detected in cron:</traducao>
+  </texto>
+  <texto>
+    <origem>Indique outro para o substituir (vazio = o detetado).</origem>
+    <traducao>Enter another to replace it (empty = the detected one).</traducao>
+  </texto>
+  <texto>
+    <origem>Não há log no comando do cron (redirecionamento &gt;&gt;): indique onde o script escreve o log.</origem>
+    <traducao>There is no log in the cron command (&gt;&gt; redirection): enter where the script writes its log.</traducao>
+  </texto>
+  <texto>
+    <origem>Procurar no log</origem>
+    <traducao>Search the log</traducao>
+  </texto>
+  <texto>
+    <origem>⬇ Descarregar</origem>
+    <traducao>⬇ Download</traducao>
+  </texto>
+  <texto>
+    <origem>saída do comando</origem>
+    <traducao>command output</traducao>
+  </texto>
+  <texto>
+    <origem>Guardar os logs e as execuções (dias)</origem>
+    <traducao>Keep logs and runs (days)</traducao>
+  </texto>
+  <texto>
+    <origem>Tamanho máximo do log por execução (KB)</origem>
+    <traducao>Maximum log size per run (KB)</traducao>
+  </texto>
+  <texto>
+    <origem>Guardar os logs dos scripts agendados (dias)</origem>
+    <traducao>Keep the scheduled scripts' logs (days)</traducao>
+  </texto>
+  <texto>
+    <origem>Até 366 (1 ano). Vazio = o valor de Configuração → Clientes → Scripts agendados.</origem>
+    <traducao>Up to 366 (1 year). Empty = the value in Configuration → Clients → Scheduled scripts.</traducao>
+  </texto>
+  <texto>
+    <origem>Dias dos logs dos scripts agendados: de 1 a 366 (vazio = o valor por omissão).</origem>
+    <traducao>Days for scheduled scripts' logs: 1 to 366 (empty = the default).</traducao>
+  </texto>
+  <texto>
+    <origem>Scripts agendados: definições guardadas (os clientes sem valor próprio usam estes dias).</origem>
+    <traducao>Scheduled scripts: settings saved (clients without their own value use these days).</traducao>
+  </texto>
+  <texto>
+    <origem>Valores inválidos.</origem>
+    <traducao>Invalid values.</traducao>
   </texto>
 </lingua>
