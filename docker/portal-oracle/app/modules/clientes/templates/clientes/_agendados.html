@@ -3,18 +3,38 @@
 {% macro ag_pill(e) -%}<span class="tag {{ {'ok': 'ok', 'info': 'ok', 'aviso': 'warn', 'erro': 'bad', 'nao_correu': 'bad'}.get(e, '') }}">{{ agd_estados.get(e, '—') if e else 'Sem execuções' }}</span>{%- endmacro %}
 {% macro segs(s) -%}{% if s is none %}—{% elif s < 120 %}{{ s }} s{% elif s < 7200 %}{{ s // 60 }} min{% else %}{{ s // 3600 }} h {{ (s % 3600) // 60 }} min{% endif %}{%- endmacro %}
 {% set pode = user.can('clientes.agendados') %}
-{% set base_args = {'aba': 'agendados'} if c else {} %}
+{% macro agu() -%}{{ url_for('clientes.detalhe', cid=c.id, aba='agendados', **kwargs) if c else url_for('clientes.agendados', cliente=request.args.get('cliente', ''), **kwargs) }}{%- endmacro %}
+{% macro kb(n) -%}{% if n is none %}—{% elif n >= 1048576 %}{{ (n / 1048576)|round(1) }} MB{% elif n >= 1024 %}{{ (n / 1024)|round(1) }} KB{% else %}{{ n }} B{% endif %}{%- endmacro %}
+{% macro ag_json(a) -%}{{ {"id": a.id, "nome": a.nome or "", "script": a.script or "", "log_path": a.log_efetivo, "log_detetado": a.log_detetado, "horario": a.horario or "", "tolerancia": a.tolerancia, "alertar_falta": a.alertar_falta, "ativo": a.ativo, "manual": a.manual}|tojson|forceescape }}{%- endmacro %}
+{% macro tabela_trabs(rows, sistema=False) %}
+  <div class="table-wrap"><table class="small-tab">
+    <thead><tr>{% if sistema and c and pode %}<th><input type="checkbox" data-todos aria-label="Todos"></th>{% endif %}{% if not c %}<th>Cliente</th>{% endif %}<th>Script / comando</th><th>Horário</th><th>Origem</th><th>Estado</th><th>Última execução</th><th>Duração</th><th>Próxima</th><th></th></tr></thead>
+    <tbody>{% for a in rows %}<tr class="{{ 'muted' if not a.ativo or a.removido }}">
+      {% if sistema and c and pode %}<td><input type="checkbox" name="id" value="{{ a.id }}" form="f-vigiar" aria-label="Selecionar"></td>{% endif %}
+      {% if not c %}<td translate="no"><a href="{{ url_for('clientes.detalhe', cid=a.cliente_id, aba='agendados') }}">{{ a.cliente_nome }}</a></td>{% endif %}
+      <td translate="no"><a href="{{ agu(job=a.id) }}" title="{{ a.comando }}">{{ a.nome_mostrar }}</a>
+        {% if a.nome and a.script %}<br><small class="muted">{{ a.script }}</small>{% endif %}
+        {% if a.log_efetivo %}<br><small class="muted" title="Log">{{ '📁' if a.log_efetivo.endswith('/') or '*' in a.log_efetivo else '📄' }} {{ a.log_efetivo }}</small>{% endif %}
+        {% if a.removido %} <span class="tag">removido do cron</span>{% elif not a.ativo %} <span class="tag">não vigiado</span>{% endif %}</td>
+      <td><small>{{ a.horario_txt or '—' }}</small></td>
+      <td><small translate="no">{{ {'cron': 'cron', 'timer': 'timer systemd', 'manual': 'portal'}.get(a.tipo, a.tipo) }}{{ ' · ' ~ a.utilizador if a.utilizador }}</small></td>
+      <td>{{ ag_pill(a.estado_atual) }}</td>
+      <td><small>{{ a.ultimo_inicio or '—' }}</small>{% if a.ultima_msg and a.estado_atual in ('erro', 'aviso') %}<br><small class="muted" title="{{ a.ultima_msg }}">{{ a.ultima_msg[:90] }}</small>{% endif %}</td>
+      <td class="num"><small>{{ segs(a.ultima_duracao) if a.ultimo_inicio else '—' }}</small></td>
+      <td><small>{{ a.proxima.strftime('%m-%d %H:%M') if a.proxima else '—' }}</small></td>
+      <td>{% if c and pode %}<button type="button" class="btn small" data-ag='{{ ag_json(a) }}'>✎</button>{% endif %}</td>
+    </tr>{% endfor %}</tbody></table></div>
+{% endmacro %}
 <div class="eq-kpis">
   {% for k, r, cls in [('', 'Trabalhos', 'info'), ('ok', 'Correram bem', 'ok'), ('erro', 'Com erro', 'bad'), ('aviso', 'Com aviso', 'warn'), ('nao_correu', 'Não correram', 'bad'), ('sem', 'Sem execuções', '')] %}
-  <a class="eq-kpi {{ cls }}" href="{{ url_for('clientes.detalhe', cid=c.id, aba='agendados', estado=k) if c else url_for('clientes.agendados', cliente=request.args.get('cliente', ''), estado=k) }}">
+  <a class="eq-kpi {{ cls }}" href="{{ agu(estado=k) }}">
     <b>{{ agd_resumo.total if not k else agd_resumo[k] }}</b><span>{{ r }}</span></a>{% endfor %}
 </div>
-
 {% if agd_job %}{% set a = agd_job %}
 <section class="card full ag-card">
   <div class="modulo-head"><h2 translate="no">{{ a.nome_mostrar }} {{ ag_pill(a.estado_atual) }}</h2>
-    <div class="buttons">{% if c and pode %}<button type="button" class="btn small" data-ag='{{ {"id": a.id, "nome": a.nome or "", "script": a.script or "", "log_path": a.log_efetivo, "log_detetado": a.log_detetado, "horario": a.horario or "", "tolerancia": a.tolerancia, "alertar_falta": a.alertar_falta, "ativo": a.ativo, "manual": a.manual}|tojson|forceescape }}'>✎ Editar</button>{% endif %}
-    <a class="btn small" href="{{ url_for('clientes.detalhe', cid=a.cliente_id, aba='agendados') if c else url_for('clientes.agendados') }}">← Todos</a></div></div>
+    <div class="buttons">{% if c and pode %}<button type="button" class="btn small" data-ag='{{ ag_json(a) }}'>✎ Editar</button>{% endif %}
+    <a class="btn small" href="{{ agu() }}">← Todos</a></div></div>
   {{ kv([('Cliente', a.cliente_nome), ('Origem', (a.origem or '') ~ (' · ' ~ a.utilizador if a.utilizador else '')), ('Horário', a.horario_txt ~ (' (' ~ a.horario ~ ')' if a.horario and a.horario_txt != a.horario else '')),
          ('Comando', a.comando), ('Script', a.script or '—'),
          ('Log', (a.log_efetivo or '—') ~ (' (indicado no portal; detetado: ' ~ (a.log_detetado or 'nenhum') ~ ')' if a.log_portal else '')),
@@ -23,7 +43,15 @@
          ('Execuções recebidas', a.execucoes)]) }}
   {% if not a.script and not a.log_efetivo %}<p class="hint">Sem script nem log identificados no comando: o agente só sabe o resultado se o comando usar <code>agente-portal executar</code>.</p>{% endif %}
 </section>
-{% else %}
+{% endif %}
+
+<nav class="subtabs ag-subs">{% for k, r in agd_subs %}{% if not (agd_job and k in ('trabalhos', 'sistema')) %}
+  <a href="{{ agu(sub=k, job=agd_job.id if agd_job else None) }}" class="{{ 'on' if agd_sub == k }}">{{ r }}
+  {%- if k == 'sistema' and agd_sis %} <span class="nbadge">{{ agd_sis|length }}</span>{% endif %}
+  {%- if k == 'logs' and agd_n_logs %} <span class="nbadge">{{ agd_n_logs }}</span>{% endif %}</a>{% endif %}{% endfor %}
+</nav>
+
+{% if agd_sub == 'trabalhos' %}
 <section class="card full ag-card">
   <div class="modulo-head"><h2>Scripts agendados</h2>
     <div class="buttons">
@@ -31,88 +59,90 @@
         <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="aba" value="agendados"><input type="hidden" name="tipo" value="agendados">
         <button class="btn small" title="O agente volta a ler o crontab, /etc/crontab, /etc/cron.d e os timers">⟳ Detetar agora</button></form>
       {% if pode %}<button type="button" class="btn small primary" id="ag-novo">＋ Acrescentar script</button>{% endif %}{% endif %}
-      <a class="btn small" href="?{{ 'aba=agendados&' if c }}removidos={{ '0' if request.args.get('removidos') == '1' else '1' }}">{{ 'Esconder removidos' if request.args.get('removidos') == '1' else 'Mostrar removidos' }}</a>
+      <a class="btn small" href="{{ agu(removidos='0' if request.args.get('removidos') == '1' else '1') }}">{{ 'Esconder removidos' if request.args.get('removidos') == '1' else 'Mostrar removidos' }}</a>
     </div></div>
-  {% if agd %}
-  <div class="table-wrap"><table class="small-tab">
-    <thead><tr>{% if not c %}<th>Cliente</th>{% endif %}<th>Script / comando</th><th>Horário</th><th>Origem</th><th>Estado</th><th>Última execução</th><th>Duração</th><th>Próxima</th><th></th></tr></thead>
-    <tbody>{% for a in agd %}<tr class="{{ 'muted' if not a.ativo or a.removido }}">
-      {% if not c %}<td translate="no"><a href="{{ url_for('clientes.detalhe', cid=a.cliente_id, aba='agendados') }}">{{ a.cliente_nome }}</a></td>{% endif %}
-      <td translate="no"><a href="{{ url_for('clientes.detalhe', cid=a.cliente_id, aba='agendados', job=a.id) if c else url_for('clientes.agendados', job=a.id) }}" title="{{ a.comando }}">{{ a.nome_mostrar }}</a>
-        {% if a.nome and a.script %}<br><small class="muted">{{ a.script }}</small>{% endif %}
-        {% if a.removido %} <span class="tag">removido do cron</span>{% elif not a.ativo %} <span class="tag">não vigiado</span>{% endif %}</td>
-      <td><small>{{ a.horario_txt or '—' }}</small></td>
-      <td><small translate="no">{{ {'cron': 'cron', 'timer': 'timer systemd', 'manual': 'portal'}.get(a.tipo, a.tipo) }}{{ ' · ' ~ a.utilizador if a.utilizador }}</small></td>
-      <td>{{ ag_pill(a.estado_atual) }}</td>
-      <td><small>{{ a.ultimo_inicio or '—' }}</small>{% if a.ultima_msg and a.estado_atual in ('erro', 'aviso') %}<br><small class="muted" title="{{ a.ultima_msg }}">{{ a.ultima_msg[:90] }}</small>{% endif %}</td>
-      <td class="num"><small>{{ segs(a.ultima_duracao) if a.ultimo_inicio else '—' }}</small></td>
-      <td><small>{{ a.proxima.strftime('%m-%d %H:%M') if a.proxima else '—' }}</small></td>
-      <td>{% if c and pode %}<button type="button" class="btn small" data-ag='{{ {"id": a.id, "nome": a.nome or "", "script": a.script or "", "log_path": a.log_efetivo, "log_detetado": a.log_detetado, "horario": a.horario or "", "tolerancia": a.tolerancia, "alertar_falta": a.alertar_falta, "ativo": a.ativo, "manual": a.manual}|tojson|forceescape }}'>✎</button>{% endif %}</td>
-    </tr>{% endfor %}</tbody></table></div>
-  {% else %}
-  <p class="muted">{{ 'Nenhum script agendado recebido.' }} {% if c %}O agente 1.9.0 ou superior envia a lista a cada 10 min (ou com "Detetar agora").{% endif %}</p>
-  {% endif %}
+  {% if agd %}{{ tabela_trabs(agd) }}
+  {% else %}<p class="muted">Nenhum script agendado recebido. {% if c %}O agente 1.9.0 ou superior envia a lista a cada 10 min (ou com "Detetar agora").{% endif %}</p>{% endif %}
+  {% if agd_sis %}<p class="hint">{{ agd_sis|length }} rotina(s) do sistema (run-parts, /usr/sbin/...) estão na subaba <a href="{{ agu(sub='sistema') }}">Rotinas do sistema</a>.</p>{% endif %}
 </section>
-{% endif %}
 
+{% elif agd_sub == 'sistema' %}
 <section class="card full ag-card">
-  <h2>{{ 'Execuções' if agd_job else 'Últimas execuções' }}</h2>
+  <div class="modulo-head"><h2>Rotinas do sistema</h2>
+    {% if c and pode and agd_sis %}<form method="post" action="{{ url_for('clientes.agendados_vigiar', cid=c.id) }}" id="f-vigiar" class="buttons">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="sub" value="sistema">
+      <button class="btn small" name="ativo" value="1">Vigiar as selecionadas</button>
+      <button class="btn small" name="ativo" value="0">Deixar de vigiar as selecionadas</button></form>{% endif %}</div>
+  <p class="small">Trabalhos do sistema operativo (<code>run-parts /etc/cron.hourly</code>, <code>/usr/sbin/raid-check</code>, sysstat, logrotate...).
+    {{ 'São vigiados por omissão.' if agd_vigiar_sis else 'Por omissão não são vigiados: o agente ignora-os e não geram avisos.' }}
+    A omissão muda-se em Configuração → Clientes → Scripts agendados.</p>
+  {% if agd_sis %}{{ tabela_trabs(agd_sis, True) }}{% else %}<p class="muted">Sem rotinas do sistema detetadas.</p>{% endif %}
+</section>
+<script>
+document.querySelectorAll('[data-todos]').forEach(t => t.onchange = () => document.querySelectorAll('input[form=f-vigiar][name=id]').forEach(i => i.checked = t.checked));
+</script>
+
+{% elif agd_sub == 'execucoes' %}
+<section class="card full ag-card">
+  <div class="modulo-head"><h2>{{ 'Execuções' if agd_job else 'Últimas execuções' }}</h2>
+    <form method="get" class="jx-toolbar"><input type="hidden" name="sub" value="execucoes">
+      {% if c %}<input type="hidden" name="aba" value="agendados">{% elif request.args.get('cliente') %}<input type="hidden" name="cliente" value="{{ request.args.get('cliente') }}">{% endif %}
+      {% if agd_job %}<input type="hidden" name="job" value="{{ agd_job.id }}">{% endif %}
+      <label class="jx-sel"><span>Estado</span><select name="xestado" onchange="this.form.submit()"><option value="">Todos</option>
+        {% for k, v in agd_estados.items() if k != 'nao_correu' %}<option value="{{ k }}" {{ 'selected' if request.args.get('xestado') == k }}>{{ v }}</option>{% endfor %}</select></label></form></div>
   {% if agd_execs %}<div class="table-wrap"><table class="small-tab">
     <thead><tr>{% if not c %}<th>Cliente</th>{% endif %}<th>Início</th><th>Script</th><th>Estado</th><th>Código</th><th>Duração</th><th>Detetado por</th><th>Mensagem</th><th>Log</th></tr></thead>
     <tbody>{% for e in agd_execs %}<tr>
       {% if not c %}<td translate="no">{{ e.cliente_nome }}</td>{% endif %}
-      <td><small>{{ e.inicio }}</small></td><td translate="no"><small>{{ e.ag_nome or e.ag_script or e.script or '—' }}</small></td>
+      <td class="nowrap"><small>{{ e.inicio }}</small></td><td translate="no"><small>{{ e.ag_nome or e.ag_script or e.script or '—' }}</small></td>
       <td>{{ ag_pill(e.estado) }}</td><td class="num">{{ e.codigo if e.codigo is not none else '—' }}</td>
       <td class="num"><small>{{ segs(e.duracao) }}</small></td>
       <td><small>{{ {'script': 'o script', 'executar': 'agente-portal executar', 'cron': 'log do cron', 'processo': 'processo', 'systemd': 'systemd'}.get(e.fonte, e.fonte) }}</small></td>
       <td><pre class="ag-msg" translate="no">{{ e.mensagem }}</pre></td>
-      <td class="nowrap">{% if e.log_bytes is not none %}<button type="button" class="btn small" data-log="{{ url_for('clientes.agendados_log', cid=e.cliente_id, xid=e.id) }}"
-        title="{{ e.log_path or '' }}">📄 {{ (e.log_bytes / 1024)|round(1) if e.log_bytes >= 1024 else e.log_bytes }} {{ 'KB' if e.log_bytes >= 1024 else 'B' }}</button>{% else %}<span class="muted">—</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+      <td class="nowrap">{% if e.log_bytes is not none %}<button type="button" class="btn small" data-log="{{ url_for('clientes.agendados_log', cid=e.cliente_id, xid=e.id) }}" title="{{ e.log_path or '' }}">📄 {{ kb(e.log_bytes) }}</button>
+        {%- elif e.log_path and (e.log_path.endswith('/') or '*' in e.log_path) %}<a class="btn small" href="{{ agu(sub='logs', exec=e.id) }}" title="Logs da pasta escritos nesta execução">📁 logs</a>
+        {%- else %}<span class="muted">—</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
   {% else %}<p class="muted">Sem execuções recebidas.</p>{% endif %}
 </section>
 
-<dialog id="dlog" class="jx-dlg dlg-largo">
-  <div class="jx-dlg-head"><div><h2 id="dlog-t">Log</h2><div class="muted small" id="dlog-s" translate="no"></div></div>
-    <button type="button" class="small" id="dlog-x" aria-label="Fechar">✕</button></div>
-  <div class="dlg-corpo">
-    <div class="jx-toolbar"><input type="search" id="dlog-q" placeholder="Procurar no log" aria-label="Procurar no log">
-      <span class="muted small" id="dlog-n"></span><span class="eq-esp"></span><a class="btn small" id="dlog-d" href="#">⬇ Descarregar</a></div>
-    <pre class="ver-log ag-log" id="dlog-l" translate="no"></pre>
-  </div>
-</dialog>
-<script>
-(() => {
-  const d = document.getElementById('dlog'); if (!d) return;
-  const $ = id => document.getElementById(id), tr = window.t || (s => s);
-  const esc = x => String(x ?? '').replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
-  let texto = '';
-  const pintar = () => {
-    const q = $('dlog-q').value.trim().toLowerCase();
-    const ls = texto.split('\n');
-    let n = 0;
-    $('dlog-l').innerHTML = ls.map(l => {
-      const cls = /ORA-\d|RMAN-\d|ERRO|ERROR|FAIL|FALH/i.test(l) ? 'vl-erro' : /WARN|AVISO/i.test(l) ? 'vl-aviso' : '';
-      const hit = q && l.toLowerCase().includes(q); if (hit) n++;
-      return `<span class="${cls}${hit ? ' vl-hit' : ''}">${esc(l)}</span>`;
-    }).join('\n');
-    $('dlog-n').textContent = q ? `${n} ${tr('linha(s)')}` : `${ls.length} ${tr('linha(s)')}`;
-    const h = $('dlog-l').querySelector('.vl-hit'); if (h) h.scrollIntoView({block: 'center'});
-  };
-  document.querySelectorAll('[data-log]').forEach(b => b.onclick = async () => {
-    const j = await fetch(b.dataset.log).then(r => r.json()).catch(() => null);
-    if (!j || !j.ok) return;
-    texto = j.log || ''; $('dlog-q').value = '';
-    $('dlog-t').textContent = (j.ag_nome || j.script || tr('Log')) + ' · ' + j.inicio;
-    $('dlog-s').textContent = (j.log_path || tr('saída do comando')) + ' · ' + (j.log_bytes || 0) + ' bytes';
-    $('dlog-d').href = b.dataset.log + '?descarregar=1';
-    pintar(); d.showModal(); $('dlog-l').scrollTop = $('dlog-l').scrollHeight;
-  });
-  $('dlog-q').oninput = pintar;
-  $('dlog-x').onclick = () => d.close();
-})();
-</script>
+{% elif agd_sub == 'logs' %}
+<section class="card full ag-card">
+  <div class="modulo-head"><h2>Logs</h2>
+    <form method="get" class="jx-toolbar">
+      {% if c %}<input type="hidden" name="aba" value="agendados">{% elif request.args.get('cliente') %}<input type="hidden" name="cliente" value="{{ request.args.get('cliente') }}">{% endif %}
+      <input type="hidden" name="sub" value="logs">{% if agd_job %}<input type="hidden" name="job" value="{{ agd_job.id }}">{% else %}
+      <label class="jx-sel"><span>Trabalho</span><select name="trab" onchange="this.form.submit()"><option value="">Todos</option>
+        {% for a in agd_trabs %}<option value="{{ a.id }}" {{ 'selected' if request.args.get('trab') == a.id|string }} translate="no">{{ a.nome_mostrar[:60] }}</option>{% endfor %}</select></label>{% endif %}
+      <label class="jx-sel"><span>De</span><input type="date" name="desde" value="{{ request.args.get('desde', '') }}" onchange="this.form.submit()"></label>
+      <label class="jx-sel"><span>Até</span><input type="date" name="ate" value="{{ request.args.get('ate', '') }}" onchange="this.form.submit()"></label>
+      <input type="search" name="q" value="{{ request.args.get('q', '') }}" placeholder="Nome do ficheiro" aria-label="Nome do ficheiro">
+    </form></div>
+  {% if agd_exec_filtro %}<p class="small">Logs escritos durante a execução de <b>{{ agd_exec_filtro.inicio }}</b> ({{ agd_exec_filtro.ag_nome or agd_exec_filtro.ag_script or agd_exec_filtro.script }}).
+    <a href="{{ agu(sub='logs') }}">Ver todos</a></p>{% endif %}
+  {% if agd_logs %}
+  <div class="table-wrap"><table class="small-tab ag-logs-tab">
+    <thead><tr><th>Hora</th>{% if not c %}<th>Cliente</th>{% endif %}<th>Ficheiro</th><th>Trabalho</th><th class="num">Tamanho</th><th>Resultado</th><th></th></tr></thead>
+    <tbody>
+  {% for dia, ls in agd_logs|groupby('dia')|reverse %}
+    <tr class="ag-dia-row"><td colspan="{{ 7 if not c else 6 }}"><b>{{ dia }}</b> <span class="muted small">· {{ ls|length }} ficheiro(s)
+      {%- set ne = ls|selectattr('estado', 'equalto', 'erro')|list|length %}{% if ne %} · <span class="tag bad">{{ ne }} com erro</span>{% endif %}</span></td></tr>
+    {% for l in ls|sort(attribute='mtime', reverse=True) %}<tr class="lv-row-{{ l.estado }}">
+      <td class="nowrap"><small>{{ (l.mtime or '')[11:19] }}</small></td>
+      {% if not c %}<td translate="no"><small>{{ l.cliente_nome }}</small></td>{% endif %}
+      <td translate="no"><a href="#" data-log="{{ url_for('clientes.agendados_log_ficheiro', cid=l.cliente_id, lid=l.id) }}"><b>{{ l.nome }}</b></a><br><small class="muted">{{ l.pasta }}/</small></td>
+      <td translate="no"><small>{{ l.trabalho or '—' }}</small></td>
+      <td class="num"><small>{{ kb(l.tamanho) }}</small></td>
+      <td class="nowrap">{{ ag_pill(l.estado) }}{% if l.erros %} <small class="muted">{{ l.erros }} erro(s)</small>{% endif %}{% if l.avisos %} <small class="muted">{{ l.avisos }} aviso(s)</small>{% endif %}</td>
+      <td><button type="button" class="btn small" data-log="{{ url_for('clientes.agendados_log_ficheiro', cid=l.cliente_id, lid=l.id) }}">Abrir</button></td>
+    </tr>{% endfor %}
+  {% endfor %}
+    </tbody></table></div>
+  {% else %}<p class="muted">Sem logs de pastas. Num trabalho, em ✎ → Log do script, indique a pasta (termina em <code>/</code>) ou um padrão
+    (ex. <code>/oracle/backup/rman/logs/*.log</code>): o agente envia cada ficheiro novo ou alterado e o portal mostra-os por data.</p>{% endif %}
+  <p class="hint">Guardados {{ dias_logs }} dias. Os logs de um só ficheiro ficam em cada execução (Execuções → 📄).</p>
+</section>
 
-{% if c %}
+{% elif agd_sub == 'como' %}
 <section class="card full ag-card">
   <h2>Como o agente sabe o resultado</h2>
   <div class="table-wrap"><table class="small-tab">
@@ -123,11 +153,127 @@
       <tr><td>Embrulho no cron</td><td><code translate="no">30 2 * * * /usr/local/bin/agente-portal executar -- /caminho/script.sh</code></td><td>Código de saída, duração e o fim da saída.</td></tr>
       <tr><td>O script reporta-se</td><td><pre class="mono-area small cmd" translate="no">trap 'rc=$?; command -v agente-portal &gt;/dev/null &amp;&amp; agente-portal executado --script "$0" --codigo $rc --silencioso' EXIT</pre></td><td>Código de saída (e <code>--mensagem</code>, se indicada).</td></tr>
     </tbody></table></div>
-  <p class="hint">Log de cada execução: o agente envia o que o script escreveu no log nessa execução (o log do <code>&gt;&gt;</code> do cron ou o indicado no ✎;
-    com <code>executar</code>, a saída do comando) e o portal guarda-o com a execução (📄 na lista de execuções) durante {{ dias_logs }} dias.</p>
+  <h3>Logs</h3>
+  <div class="table-wrap"><table class="small-tab">
+    <thead><tr><th>Log do script (✎)</th><th>O que o portal guarda</th><th>Onde se vê</th></tr></thead>
+    <tbody>
+      <tr><td>Um ficheiro (<code>/caminho/script.log</code>)</td><td>As linhas que o script escreveu nesse ficheiro em cada execução</td><td>Execuções → 📄</td></tr>
+      <tr><td>Uma pasta (<code>/caminho/logs/</code>) ou padrão (<code>/caminho/logs/backup_*.log</code>), para logs com datas no nome</td><td>Cada ficheiro novo ou alterado, inteiro (até {{ agd_log_kb }} KB)</td><td>Logs, agrupados por data; Execuções → 📁 logs</td></tr>
+      <tr><td><code>agente-portal executar</code></td><td>A saída do comando</td><td>Execuções → 📄</td></tr>
+    </tbody></table></div>
+  <p class="hint">Guardados {{ dias_logs }} dias (Configuração → Clientes → Scripts agendados, ou por cliente).</p>
   <p class="hint">"Não correu": avisa quando um trabalho com horário cron já visto a correr não arrancou até à hora prevista mais a tolerância (tarefa "Verificar os scripts agendados dos clientes"). Regras de aviso em Configuração → Notificações, evento "Script agendado de um cliente".</p>
+  <p class="hint">Rotinas do sistema (run-parts, /usr/sbin/...): ficam na subaba própria e, por omissão, não são vigiadas.</p>
 </section>
+{% endif %}
 
+<dialog id="dlog" class="jx-dlg lv-dlg">
+  <div class="lv-head">
+    <div class="lv-tit"><span id="lv-est"></span><h2 id="lv-t" translate="no">Log</h2></div>
+    <div class="lv-meta" id="lv-meta" translate="no"></div>
+    <button type="button" class="small lv-x" id="lv-x" aria-label="Fechar">✕</button>
+  </div>
+  <div class="lv-bar">
+    <div class="lv-procura"><input type="search" id="lv-q" placeholder="Procurar no log" aria-label="Procurar no log"><span id="lv-qn" class="muted small"></span></div>
+    <button type="button" class="btn small" id="lv-pe" title="Erro ou aviso anterior">▲</button>
+    <button type="button" class="btn small" id="lv-se" title="Erro ou aviso seguinte">▼</button>
+    <label class="inline small"><input type="checkbox" id="lv-so"> Só erros e avisos</label>
+    <label class="inline small"><input type="checkbox" id="lv-wrap" checked> Quebrar linhas</label>
+    <span class="eq-esp"></span>
+    <button type="button" class="btn small" id="lv-ant" title="Log anterior (mais antigo)">◀ Anterior</button>
+    <button type="button" class="btn small" id="lv-seg" title="Log seguinte (mais recente)">Seguinte ▶</button>
+    <a class="btn small" id="lv-d" href="#">⬇ Descarregar</a>
+  </div>
+  <div class="lv-resumo" id="lv-resumo"></div>
+  <div class="lv-corpo" id="lv-l" translate="no"></div>
+</dialog>
+<script>
+(() => {
+  const d = document.getElementById('dlog'); if (!d) return;
+  const $ = id => document.getElementById(id), tr = window.t || (s => s);
+  const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  const RE_E = /\b(ORA-\d{4,5}|RMAN-\d{4,5}|TNS-\d+|SP2-\d+)|ERRO|ERROR|FATAL|FAIL|FALH|CRITICAL|PANIC|Traceback|Exception/i;
+  const RE_A = /WARN|AVISO|ATEN[CÇ][AÃ]O|DEPRECATED/i;
+  const RE_TS = /^(\[?\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?[^\s\]]*\]?|\w{3}\s+\w{3}\s+\d+\s+[\d:]+\s+\d{4}|\w{3}\s+\d+\s+[\d:]{8})/;
+  const PILL = {ok: ['ok', 'OK'], info: ['ok', tr('Correu')], aviso: ['warn', tr('Aviso')], erro: ['bad', tr('Erro')]};
+  let linhas = [], tipos = [], atual = null, pos = -1;
+  const kb = n => n == null ? '—' : n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 1024 ? (n / 1024).toFixed(1) + ' KB' : n + ' B';
+  const pintar = () => {
+    const q = $('lv-q').value.trim().toLowerCase(), so = $('lv-so').checked;
+    let hits = 0, html = [];
+    const MAX = 30000;
+    linhas.forEach((l, i) => {
+      if (i >= MAX) return;
+      const t = tipos[i];
+      if (so && !t) return;
+      let txt = esc(l), m = l.match(RE_TS);
+      if (m) txt = `<span class="lv-ts">${esc(m[0])}</span>` + esc(l.slice(m[0].length));
+      txt = txt.replace(/\b(ORA-\d{4,5}|RMAN-\d{4,5}|TNS-\d+|SP2-\d+)\b/g, '<b class="lv-cod">$1</b>');
+      if (q && l.toLowerCase().includes(q)) {
+        hits++;
+        const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+        txt = txt.replace(/(<[^>]+>)|([^<]+)/g, (a, tag, tx) => tag || tx.replace(re, x => `<mark>${x}</mark>`));
+      }
+      html.push(`<div class="lv-ln ${t ? 'lv-' + t : ''}" data-i="${i}"><span class="lv-n">${i + 1}</span><span class="lv-tx">${txt || '&nbsp;'}</span></div>`);
+    });
+    if (linhas.length > MAX) html.push(`<div class="lv-ln"><span class="lv-n"></span><span class="lv-tx muted">… ${linhas.length - MAX} ${tr('linha(s) não mostradas: descarregue o log')}</span></div>`);
+    $('lv-l').innerHTML = html.join('') || `<p class="muted lv-vazio">${tr(so ? 'Sem erros nem avisos neste log.' : 'Log vazio.')}</p>`;
+    $('lv-l').classList.toggle('lv-nowrap', !$('lv-wrap').checked);
+    $('lv-qn').textContent = q ? `${hits} ${tr('linha(s)')}` : '';
+    const h = $('lv-l').querySelector('mark'); if (h) h.scrollIntoView({block: 'center'});
+  };
+  const resumo = j => {
+    const ne = tipos.filter(t => t === 'erro').length, na = tipos.filter(t => t === 'aviso').length;
+    const cods = {};
+    linhas.forEach(l => (l.match(/\b(ORA-\d{4,5}|RMAN-\d{4,5}|TNS-\d+|SP2-\d+)\b/g) || []).forEach(c => cods[c] = (cods[c] || 0) + 1));
+    const cs = Object.entries(cods).sort((a, b) => b[1] - a[1]).slice(0, 10);
+    $('lv-resumo').innerHTML = `<span class="lv-chip">${linhas.length} ${tr('linha(s)')}</span>`
+      + `<button type="button" class="lv-chip ${ne ? 'bad' : ''}" data-ir="erro">${ne} ${tr('erro(s)')}</button>`
+      + `<button type="button" class="lv-chip ${na ? 'warn' : ''}" data-ir="aviso">${na} ${tr('aviso(s)')}</button>`
+      + cs.map(([c, n]) => `<button type="button" class="lv-chip cod" data-q="${esc(c)}" title="${tr('Procurar')}">${esc(c)} ×${n}</button>`).join('');
+    $('lv-resumo').querySelectorAll('[data-q]').forEach(b => b.onclick = () => { $('lv-q').value = b.dataset.q; pintar(); });
+    $('lv-resumo').querySelectorAll('[data-ir]').forEach(b => b.onclick = () => ir(1, b.dataset.ir));
+  };
+  const ir = (dir, tipo) => {
+    const idx = tipos.map((t, i) => (tipo ? t === tipo : t) ? i : -1).filter(i => i >= 0);
+    if (!idx.length) return;
+    pos = dir > 0 ? (idx.find(i => i > pos) ?? idx[0]) : ([...idx].reverse().find(i => i < pos) ?? idx[idx.length - 1]);
+    if ($('lv-so').checked && !tipos[pos]) return;
+    const el = $('lv-l').querySelector(`[data-i="${pos}"]`);
+    $('lv-l').querySelectorAll('.lv-sel').forEach(x => x.classList.remove('lv-sel'));
+    if (el) { el.classList.add('lv-sel'); el.scrollIntoView({block: 'center'}); }
+  };
+  const abrir = async url => {
+    const j = await fetch(url).then(r => r.json()).catch(() => null);
+    if (!j || !j.ok) return;
+    atual = j; pos = -1;
+    linhas = (j.log || '').replace(/\n$/, '').split('\n');
+    tipos = linhas.map(l => RE_E.test(l) ? 'erro' : RE_A.test(l) ? 'aviso' : '');
+    const p = PILL[j.estado] || ['', ''];
+    $('lv-est').innerHTML = p[1] ? `<span class="tag ${p[0]}">${esc(p[1])}</span>` : '';
+    $('lv-t').textContent = j.titulo || tr('Log');
+    $('lv-meta').innerHTML = [j.data ? `🕒 ${esc(j.data)}` : '', j.caminho ? `📁 ${esc(j.caminho)}` : '', j.trabalho ? `⚙ ${esc(j.trabalho)}` : '',
+      `⇩ ${kb(j.tamanho ?? j.bytes)}`, j.codigo != null ? `${tr('código')} ${j.codigo}` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('');
+    $('lv-d').href = j.descarregar;
+    $('lv-ant').disabled = !j.anterior; $('lv-seg').disabled = !j.seguinte;
+    $('lv-ant').hidden = $('lv-seg').hidden = !(j.anterior || j.seguinte);
+    $('lv-q').value = ''; $('lv-so').checked = false;
+    resumo(j); pintar();
+    if (!d.open) d.showModal();
+    const e1 = tipos.indexOf('erro');
+    if (e1 >= 0) { pos = e1 - 1; ir(1, 'erro'); } else $('lv-l').scrollTop = $('lv-l').scrollHeight;
+  };
+  document.querySelectorAll('[data-log]').forEach(b => b.onclick = ev => { ev.preventDefault(); abrir(b.dataset.log); });
+  $('lv-q').oninput = pintar; $('lv-so').onchange = pintar; $('lv-wrap').onchange = pintar;
+  $('lv-pe').onclick = () => ir(-1); $('lv-se').onclick = () => ir(1);
+  $('lv-ant').onclick = () => atual && atual.anterior && abrir(atual.anterior);
+  $('lv-seg').onclick = () => atual && atual.seguinte && abrir(atual.seguinte);
+  $('lv-x').onclick = () => d.close();
+  d.addEventListener('keydown', ev => { if (ev.target.tagName === 'INPUT') return;
+    if (ev.key === 'n') ir(1); else if (ev.key === 'p') ir(-1); });
+})();
+</script>
+{% if c %}
 {% if pode %}
 <dialog id="dag" class="jx-dlg">
   <div class="jx-dlg-head"><div><h2 id="dag-t">Acrescentar script</h2><div class="muted small">O agente passa a vigiar este script ou log.</div></div>
@@ -136,8 +282,9 @@
     <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="id"><input type="hidden" name="acao">
     <label>Nome (opcional) <input name="nome" maxlength="200" placeholder="Verificação dos backups RMAN"></label>
     <label class="so-manual">Script <input name="script" maxlength="500" placeholder="/caminho/bin/script.sh" translate="no"></label>
-    <label>Log do script <input name="log_path" maxlength="500" placeholder="/caminho/logs/script.log" translate="no">
-      <span class="hint" id="dag-logh">Em cada execução o agente envia as linhas novas deste log e o portal guarda-as com a execução.</span></label>
+    <label>Log do script <input name="log_path" maxlength="500" placeholder="/caminho/logs/script.log  ·  /caminho/logs/  ·  /caminho/logs/backup_*.log" translate="no">
+      <span class="hint" id="dag-logh">Em cada execução o agente envia as linhas novas deste log e o portal guarda-as com a execução.</span>
+      <span class="hint">Logs com datas no nome: indique a pasta (termina em <code>/</code>) ou um padrão (<code>*.log</code>); o portal guarda cada ficheiro e mostra-os por data (subaba Logs).</span></label>
     <div class="grid2">
       <label class="so-manual">Horário cron (opcional) <input name="horario" maxlength="100" placeholder="30 2 * * *" translate="no"></label>
       <label>Tolerância (min) <input name="tolerancia" type="number" min="1" max="1440" value="15"></label>

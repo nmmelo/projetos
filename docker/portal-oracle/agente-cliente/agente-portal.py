@@ -40,6 +40,7 @@ import shutil
 import socket
 import socketserver
 import ssl
+import stat
 import subprocess
 import sys
 import threading
@@ -47,7 +48,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSAO = "1.9.1"
+VERSAO = "1.9.2"
 BASE = os.environ.get("AGENTE_DIR", "/opt/agente-portal")
 ENV = os.path.join(BASE, ".env")
 CHAVE = os.path.join(BASE, ".chave")
@@ -1227,6 +1228,7 @@ def sincronizar(cfg: dict, pedidos=()) -> dict:
             _agd["logs"] = {k: v for k, v in lg.items() if isinstance(v, str) and v.startswith("/")} if isinstance(lg, dict) else {}
             try:
                 _agd["log_max"] = max(16384, min(10 * 1024 * 1024, int(r["agendados"].get("log_max") or _agd["log_max"])))
+                _agd["dias_logs"] = max(1, min(366, int(r["agendados"].get("dias_logs") or _agd["dias_logs"])))
             except (TypeError, ValueError):
                 pass
         if isinstance(r.get("ficheiros_log"), list):
@@ -1345,7 +1347,8 @@ CRON_ESPECIAIS = ("@reboot", "@yearly", "@annually", "@monthly", "@weekly", "@da
 SCRIPT_EXT = (".sh", ".bash", ".ksh", ".py", ".pl", ".rb", ".php")
 INTERPRETES = ("agente-portal", "bash", "sh", "ksh", "zsh", "python", "python3", "perl", "env", "nice", "ionice", "nohup", "timeout", "flock")
 _agd = {"jobs": [], "manuais": [], "auto": {}, "rep": {},    # rep: job -> hora do ultimo auto-reporte
-        "logs": {}, "log_max": 1024 * 1024, "tam": {}, "correr": {}}   # logs indicados no portal; tamanho dos logs
+        "logs": {}, "log_max": 1024 * 1024, "tam": {}, "correr": {},   # logs indicados no portal; tamanho dos logs
+        "dias_logs": 90, "enviados": {}}                                  # pastas de logs: ficheiros ja enviados
 _agd_trava = threading.Lock()
 
 
@@ -1504,6 +1507,96 @@ def _cauda_desde(caminho: str, offset: int, maximo: int = 65536) -> list:
         return []
 
 
+def _e_pasta(spec: str) -> bool:
+    """Log indicado como pasta (/caminho/logs/) ou padrao (/caminho/logs/backup_*.log): logs com datas no nome."""
+    return bool(spec) and (spec.endswith("/") or any(ch in spec for ch in "*?[") or os.path.isdir(spec))
+
+
+def _ficheiros_log(spec: str) -> list:
+    """(caminho, tamanho, mtime) dos ficheiros da pasta/padrao, do mais antigo para o mais recente."""
+    import glob
+    if any(ch in spec for ch in "*?["):
+        nomes = glob.glob(spec)
+    else:
+        try:
+            nomes = [os.path.join(spec, n) for n in os.listdir(spec)]
+        except OSError:
+            return []
+    out = []
+    for f in nomes[:5000]:
+        try:
+            st = os.stat(f)
+        except OSError:
+            continue
+        if stat.S_ISREG(st.st_mode):
+            out.append((f, st.st_size, st.st_mtime))
+    return sorted(out, key=lambda x: x[2])
+
+
+def _contar(linhas: list) -> tuple:
+    regra, ne, na = {}, 0, 0
+    for l in linhas:
+        e = estado_linha(l, regra)
+        ne += e == "erro"
+        na += e == "aviso"
+    return ne, na
+
+
+def _ler_inteiro(caminho: str) -> str:
+    maximo = _agd["log_max"]
+    try:
+        with open(caminho, "rb") as f:
+            f.seek(0, 2)
+            tam = f.tell()
+            f.seek(max(0, tam - maximo))
+            txt = f.read().decode(errors="replace")
+    except OSError as e:
+        return f"[não foi possível ler {caminho}: {e.strerror}]"
+    if tam > maximo:
+        txt = f"[… início cortado: {tam - maximo} bytes]\n" + txt.split("\n", 1)[-1]
+    return txt
+
+
+def enviar_logs_pastas(maximo_ficheiros: int = 30, maximo_bytes: int = 8 * 1024 * 1024) -> int:
+    """Envia ao portal os ficheiros novos ou alterados das pastas de logs (dentro dos dias guardados no portal e
+    parados ha 20 s, para nao enviar a meio da escrita). Primeiro os mais antigos; o resto vai na volta seguinte."""
+    agora, limite = time.time(), time.time() - _agd["dias_logs"] * 86400
+    env, n, total, vistos = _agd["enviados"], 0, 0, set()
+    for j in _jobs_vigiados():
+        spec = j.get("log") or ""
+        if not _e_pasta(spec):
+            continue
+        for f, tam, mt in _ficheiros_log(spec):
+            vistos.add(f)
+            if mt < limite or agora - mt < 20 or env.get(f) == [tam, int(mt)]:
+                continue
+            if n >= maximo_ficheiros or total >= maximo_bytes:
+                return n
+            txt = _ler_inteiro(f)
+            ls = [l for l in txt.splitlines() if l.strip() and not l.startswith("[… início cortado")]
+            ne, na = _contar(ls)
+            ev = evento("agendado", "erro" if ne else "aviso" if na else "ok", os.path.basename(f), "agendado")
+            ev.update(tipo="agendado_log", job=j.get("id", ""), ficheiro=f, tamanho=tam, log=txt, erros=ne, avisos=na,
+                      mtime=datetime.datetime.fromtimestamp(mt).isoformat(timespec="seconds"),
+                      estado="erro" if ne else "aviso" if na else "ok")
+            enfileirar(ev)
+            env[f] = [tam, int(mt)]
+            n += 1
+            total += len(txt)
+    for f in [f for f in env if f not in vistos]:
+        env.pop(f, None)                       # ficheiro apagado ou rodado: esquece
+    return n
+
+
+def _linhas_pasta(spec: str, desde: float) -> list:
+    """Linhas dos ficheiros da pasta escritos desde 'desde' (para avaliar o resultado da execucao)."""
+    out = []
+    for f, _t, mt in _ficheiros_log(spec):
+        if mt >= desde - 5:
+            out += [l for l in _ler_inteiro(f).splitlines() if l.strip() and not l.startswith("[… início cortado")]
+    return out
+
+
 def _ler_log(caminho: str, offset) -> str:
     """O que o script escreveu no log desde offset (ate ao tamanho maximo; o inicio e cortado). offset None = o fim
     do log (ultimos log_max bytes); offset maior do que o ficheiro = o log rodou (le do inicio)."""
@@ -1553,7 +1646,9 @@ def _exec_evento(job: dict, estado: str, mensagem: str, inicio: float, fim: floa
               fim=datetime.datetime.fromtimestamp(fim).isoformat(timespec="seconds"),
               duracao=None if sem_duracao else int(max(0, fim - inicio)), codigo=codigo, fonte=fonte)
     if log_txt is not None:
-        ev.update(log=log_txt, log_path=log_path)
+        ev["log"] = log_txt
+    if log_path:
+        ev["log_path"] = log_path
     enfileirar(ev)
 
 
@@ -1621,6 +1716,7 @@ def vigiar_agendados() -> None:
     est.setdefault("timers", {})
     _agd["rep"].update(est.get("rep") or {})
     _agd["tam"].update(est.get("tam") or {})
+    _agd["enviados"].update(est.get("enviados") or {})
     _agd["correr"] = est["correr"]
     recolher_agendados()
     proximo_inv = time.time() + 300
@@ -1647,7 +1743,7 @@ def vigiar_agendados() -> None:
             correr = est["correr"]
             tam = _agd["tam"]
             def _off(j):                           # tamanho do log antes do arranque (visto na volta anterior)
-                return tam.get(j["id"], _tamanho(j["log"])) if j.get("log") else 0
+                return tam.get(j["id"], _tamanho(j["log"])) if j.get("log") and not _e_pasta(j["log"]) else 0
             # arranques vistos no log do cron
             for l in _linhas_cron_log(est):
                 m = CRON_CMD_RE.search(l)
@@ -1686,8 +1782,11 @@ def vigiar_agendados() -> None:
                 if r.get("pid") and not r.get("fim_visto"):
                     r["fim_visto"] = agora         # acabou: espera uma volta (o script pode reportar-se no fim)
                     continue
-                txt = _ler_log(r["log"], r["off"]) if r.get("log") else None
-                novas = [l for l in (txt or "").splitlines() if l.strip() and not l.startswith("[… início cortado")]
+                if r.get("log") and _e_pasta(r["log"]):   # pasta: os ficheiros vao a parte; avalia os desta execucao
+                    txt, novas = None, _linhas_pasta(r["log"], r["inicio"])
+                else:
+                    txt = _ler_log(r["log"], r["off"]) if r.get("log") else None
+                    novas = [l for l in (txt or "").splitlines() if l.strip() and not l.startswith("[… início cortado")]
                 estado, msg = _avaliar(novas)
                 if not r.get("log"):
                     msg = "correu" + (" (sem log configurado: resultado desconhecido; use 'agente-portal executar' "
@@ -1696,11 +1795,11 @@ def vigiar_agendados() -> None:
                              sem_duracao=not r.get("pid"), log_txt=txt, log_path=r.get("log") or "")
                 with _agd_trava:
                     correr.pop(jid, None)
-                    if r.get("log"):
+                    if r.get("log") and not _e_pasta(r["log"]):
                         tam[jid] = _tamanho(r["log"])
             with _agd_trava:                       # tamanho dos logs antes do proximo arranque
                 for j in _jobs_vigiados():
-                    if not j.get("log") or j["id"] in correr:
+                    if not j.get("log") or j["id"] in correr or _e_pasta(j["log"]):
                         continue
                     if j["id"] in _agd["rep"] or j.get("agente"):
                         tam.setdefault(j["id"], _tamanho(j["log"]))   # reportam-se: o tamanho avanca no reporte
@@ -1725,7 +1824,14 @@ def vigiar_agendados() -> None:
                 dur = max(0, (fim_mm - ini_m) / 1e6) if ini_m and fim_mm else 0
                 estado = "ok" if s.get("Result") == "success" and not cod else "erro"
                 _exec_evento(j, estado, f"systemd: {s.get('Result')} (código {cod})", agora - dur, agora, cod, "systemd")
-            est["rep"], est["tam"] = _agd["rep"], tam
+            if agora >= _agd.get("prox_pastas", 0):
+                _agd["prox_pastas"] = agora + 60
+                if enviar_logs_pastas():
+                    try:
+                        esvaziar_fila(ler_env())
+                    except Exception as e:  # noqa: BLE001
+                        log(f"logs das pastas: {e}")
+            est["rep"], est["tam"], est["enviados"] = _agd["rep"], tam, _agd["enviados"]
             with _agd_trava, open(AGENDADOS_F, "w") as f:
                 json.dump(est, f)
         except Exception as e:  # noqa: BLE001
@@ -1757,6 +1863,15 @@ def agendado_reportado(m: dict) -> dict:
     if txt is not None:
         if len(txt) > _agd["log_max"]:
             txt = f"[… início cortado: {len(txt) - _agd['log_max']} caracteres]\n" + txt[-_agd["log_max"]:]
+    elif j.get("log") and _e_pasta(j["log"]):    # pasta: os ficheiros vao a parte; avalia os desta execucao
+        lp = j["log"]
+        if not m.get("estado") and cod == 0:
+            e2, m2 = _avaliar(_linhas_pasta(lp, fim - dur))
+            if e2 in ("erro", "aviso"):
+                estado, m["mensagem"] = "aviso", m.get("mensagem") or m2
+        with _agd_trava:
+            _agd["correr"].pop(j.get("id"), None)
+        _agd["prox_pastas"] = 0                # envia ja os ficheiros desta execucao (na volta seguinte)
     elif j.get("log"):
         lp = j["log"]
         with _agd_trava:

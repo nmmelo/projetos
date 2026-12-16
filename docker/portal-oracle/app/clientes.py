@@ -165,6 +165,8 @@ def apagar(cid) -> None:
         t.run("DELETE FROM cliente_regras WHERE cliente_id = ?", (cid,))
         t.run("DELETE FROM cliente_dados WHERE cliente_id = ?", (cid,))
         t.run("DELETE FROM cliente_logs WHERE cliente_id = ?", (cid,))
+        for tab in ("cliente_ag_logs", "cliente_execucoes", "cliente_agendados"):   # scripts agendados
+            t.run(f"DELETE FROM {tab} WHERE cliente_id = ?", (cid,))
         t.run("DELETE FROM clientes WHERE id = ?", (cid,))
 
 
@@ -1176,6 +1178,11 @@ def receber_eventos(c: dict, evs: list, link: str = "") -> int:
     n = 0
     for e in (evs or [])[:500]:
         if not isinstance(e, dict):
+            continue
+        if e.get("tipo") == "agendado_log":      # ficheiro de uma pasta de logs (agente 1.9.2+)
+            from . import clientes_agendados
+            clientes_agendados.receber_log(c, e)
+            n += 1
             continue
         if e.get("tipo") == "agendado":          # execucao de um script agendado (agente 1.9+)
             from . import clientes_agendados

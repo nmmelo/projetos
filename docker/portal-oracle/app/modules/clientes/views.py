@@ -541,19 +541,66 @@ def regra_apagar(rid):
 
 
 # ============================================================ scripts agendados (cron/timers vigiados pelo agente)
+SUBS_AGD = (("trabalhos", "Trabalhos"), ("execucoes", "Execuções"), ("logs", "Logs"), ("sistema", "Rotinas do sistema"),
+            ("como", "Como funciona"))
+
+
 def _agendados_ctx(cid=None) -> dict:
     from ... import clientes_agendados as ca
-    rows = ca.listar(cid, incluir_removidos=request.args.get("removidos") == "1")
+    sub = request.args.get("sub") if request.args.get("sub") in dict(SUBS_AGD) else "trabalhos"
+    rem = request.args.get("removidos") == "1"
+    rows = ca.listar(cid, incluir_removidos=rem)
+    sis = ca.listar(cid, incluir_removidos=rem, sistema=True)
+    resumo = ca.resumo(rows)
     est = request.args.get("estado", "")
     if est:
         rows = [r for r in rows if (r["estado_atual"] or "sem") == est or (est == "ok" and r["estado_atual"] == "info")]
     job = None
     if request.args.get("job"):
-        job = next((r for r in rows if str(r["id"]) == request.args["job"]), None)
+        job = next((r for r in ca.listar(cid, True, None) if str(r["id"]) == request.args["job"]), None)
+        if sub in ("trabalhos", "sistema"):
+            sub = "execucoes"
     c = clientes.obter(cid) if cid else None
-    return {"agd": rows, "agd_resumo": ca.resumo(rows), "agd_estados": ca.ESTADOS, "agd_job": job,
-            "dias_logs": ca.dias_logs(c) if c else ca.dias_logs_padrao(),
-            "agd_execs": ca.execucoes(cid, job["id"] if job else None, limite=100 if job else 30)}
+    ctx = {"agd": rows, "agd_sis": sis, "agd_resumo": resumo, "agd_estados": ca.ESTADOS, "agd_job": job,
+           "agd_sub": sub, "agd_subs": SUBS_AGD, "agd_vigiar_sis": ca.vigiar_sistema(),
+           "dias_logs": ca.dias_logs(c) if c else ca.dias_logs_padrao(), "agd_execs": [], "agd_logs": [],
+           "agd_n_logs": 0, "agd_log_kb": ca.log_kb(), "agd_exec_filtro": None}
+    if sub == "execucoes":
+        ctx["agd_execs"] = ca.execucoes(cid, job["id"] if job else None, estado=request.args.get("xestado", ""),
+                                        limite=300 if job else 150)
+    if sub == "logs":
+        xid = request.args.get("exec", type=int)
+        if xid:
+            x = next((e for e in ca.execucoes(cid, limite=2000) if e["id"] == xid), None)
+            ctx["agd_logs"] = ca.logs_da_execucao(x) if x else []
+            ctx["agd_exec_filtro"] = x
+        else:
+            ctx["agd_logs"] = ca.listar_logs(cid, job["id"] if job else request.args.get("trab", type=int),
+                                             q=request.args.get("q", "").strip(), desde=request.args.get("desde", ""),
+                                             ate=(request.args.get("ate") + " 23:59:59") if request.args.get("ate") else "")
+        ctx["agd_trabs"] = [r for r in ca.listar(cid, True, None) if r["log_efetivo"]]
+    with store.tx() as t:
+        par = (cid,) if cid else ()
+        ctx["agd_n_logs"] = (t.one("SELECT COUNT(*) AS n FROM cliente_ag_logs" + (" WHERE cliente_id = ?" if cid else ""), par)
+                             or {}).get("n", 0)
+    return ctx
+
+
+@bp.route("/cliente/<int:cid>/agendados/log/<int:lid>")
+@auth.requires(MODULO.acesso)
+def agendados_log_ficheiro(cid, lid):
+    """Um ficheiro de uma pasta de logs (JSON para a janela; ?descarregar=1 = o ficheiro)."""
+    x = _ca().obter_log(cid, lid) or abort(404)
+    if request.args.get("descarregar"):
+        nome = re.sub(r"[^\w.-]+", "_", os.path.basename(x["ficheiro"])) or "log"
+        return Response(x["conteudo"] or "", mimetype="text/plain; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{nome}"'})
+    base = url_for("clientes.agendados_log_ficheiro", cid=cid, lid=0)[:-1]
+    return jsonify(ok=True, titulo=os.path.basename(x["ficheiro"]), caminho=x["ficheiro"], data=x["mtime"],
+                   bytes=x["bytes"], tamanho=x["tamanho"], estado=x["estado"], trabalho=x["ag_nome"] or x["ag_script"] or "",
+                   log=x["conteudo"] or "", descarregar=url_for("clientes.agendados_log_ficheiro", cid=cid, lid=lid, descarregar=1),
+                   anterior=(base + str(x["anterior"])) if x.get("anterior") else None,
+                   seguinte=(base + str(x["seguinte"])) if x.get("seguinte") else None)
 
 
 @bp.route("/cliente/<int:cid>/agendados/execucao/<int:xid>/log")
@@ -564,7 +611,10 @@ def agendados_log(cid, xid):
         nome = re.sub(r"[^\w.-]+", "_", os.path.basename(x["log_path"] or x["script"] or "script")) or "script"
         return Response(x["log"] or "", mimetype="text/plain; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="{nome}_{(x["inicio"] or "").replace(" ", "_").replace(":", "")}.log"'})
-    return jsonify(ok=True, **{k: x[k] for k in ("id", "inicio", "fim", "estado", "codigo", "log", "log_path", "log_bytes", "script", "ag_nome")})
+    return jsonify(ok=True, titulo=x["ag_nome"] or os.path.basename(x["script"] or "") or "Log", caminho=x["log_path"] or "",
+                   data=x["inicio"], bytes=x["log_bytes"], tamanho=x["log_bytes"], estado=x["estado"],
+                   trabalho=x["ag_nome"] or x["script"] or "", codigo=x["codigo"], log=x["log"] or "",
+                   descarregar=url_for("clientes.agendados_log", cid=cid, xid=xid, descarregar=1), anterior=None, seguinte=None)
 
 
 @bp.route("/agendados")
@@ -572,6 +622,20 @@ def agendados_log(cid, xid):
 def agendados():
     cid = request.args.get("cliente", type=int)
     return render_template("clientes/agendados.html", clientes=clientes.listar(), f=request.args, **_agendados_ctx(cid))
+
+
+@bp.route("/cliente/<int:cid>/agendados/vigiar", methods=["POST"])
+@auth.requires("clientes.agendados")
+def agendados_vigiar(cid):
+    """Liga/desliga a vigilancia de um ou mais trabalhos (ex. rotinas do sistema)."""
+    clientes.obter(cid) or abort(404)
+    ids = [int(x) for x in request.form.getlist("id") if x.isdigit()]
+    ativo = 1 if request.form.get("ativo") == "1" else 0
+    with store.tx() as t:
+        for i in ids:
+            t.run("UPDATE cliente_agendados SET ativo = ? WHERE id = ? AND cliente_id = ?", (ativo, i, cid))
+    flash(f"{len(ids)} trabalho(s) {'vigiado(s)' if ativo else 'deixado(s) de vigiar'}; o agente recebe na próxima sincronização.", "ok")
+    return redirect(url_for("clientes.detalhe", cid=cid, aba="agendados", sub=request.form.get("sub") or "trabalhos"))
 
 
 @bp.route("/cliente/<int:cid>/agendados", methods=["POST"])
@@ -648,6 +712,7 @@ def gerir():
                            chave=chave, erro_chave=erro_chave, cfg=_cfg(), tab="portal", sub="clientes",
                            recolha=clientes.RECOLHA, intervalos=clientes.intervalos_recolha(),
                            dias_logs=_ca().dias_logs_padrao(), log_kb=_ca().log_kb(), dias_max=_ca().DIAS_LOGS_MAX,
+                           vigiar_sis=_ca().vigiar_sistema(),
                            kb_max=_ca().LOG_KB_MAX)
 
 
@@ -666,7 +731,8 @@ def gerir_agendados():
         flash("Valores inválidos.", "error")
         return redirect(url_for("clientes.gerir") + "#agendados")
     store.save_settings({"clientes_dias_logs_agendados": str(max(1, min(ca.DIAS_LOGS_MAX, dias))),
-                         "clientes_log_agendados_kb": str(max(16, min(ca.LOG_KB_MAX, kb)))})
+                         "clientes_log_agendados_kb": str(max(16, min(ca.LOG_KB_MAX, kb))),
+                         "clientes_agendados_sistema": "1" if request.form.get("sistema") == "1" else "0"})
     flash("Scripts agendados: definições guardadas (os clientes sem valor próprio usam estes dias).", "ok")
     return redirect(url_for("clientes.gerir") + "#agendados")
 

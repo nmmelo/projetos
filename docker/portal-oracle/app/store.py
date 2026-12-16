@@ -290,6 +290,22 @@ _SCHEMA = [
     ){SUFFIX}""",
     "CREATE INDEX IF NOT EXISTS ix_cliente_agendados ON cliente_agendados (cliente_id, job_id)",
     "CREATE INDEX IF NOT EXISTS ix_cliente_execucoes ON cliente_execucoes (cliente_id, agendado_id, id)",
+    """CREATE TABLE IF NOT EXISTS cliente_ag_logs (
+        id {ID},
+        cliente_id INTEGER NOT NULL,
+        agendado_id INTEGER,
+        job_id VARCHAR(20),
+        ficheiro VARCHAR(500) NOT NULL,
+        mtime VARCHAR(19),
+        tamanho INTEGER,
+        bytes INTEGER,
+        estado VARCHAR(10),
+        erros INTEGER,
+        avisos INTEGER,
+        conteudo {LONGTEXT},
+        recebido VARCHAR(19) NOT NULL
+    ){SUFFIX}""",
+    "CREATE INDEX IF NOT EXISTS ix_cliente_ag_logs ON cliente_ag_logs (cliente_id, agendado_id, mtime)",
     "CREATE INDEX IF NOT EXISTS ix_cliente_comandos ON cliente_comandos (cliente_id, estado)",
         """CREATE TABLE IF NOT EXISTS cache_dados (
         chave VARCHAR(200) NOT NULL PRIMARY KEY,
@@ -695,6 +711,7 @@ class Store:
         self._add_column("cliente_execucoes", "log_bytes", "INTEGER")
         self._add_column("cliente_agendados", "log_portal", "VARCHAR(500)")   # log indicado no portal (substitui o detetado)
         self._add_column("clientes", "dias_logs_agendados", "INTEGER")       # vazio = Configuracao -> Clientes
+        self._add_column("cliente_agendados", "sistema", "INTEGER")          # rotina do sistema (run-parts, /usr/...)
 
     def _alargar(self, table: str, col: str, ddl: str) -> None:
         """Aumenta o tamanho de uma coluna VARCHAR (no SQLite o tamanho nao conta)."""

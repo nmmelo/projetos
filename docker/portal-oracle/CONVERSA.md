@@ -1005,3 +1005,18 @@ O progresso fica na base de dados (vale com vários workers): fechar a janela n�
 | Portal | Log guardado com a execução (`cliente_execucoes.log`); **📄** na lista de execuções abre-o (procura, erros/avisos a cor, descarregar) |
 | Quanto tempo | Configuração → Clientes → **Scripts agendados**: dias por omissão (90, até 366) e tamanho máximo por execução (1024 KB, o início é cortado); cada cliente pode ter os seus dias (Configuração → Clientes → cliente). A tarefa dos agendados apaga as execuções e os logs mais antigos |
 | Envio | A fila do agente vai em lotes de até 4 MB; o socket local aceita a saída do `executar` |
+
+## 107. Agendados: logs em pastas (nomes com datas), janela do log, subabas e rotinas do sistema
+
+**Pergunta:**
+> nos logs, pode haver logs com nome com datas, nesse caso será melhor colocar a pasta e depois o portal le os logs todos e mostra por data, sendo que ao clicar nos logs abre uma janela com um layout trabalhado, visivel e compreensível. Últimas execuções devem ser uma subaba e também Como o agente sabe o resultado. temos [/usr/sbin/raid-check](<portal>/clientes/cliente/<id>?aba=agendados&job=4) e o [run-parts /etc/cron.hourly](<portal>/clientes/cliente/<id>?aba=agendados&job=3) são coisas de sistema, esses não deviam aparecer, ou então devia ficar numa subaba de rotina de sistema, mas podemos desativar para que o agente não faça monitorização dessas coisas.
+
+**Resposta (agente 1.9.2):**
+
+| Pedido | Implementação |
+|---|---|
+| Pasta de logs | O log do ✎ aceita pasta (`/caminho/logs/`) ou padrão (`/caminho/logs/backup_*.log`). O agente envia cada ficheiro novo ou alterado (inteiro até ao tamanho máximo, parado há 20 s, só os dos dias guardados, 30 por minuto) e o resultado de cada um (erros/avisos). Tabela `cliente_ag_logs`, um registo por ficheiro (atualizado se crescer); apagados com os dias do cliente |
+| Mostrar por data | Subaba **Logs**: uma tabela agrupada por dia (n.º de ficheiros e quantos com erro), hora, ficheiro, trabalho, tamanho e resultado; filtros por trabalho, datas e nome. Em Execuções, **📁 logs** mostra os ficheiros dessa execução |
+| Janela do log | Cabeçalho com estado, nome, data, caminho, trabalho e tamanho; resumo com linhas, erros, avisos e os códigos ORA-/RMAN-/TNS- (clicáveis); fundo escuro, números de linha, linhas de erro a vermelho e de aviso a amarelo, datas realçadas; ▲▼ entre erros (abre no primeiro erro), "Só erros e avisos", quebrar linhas, procura com realce; ◀ Anterior / Seguinte ▶ entre os logs do mesmo trabalho; descarregar |
+| Subabas | Trabalhos, Execuções (com filtro de estado), Logs, Rotinas do sistema, Como funciona |
+| Rotinas do sistema | `run-parts`, `raid-check`, sysstat, logrotate e comandos em `/usr`, `/bin`, `/sbin` (fora de `/usr/local`) passam para a subaba própria, fora das contas e dos avisos, e deixam de ser vigiadas por omissão (as já existentes também, uma vez). Vigiar uma a uma ou todas em Configuração → Clientes → Scripts agendados |

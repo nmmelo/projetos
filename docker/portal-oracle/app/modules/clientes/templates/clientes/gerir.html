@@ -64,6 +64,7 @@
     <input type="hidden" name="csrf" value="{{ csrf_token }}">
     <label>Guardar os logs e as execuções (dias) <input type="number" name="dias" min="1" max="{{ dias_max }}" value="{{ dias_logs }}" style="width:110px"></label>
     <label>Tamanho máximo do log por execução (KB) <input type="number" name="kb" min="16" max="{{ kb_max }}" value="{{ log_kb }}" style="width:110px"></label>
+    <label class="inline"><input type="checkbox" name="sistema" value="1" {{ 'checked' if vigiar_sis }}> Vigiar as rotinas do sistema (run-parts, /usr/sbin/...)</label>
     <button class="primary small">Guardar</button>
   </form>
   <p class="hint">Por omissão 90 dias (máximo 366, um ano) e 1024 KB (o início de um log maior é cortado). Cada cliente pode ter os seus dias

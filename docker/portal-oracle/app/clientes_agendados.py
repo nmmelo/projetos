@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import os
 import re
 
 from . import eventos, store
@@ -45,6 +46,37 @@ def log_kb() -> int:
         return max(16, min(LOG_KB_MAX, int(store.get_setting("clientes_log_agendados_kb") or LOG_KB_PADRAO)))
     except ValueError:
         return LOG_KB_PADRAO
+
+
+SISTEMA_PREFIXOS = ("/usr/", "/bin/", "/sbin/", "/lib/", "/lib64/", "/etc/cron.", "/etc/rc.")
+SISTEMA_CMDS = ("run-parts", "anacron", "0anacron", "raid-check", "logrotate", "e2scrub", "sa1", "sa2", "debian-sa1",
+                "popularity-contest", "systemd-tmpfiles", "updatedb", "mandb", "unattended-upgrade", "dnf-automatic",
+                "fstrim", "certbot", "php/sessionclean", "sessionclean")
+
+
+def e_sistema(j: dict) -> bool:
+    """Rotina do sistema operativo (run-parts /etc/cron.hourly, /usr/sbin/raid-check, sysstat...): o script ou o
+    primeiro comando esta em /usr, /bin, /sbin, /lib (fora de /usr/local) ou e uma ferramenta conhecida do sistema."""
+    if j.get("manual"):
+        return False
+    alvo = (j.get("script") or "").strip()
+    cmd = (j.get("comando") or "").strip()
+    toks = [x for x in re.split(r"[\s;&|()]+", cmd) if x and "=" not in x.split("/")[0]]
+    for t in toks:
+        if t in ("[", "test", "-x", "-e", "-f", "then", "if", "fi", "exec", "nice", "ionice", "nohup", "sh", "bash",
+                 "/bin/sh", "/bin/bash", "cd", "sleep"):
+            continue
+        if not alvo:
+            alvo = t
+        break
+    base = os.path.basename(alvo)
+    if any(x in cmd for x in ("run-parts", "anacron")) or base in SISTEMA_CMDS or any(c in alvo for c in SISTEMA_CMDS[-2:]):
+        return True
+    return alvo.startswith(SISTEMA_PREFIXOS) and not alvo.startswith("/usr/local/")
+
+
+def vigiar_sistema() -> bool:
+    return store.get_setting("clientes_agendados_sistema") == "1"
 
 
 # ============================================================ expressoes cron
@@ -157,9 +189,14 @@ def _dt(txt) -> datetime.datetime | None:
         return None
 
 
-def listar(cid: int | None = None, incluir_removidos: bool = False) -> list[dict]:
+def listar(cid: int | None = None, incluir_removidos: bool = False, sistema: bool | None = False) -> list[dict]:
+    """sistema: False = so os trabalhos (sem as rotinas do sistema), True = so as rotinas, None = todos."""
     q = ("SELECT a.*, c.nome AS cliente_nome FROM cliente_agendados a JOIN clientes c ON c.id = a.cliente_id WHERE 1=1")
     par: list = []
+    if sistema is True:
+        q += " AND a.sistema = 1"
+    elif sistema is False:
+        q += " AND (a.sistema IS NULL OR a.sistema = 0)"
     if cid:
         q += " AND a.cliente_id = ?"
         par.append(cid)
@@ -231,12 +268,17 @@ def receber_inventario(c: dict, dados: dict) -> None:
                       "utilizador": str(j.get("utilizador", ""))[:64], "horario": str(j.get("horario", ""))[:255],
                       "comando": str(j.get("comando", ""))[:2000], "script": str(j.get("script", ""))[:500],
                       "log_path": str(j.get("log", ""))[:500], "visto": agora, "removido": 0}
+            sis = 1 if e_sistema({**campos, "manual": 0}) else 0
+            campos["sistema"] = sis
             if jid in atuais:
+                if atuais[jid].get("sistema") is None and sis and not vigiar_sistema():
+                    campos["ativo"] = 0            # rotina do sistema ja existente: deixa de ser vigiada (uma vez)
                 t.update("cliente_agendados", atuais[jid]["id"], campos)
             else:
-                t.insert("cliente_agendados", {**campos, "cliente_id": c["id"], "job_id": jid, "manual": 0, "ativo": 1,
-                                               "alertar_falta": 1, "tolerancia": 15, "detetado": agora, "criado": agora,
-                                               "execucoes": 0})
+                t.insert("cliente_agendados", {**campos, "cliente_id": c["id"], "job_id": jid, "manual": 0,
+                                               "ativo": 0 if sis and not vigiar_sistema() else 1,
+                                               "alertar_falta": 0 if sis else 1, "tolerancia": 15, "detetado": agora,
+                                               "criado": agora, "execucoes": 0})
         for jid, r in atuais.items():
             if jid not in vistos and not r["removido"]:
                 t.update("cliente_agendados", r["id"], {"removido": 1})
@@ -251,7 +293,92 @@ def para_agente(cid: int) -> dict:
                         for r in rows if r["manual"] and r["ativo"]],
             "desligados": [r["job_id"] for r in rows if not r["manual"] and not r["ativo"]],
             "logs": {r["job_id"]: r["log_portal"] for r in rows if not r["manual"] and r["log_portal"]},
-            "log_max": log_kb() * 1024, "guardar_log": True}
+            "log_max": log_kb() * 1024, "guardar_log": True, "dias_logs": _dias_cliente(cid)}
+
+
+def _dias_cliente(cid: int) -> int:
+    with store.tx() as t:
+        c = t.one("SELECT dias_logs_agendados FROM clientes WHERE id = ?", (cid,))
+    return dias_logs(c or {})
+
+
+# ============================================================ logs de pastas (nomes com datas)
+def receber_log(c: dict, e: dict) -> None:
+    """Ficheiro de log de uma pasta (ou padrao) vigiada: o agente envia cada ficheiro novo ou alterado; um ficheiro
+    com o mesmo caminho e substituido (log que cresce)."""
+    f = str(e.get("ficheiro") or "")[:500]
+    if not f.startswith("/"):
+        return
+    txt = e.get("log") if isinstance(e.get("log"), str) else ""
+    lim = log_kb() * 1024
+    if len(txt) > lim:
+        txt = f"[… início cortado: o log tinha {len(txt)} caracteres]\n" + txt[-lim:]
+    jid = str(e.get("job") or "")[:20]
+    est = e.get("estado") if e.get("estado") in ("ok", "aviso", "erro", "info") else "info"
+    try:
+        tam = int(e.get("tamanho") or 0)
+        nerr, nav = int(e.get("erros") or 0), int(e.get("avisos") or 0)
+    except (TypeError, ValueError):
+        tam, nerr, nav = 0, 0, 0
+    campos = {"mtime": str(e.get("mtime") or "")[:19].replace("T", " "), "tamanho": tam, "bytes": len(txt.encode()),
+              "estado": est, "erros": nerr, "avisos": nav, "conteudo": txt, "recebido": store.now()}
+    with store.tx() as t:
+        a = t.one("SELECT id FROM cliente_agendados WHERE cliente_id = ? AND job_id = ?", (c["id"], jid)) if jid else None
+        campos.update(agendado_id=a["id"] if a else None, job_id=jid)
+        r = t.one("SELECT id FROM cliente_ag_logs WHERE cliente_id = ? AND ficheiro = ?", (c["id"], f))
+        if r:
+            t.update("cliente_ag_logs", r["id"], campos)
+        else:
+            t.insert("cliente_ag_logs", {**campos, "cliente_id": c["id"], "ficheiro": f})
+
+
+def listar_logs(cid: int | None = None, aid: int | None = None, q: str = "", desde: str = "", ate: str = "",
+                limite: int = 500) -> list[dict]:
+    sql = ("SELECT l.id, l.cliente_id, l.agendado_id, l.ficheiro, l.mtime, l.tamanho, l.bytes, l.estado, l.erros, l.avisos, "
+           "l.recebido, c.nome AS cliente_nome, a.nome AS ag_nome, a.script AS ag_script, a.comando AS ag_comando "
+           "FROM cliente_ag_logs l JOIN clientes c ON c.id = l.cliente_id LEFT JOIN cliente_agendados a ON a.id = l.agendado_id "
+           "WHERE 1=1")
+    par: list = []
+    for cond, val in (("l.cliente_id = ?", cid), ("l.agendado_id = ?", aid), ("l.mtime >= ?", desde), ("l.mtime <= ?", ate)):
+        if val:
+            sql += " AND " + cond
+            par.append(val)
+    if q:
+        sql += " AND l.ficheiro LIKE ?"
+        par.append(f"%{q}%")
+    with store.tx() as t:
+        rows = t.all(sql + f" ORDER BY l.mtime DESC LIMIT {int(limite)}", tuple(par))
+    for r in rows:
+        r["nome"] = os.path.basename(r["ficheiro"])
+        r["pasta"] = os.path.dirname(r["ficheiro"])
+        r["dia"] = (r["mtime"] or "")[:10]
+        r["trabalho"] = r["ag_nome"] or r["ag_script"] or (r["ag_comando"] or "")[:60]
+    return rows
+
+
+def obter_log(cid: int, lid: int) -> dict | None:
+    with store.tx() as t:
+        r = t.one("SELECT l.*, a.nome AS ag_nome, a.script AS ag_script FROM cliente_ag_logs l "
+                  "LEFT JOIN cliente_agendados a ON a.id = l.agendado_id WHERE l.id = ? AND l.cliente_id = ?", (lid, cid))
+        if r:                                  # vizinhos por data (anterior / seguinte do mesmo trabalho)
+            base = "SELECT id FROM cliente_ag_logs WHERE cliente_id = ? AND " + \
+                   ("agendado_id = ?" if r["agendado_id"] else "agendado_id IS NULL")
+            par = (cid, r["agendado_id"]) if r["agendado_id"] else (cid,)
+            ant = t.one(base + " AND (mtime < ? OR (mtime = ? AND id < ?)) ORDER BY mtime DESC, id DESC LIMIT 1",
+                        par + (r["mtime"], r["mtime"], lid))
+            seg = t.one(base + " AND (mtime > ? OR (mtime = ? AND id > ?)) ORDER BY mtime, id LIMIT 1",
+                        par + (r["mtime"], r["mtime"], lid))
+            r["anterior"], r["seguinte"] = (ant or {}).get("id"), (seg or {}).get("id")
+    return r
+
+
+def logs_da_execucao(x: dict) -> list[dict]:
+    """Logs de pasta escritos durante uma execucao (mtime entre o inicio e o fim + 2 min)."""
+    ini, fim = _dt(x.get("inicio")), _dt(x.get("fim")) or _dt(x.get("inicio"))
+    if not ini or not x.get("agendado_id"):
+        return []
+    return listar_logs(x["cliente_id"], x["agendado_id"], desde=(ini - datetime.timedelta(seconds=30)).isoformat(sep=" "),
+                       ate=(fim + datetime.timedelta(minutes=2)).isoformat(sep=" "), limite=50)
 
 
 def guardar_manual(cid: int, d: dict, aid: int | None = None) -> int:
@@ -396,6 +523,8 @@ def verificar_faltas(_par=None) -> tuple[str, str]:
         with store.tx() as t:
             t.run("DELETE FROM cliente_execucoes WHERE cliente_id = ? AND recebido < ?",
                   (c["id"], store.ago(days=dias_logs(c))))
+            t.run("DELETE FROM cliente_ag_logs WHERE cliente_id = ? AND (mtime < ? OR (mtime IS NULL AND recebido < ?))",
+                  (c["id"], store.ago(days=dias_logs(c)), store.ago(days=dias_logs(c))))
     if faltas:
         return "aviso", "Não correram: " + ", ".join(faltas)
     return "sucesso", "Sem execuções em falta."

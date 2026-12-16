@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Traducoes do portal para ingles. Catalogo dos textos: cada <origem> e um texto do portal (portugues).
      Alteracoes feitas no portal (Configuracao > Aparencia > Linguagem) ficam na base de dados e tem prioridade. -->
-<lingua codigo="en" nome="English" textos="2806">
+<lingua codigo="en" nome="English" textos="2839">
   <texto>
     <origem>(ainda sem diálogo: a mensagem não foi enviada)</origem>
     <traducao>(no dialogue yet: the message was not sent)</traducao>
@@ -11225,5 +11225,137 @@
   <texto>
     <origem>Valores inválidos.</origem>
     <traducao>Invalid values.</traducao>
+  </texto>
+  <texto>
+    <origem>Rotinas do sistema</origem>
+    <traducao>System routines</traducao>
+  </texto>
+  <texto>
+    <origem>Vigiar as selecionadas</origem>
+    <traducao>Monitor selected</traducao>
+  </texto>
+  <texto>
+    <origem>Deixar de vigiar as selecionadas</origem>
+    <traducao>Stop monitoring selected</traducao>
+  </texto>
+  <texto>
+    <origem>São vigiados por omissão.</origem>
+    <traducao>They are monitored by default.</traducao>
+  </texto>
+  <texto>
+    <origem>Por omissão não são vigiados: o agente ignora-os e não geram avisos.</origem>
+    <traducao>By default they are not monitored: the agent ignores them and they raise no alerts.</traducao>
+  </texto>
+  <texto>
+    <origem>A omissão muda-se em Configuração → Clientes → Scripts agendados.</origem>
+    <traducao>The default is changed in Configuration → Clients → Scheduled scripts.</traducao>
+  </texto>
+  <texto>
+    <origem>Sem rotinas do sistema detetadas.</origem>
+    <traducao>No system routines detected.</traducao>
+  </texto>
+  <texto>
+    <origem>Até</origem>
+    <traducao>To</traducao>
+  </texto>
+  <texto>
+    <origem>Nome do ficheiro</origem>
+    <traducao>File name</traducao>
+  </texto>
+  <texto>
+    <origem>Logs escritos durante a execução de</origem>
+    <traducao>Logs written during the run of</traducao>
+  </texto>
+  <texto>
+    <origem>Guardados</origem>
+    <traducao>Kept</traducao>
+  </texto>
+  <texto>
+    <origem>Só erros e avisos</origem>
+    <traducao>Only errors and warnings</traducao>
+  </texto>
+  <texto>
+    <origem>Quebrar linhas</origem>
+    <traducao>Wrap lines</traducao>
+  </texto>
+  <texto>
+    <origem>◀ Anterior</origem>
+    <traducao>◀ Previous</traducao>
+  </texto>
+  <texto>
+    <origem>Seguinte ▶</origem>
+    <traducao>Next ▶</traducao>
+  </texto>
+  <texto>
+    <origem>Erro ou aviso anterior</origem>
+    <traducao>Previous error or warning</traducao>
+  </texto>
+  <texto>
+    <origem>Erro ou aviso seguinte</origem>
+    <traducao>Next error or warning</traducao>
+  </texto>
+  <texto>
+    <origem>Log anterior (mais antigo)</origem>
+    <traducao>Previous log (older)</traducao>
+  </texto>
+  <texto>
+    <origem>Log seguinte (mais recente)</origem>
+    <traducao>Next log (newer)</traducao>
+  </texto>
+  <texto>
+    <origem>erro(s)</origem>
+    <traducao>error(s)</traducao>
+  </texto>
+  <texto>
+    <origem>aviso(s)</origem>
+    <traducao>warning(s)</traducao>
+  </texto>
+  <texto>
+    <origem>Sem erros nem avisos neste log.</origem>
+    <traducao>No errors or warnings in this log.</traducao>
+  </texto>
+  <texto>
+    <origem>Log vazio.</origem>
+    <traducao>Empty log.</traducao>
+  </texto>
+  <texto>
+    <origem>linha(s) não mostradas: descarregue o log</origem>
+    <traducao>line(s) not shown: download the log</traducao>
+  </texto>
+  <texto>
+    <origem>Vigiar as rotinas do sistema (run-parts, /usr/sbin/...)</origem>
+    <traducao>Monitor system routines (run-parts, /usr/sbin/...)</traducao>
+  </texto>
+  <texto>
+    <origem>Log do script (✎)</origem>
+    <traducao>Script log (✎)</traducao>
+  </texto>
+  <texto>
+    <origem>O que o portal guarda</origem>
+    <traducao>What the portal keeps</traducao>
+  </texto>
+  <texto>
+    <origem>Onde se vê</origem>
+    <traducao>Where to see it</traducao>
+  </texto>
+  <texto>
+    <origem>Logs com datas no nome: indique a pasta (termina em</origem>
+    <traducao>Logs with dates in the name: enter the folder (ending in</traducao>
+  </texto>
+  <texto>
+    <origem>); o portal guarda cada ficheiro e mostra-os por data (subaba Logs).</origem>
+    <traducao>); the portal keeps each file and shows them by date (Logs sub-tab).</traducao>
+  </texto>
+  <texto>
+    <origem>) ou um padrão (</origem>
+    <traducao>) or a pattern (</traducao>
+  </texto>
+  <texto>
+    <origem>Logs dos ficheiros escritos nesta execução</origem>
+    <traducao>Logs of files written in this run</traducao>
+  </texto>
+  <texto>
+    <origem>Logs da pasta escritos nesta execução</origem>
+    <traducao>Folder logs written in this run</traducao>
   </texto>
 </lingua>
