@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Traducoes do portal para ingles. Catalogo dos textos: cada <origem> e um texto do portal (portugues).
      Alteracoes feitas no portal (Configuracao > Aparencia > Linguagem) ficam na base de dados e tem prioridade. -->
-<lingua codigo="en" nome="English" textos="2839">
+<lingua codigo="en" nome="English" textos="2844">
   <texto>
     <origem>(ainda sem diálogo: a mensagem não foi enviada)</origem>
     <traducao>(no dialogue yet: the message was not sent)</traducao>
@@ -11357,5 +11357,25 @@
   <texto>
     <origem>Logs da pasta escritos nesta execução</origem>
     <traducao>Folder logs written in this run</traducao>
+  </texto>
+  <texto>
+    <origem>Preparar</origem>
+    <traducao>Prepare</traducao>
+  </texto>
+  <texto>
+    <origem>Dependências</origem>
+    <traducao>Dependencies</traducao>
+  </texto>
+  <texto>
+    <origem>Teste da transação</origem>
+    <traducao>Transaction test</traducao>
+  </texto>
+  <texto>
+    <origem>Instalar</origem>
+    <traducao>Install</traducao>
+  </texto>
+  <texto>
+    <origem>a descarregar</origem>
+    <traducao>downloading</traducao>
   </texto>
 </lingua>

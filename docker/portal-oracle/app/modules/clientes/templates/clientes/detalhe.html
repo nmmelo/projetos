@@ -302,6 +302,7 @@
   {% if u.pacotes and user.can('clientes.atualizar') %}
   <div class="upg-barra" data-upg-url="{{ url_for('clientes.upgrade', cid=c.id) }}">
     {% if upg_ativo %}<span class="tag warn"><span class="spin"></span> upgrade a decorrer</span>
+      <span class="upg-mini" id="upgMini" data-api="{{ url_for('clientes.api_comando', cmd_id=upg_ativo.id) }}"><span class="upg-mini-bar"><span></span></span><span class="upg-mini-txt">…</span></span>
       <a class="btn small primary" href="{{ url_for('clientes.execucao', cmd_id=upg_ativo.id) }}">Ver a execução #{{ upg_ativo.id }}</a>
     {% else %}
     <b>Upgrade pelo portal</b>
@@ -655,6 +656,23 @@
 {% endif %}
 {% endblock %}
 {% block scripts %}
+{% if upg_ativo %}<script src="{{ url_for('static', filename='upgrade_fases.js') }}"></script>
+<script>
+(() => {
+  const el = document.getElementById('upgMini'); if (!el) return;
+  const ver = async () => {
+    const d = await fetch(el.dataset.api, {cache: 'no-store'}).then(r => r.json()).catch(() => null);
+    if (d) {
+      const f = PortalUpgrade.fases(d.output || '');
+      el.querySelector('.upg-mini-bar span').style.width = Math.max(2, f.pct) + '%';
+      el.querySelector('.upg-mini-txt').textContent = `${f.nome}${f.detalhe ? ' · ' + f.detalhe : ''} · ${f.pct}%`;
+      if (!['EM CURSO', 'PENDENTE'].includes(d.estado)) { el.querySelector('.upg-mini-txt').textContent = d.estado; return; }
+    }
+    setTimeout(ver, 4000);
+  };
+  ver();
+})();
+</script>{% endif %}
 <script src="{{ url_for('static', filename='painel.js', v=static_v) }}"></script>
 {% if aba == 'zabbix' %}
 <script src="{{ url_for('static', filename='graficos.js', v=static_v) }}"></script>

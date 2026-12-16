@@ -29,7 +29,10 @@
       <span class="run-time" id="elapsed" title="Tempo decorrido"></span>
     </span>
   </div>
+  <ol class="run-steps" id="steps"></ol>
   <div class="run-bar {{ 'indet' if running }}" id="bar"><span id="barfill" style="width: {{ '0' if running else '100' }}%"></span></div>
+  <div class="upg-fase" id="fase"><b id="faseNome">—</b> <span id="faseDet" class="upg-det"></span> <span id="fasePct" class="muted"></span>
+    <span id="fasePkg" class="upg-pkg" translate="no"></span></div>
   <div class="run-action"><span class="muted">Última linha:</span> <span id="action">—</span></div>
 </section>
 
@@ -82,12 +85,13 @@
 <pre id="out" class="out-live">{{ r.output or '' }}</pre>
 {% endblock %}
 {% block scripts %}
+<script src="{{ url_for('static', filename='upgrade_fases.js') }}"></script>
 <script>
 (() => {
   const ID = {{ r.id }}, API = "{{ url_for('clientes.api_comando', cmd_id=r.id) }}", T = window.t || String;
   const ST = {'OK': 'OK', 'ERRO': 'ERRO', 'EM CURSO': 'EM-CURSO', 'PENDENTE': 'PENDENTE'};
   const out = document.getElementById('out');
-  let running = {{ 'true' if running else 'false' }}, last = null;
+  let running = {{ 'true' if r.estado in ('EM CURSO', 'PENDENTE') else 'false' }}, last = null;
   const ini = new Date(({{ (r.iniciado or r.criado)|tojson }} || '').replace(' ', 'T'));
   function kind(l) {
     if (/(\bE: |Error|ERROR|Erro|[Ff]ailed|FAILED|dpkg: error|Problem: |conflicts with|codigo de saida [1-9])/.test(l)) return 'l-err';
@@ -104,6 +108,17 @@
     out.replaceChildren(f);
     if (running && document.getElementById('follow').checked) out.scrollTop = out.scrollHeight;
     const ls = (txt || '').trim().split('\n'); document.getElementById('action').textContent = (ls[ls.length - 1] || '—').replace(/^\[[\d:]+\]\s*/, '');
+    fase(txt);
+  }
+  function fase(txt) {
+    if (!window.PortalUpgrade) return;
+    const f = PortalUpgrade.fases(txt);
+    document.getElementById('steps').innerHTML = f.passos.map(p => `<li class="${p.estado === 'done' ? 'done' : p.estado === 'cur' && running ? 'now' : ''}"><span class="dot"></span>${p.nome}</li>`).join('');
+    document.getElementById('faseNome').textContent = running ? f.nome : '';
+    document.getElementById('faseDet').textContent = running ? f.detalhe : '';
+    document.getElementById('fasePct').textContent = running ? f.pct + '%' : '';
+    document.getElementById('fasePkg').textContent = running && f.pacote ? f.pacote : '';
+    if (running) { document.getElementById('bar').classList.remove('indet'); document.getElementById('barfill').style.width = Math.max(2, f.pct) + '%'; }
   }
   const fmt = t => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = String(t % 60).padStart(2, '0');
     return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`; };

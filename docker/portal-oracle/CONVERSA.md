@@ -1020,3 +1020,23 @@ O progresso fica na base de dados (vale com vários workers): fechar a janela n�
 | Janela do log | Cabeçalho com estado, nome, data, caminho, trabalho e tamanho; resumo com linhas, erros, avisos e os códigos ORA-/RMAN-/TNS- (clicáveis); fundo escuro, números de linha, linhas de erro a vermelho e de aviso a amarelo, datas realçadas; ▲▼ entre erros (abre no primeiro erro), "Só erros e avisos", quebrar linhas, procura com realce; ◀ Anterior / Seguinte ▶ entre os logs do mesmo trabalho; descarregar |
 | Subabas | Trabalhos, Execuções (com filtro de estado), Logs, Rotinas do sistema, Como funciona |
 | Rotinas do sistema | `run-parts`, `raid-check`, sysstat, logrotate e comandos em `/usr`, `/bin`, `/sbin` (fora de `/usr/local`) passam para a subaba própria, fora das contas e dos avisos, e deixam de ser vigiadas por omissão (as já existentes também, uma vez). Vigiar uma a uma ou todas em Configuração → Clientes → Scripts agendados |
+
+## 108. Upgrade do sistema: em que fase está
+
+**Pergunta:**
+> está nos pacotes o atualizar, como posso ver em que fase está o processo
+
+**Resposta:** Clientes → Execuções → a execução do upgrade (ou, na aba Atualizações do cliente, "Ver a execução #N"). O painel passa a mostrar a fase, lida do output do dnf/yum/apt:
+
+| Fase | Como é detetada | Barra |
+|---|---|---|
+| Preparar | início (espaço, cache, kernels antigos) | 0–3 % |
+| Repositórios | `Last metadata expiration`, `Hit:`, `Reading package lists` | 3–8 % |
+| Dependências | `Dependencies resolved`, `Transaction Summary` (n.º de pacotes) | 8–12 % |
+| Descarregar | `(x/N): pacote.rpm`, `Get:x` | 12–45 % |
+| Teste da transação | `Running transaction check/test` | 45–50 % |
+| Instalar | `Upgrading/Installing/Cleanup : pacote x/N`, `Unpacking`/`Setting up` | 50–92 % |
+| Verificar | `Verifying : pacote x/N` | 92–99 % |
+| Concluído | `Complete!` / `codigo de saida 0` | 100 % |
+
+Mostra a fase, o contador (ex. `411/680`), a % e o pacote atual; na aba Atualizações do cliente uma mini-barra com a fase. Corrigido também o "Acompanhar o fim", que só começava a seguir o output depois da primeira atualização.

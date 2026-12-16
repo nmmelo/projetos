@@ -1557,3 +1557,11 @@ button.lv-chip { cursor: pointer; }
 .ag-logs-tab tr.lv-row-erro td:first-child { box-shadow: inset 3px 0 0 #ef4444; }
 .ag-logs-tab tr.lv-row-aviso td:first-child { box-shadow: inset 3px 0 0 #f59e0b; }
 .lv-chip { opacity: 1; }
+/* upgrade do sistema: fase atual */
+.upg-fase { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: -2px 0 6px; font-size: 14px; }
+.upg-det { font-variant-numeric: tabular-nums; font-weight: 600; }
+.upg-pkg { font-family: var(--mono); font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.is-done .upg-fase { display: none; }
+.upg-mini { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.upg-mini-bar { width: 120px; height: 6px; border-radius: 6px; background: var(--chip); overflow: hidden; }
+.upg-mini-bar span { display: block; height: 100%; width: 2%; background: var(--accent); transition: width .5s; }
