@@ -73,6 +73,28 @@
   {% endif %}
 </section>
 {% endif %}
+{% if repos %}
+<section class="card exec-espaco" id="reposBox">
+  <h2>🌐 Repositórios inacessíveis
+    {% for ip, porta in repos.destinos %}<span class="tag bad" translate="no">{{ ip }}:{{ porta }}</span> {% endfor %}</h2>
+  <p>O servidor não conseguiu ligar-se {{ 'ao <b>proxy</b>'|safe if repos.proxy else 'aos repositórios' }}
+    {%- if repos.destinos %} (<code translate="no">{{ repos.destinos|map('join', ':')|join(', ') }}</code>){% endif %}.
+    {% if repos.apt %}O <code>apt-get update</code> só avisa (<code>W:</code>) e o upgrade continua com as listas antigas: pode dizer que não há nada para atualizar sem ser verdade.{% endif %}</p>
+  {% if repos.urls %}<p class="small">Repositórios: {% for u in repos.urls %}<code translate="no">{{ u }}</code>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+  <div class="table-wrap"><table class="small-tab">
+    <thead><tr><th>Verificar no servidor (root)</th><th>Para quê</th></tr></thead>
+    <tbody>
+      {% if repos.apt %}<tr><td><pre class="mono-area small cmd" translate="no">grep -rni proxy /etc/apt/apt.conf /etc/apt/apt.conf.d/ /etc/environment 2>/dev/null
+apt-config dump | grep -i proxy</pre></td><td>Que proxy o apt usa (<code>Acquire::http::Proxy</code>)</td></tr>
+      {% else %}<tr><td><pre class="mono-area small cmd" translate="no">grep -rni proxy /etc/dnf/dnf.conf /etc/yum.conf /etc/yum.repos.d/ /etc/environment 2>/dev/null</pre></td><td>Que proxy o dnf/yum usa (<code>proxy=</code>)</td></tr>{% endif %}
+      {% for ip, porta in repos.destinos[:3] %}<tr><td><pre class="mono-area small cmd" translate="no">timeout 5 bash -c '&lt;/dev/tcp/{{ ip }}/{{ porta }}' &amp;&amp; echo ligou || echo "sem ligação a {{ ip }}:{{ porta }}"</pre></td><td>Se a porta {{ porta }} responde (firewall, proxy parado)</td></tr>{% endfor %}
+      {% if repos.destinos %}<tr><td><pre class="mono-area small cmd" translate="no">curl -sSI -x http://{{ repos.destinos[0]|join(':') }} {{ (repos.urls[0] if repos.urls else 'http://archive.ubuntu.com/ubuntu') }}/ | head -3</pre></td><td>Se o proxy responde e deixa passar (407 = pede autenticação)</td></tr>{% endif %}
+      <tr><td><pre class="mono-area small cmd" translate="no">{{ 'apt-get update' if repos.apt else 'dnf makecache' }}</pre></td><td>Depois de corrigido: confirmar que já não há <code>Failed to fetch</code>{{ '' if repos.apt else ' / Curl error' }}</td></tr>
+    </tbody></table></div>
+  <p class="hint">Causas habituais: proxy em baixo ou noutro endereço, firewall entre o servidor e o proxy, proxy que pede utilizador/password
+    (<code>http://utilizador:password@proxy:porta</code>), ou proxy configurado num servidor que tem saída direta. Depois de corrigir, use <b>↻ Retomar</b>.</p>
+</section>
+{% endif %}
 <section class="card exec-aviso" id="reinicioBox" hidden><h2>⚠ Reinício necessário</h2>
   <p>O servidor precisa de ser reiniciado para aplicar todas as atualizações (kernel, glibc, systemd…).</p></section>
 </div>

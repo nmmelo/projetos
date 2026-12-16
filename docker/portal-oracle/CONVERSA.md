@@ -1040,3 +1040,10 @@ O progresso fica na base de dados (vale com vários workers): fechar a janela n�
 | Concluído | `Complete!` / `codigo de saida 0` | 100 % |
 
 Mostra a fase, o contador (ex. `411/680`), a % e o pacote atual; na aba Atualizações do cliente uma mini-barra com a fase. Corrigido também o "Acompanhar o fim", que só começava a seguir o output depois da primeira atualização.
+
+## 109. Upgrade: repositórios inacessíveis (proxy)
+
+**Pergunta:**
+> W: Failed to fetch http://archive.ubuntu.com/ubuntu/dists/noble/InRelease  Connection failed [IP: <IP do proxy> 8080] (o mesmo para noble-updates, noble-backports e noble-security)
+
+**Resposta:** o apt do servidor usa um proxy (porta 8080) e não consegue ligar-se a ele: o `apt-get update` só avisa (`W:`), o upgrade continua com as listas antigas e pode terminar "OK" sem atualizar nada. A página da execução passa a mostrar a caixa **🌐 Repositórios inacessíveis** (apt `Failed to fetch`/`Could not connect`, dnf `Curl error`/`Failed to download metadata`): o proxy ou repositório e a porta, os repositórios afetados e os comandos para verificar (configuração do proxy no apt/dnf, teste da porta, `curl -x` pelo proxy, `apt-get update`/`dnf makecache`).

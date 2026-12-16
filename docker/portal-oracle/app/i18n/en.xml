@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Traducoes do portal para ingles. Catalogo dos textos: cada <origem> e um texto do portal (portugues).
      Alteracoes feitas no portal (Configuracao > Aparencia > Linguagem) ficam na base de dados e tem prioridade. -->
-<lingua codigo="en" nome="English" textos="2844">
+<lingua codigo="en" nome="English" textos="2851">
   <texto>
     <origem>(ainda sem diálogo: a mensagem não foi enviada)</origem>
     <traducao>(no dialogue yet: the message was not sent)</traducao>
@@ -11377,5 +11377,33 @@
   <texto>
     <origem>a descarregar</origem>
     <traducao>downloading</traducao>
+  </texto>
+  <texto>
+    <origem>🌐 Repositórios inacessíveis</origem>
+    <traducao>🌐 Repositories unreachable</traducao>
+  </texto>
+  <texto>
+    <origem>Repositórios:</origem>
+    <traducao>Repositories:</traducao>
+  </texto>
+  <texto>
+    <origem>Verificar no servidor (root)</origem>
+    <traducao>Check on the server (root)</traducao>
+  </texto>
+  <texto>
+    <origem>Que proxy o apt usa (</origem>
+    <traducao>Which proxy apt uses (</traducao>
+  </texto>
+  <texto>
+    <origem>Que proxy o dnf/yum usa (</origem>
+    <traducao>Which proxy dnf/yum uses (</traducao>
+  </texto>
+  <texto>
+    <origem>Depois de corrigido: confirmar que já não há</origem>
+    <traducao>Once fixed: confirm there is no more</traducao>
+  </texto>
+  <texto>
+    <origem>Se o proxy responde e deixa passar (407 = pede autenticação)</origem>
+    <traducao>Whether the proxy answers and lets traffic through (407 = needs authentication)</traducao>
   </texto>
 </lingua>

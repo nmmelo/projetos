@@ -404,6 +404,7 @@ def api_comando(cmd_id):
     extra = {}
     if r["tipo"] == "upgrade":
         extra = {"erros": clientes.erros_upgrade(r.get("output") or ""), "espaco": clientes.espaco_upgrade(r.get("output") or ""),
+                 "repos": bool(clientes.repos_upgrade(r.get("output") or "")),
                  "reinicio": "precisa de ser reiniciado" in (r.get("output") or "")}
     return jsonify({**{k: r[k] for k in ("id", "cliente_id", "tipo", "estado", "pedido_por", "criado", "iniciado", "terminado", "output")},
                     "descricao": clientes.descrever(r), "cliente": c.get("nome", ""), **extra})
@@ -457,6 +458,7 @@ def execucao(cmd_id):
     return render_template("clientes/execucao.html", r=r, a=a, c=clientes.obter(r["cliente_id"]) or {},
                            descricao=clientes.descrever(r), erros=clientes.erros_upgrade(r.get("output") or ""),
                            retomas=retomas, espaco=(esp := clientes.espaco_upgrade(r.get("output") or "")),
+                           repos=clientes.repos_upgrade(r.get("output") or ""),
                            sugestoes=clientes.sugerir_cache(r["cliente_id"], esp) if esp else [])
 
 

@@ -733,6 +733,37 @@ def erros_upgrade(output: str) -> list[str]:
             out.append(t.strip())
     return out[-60:]
 
+REPO_FALHA_RE = re.compile(r"(Failed to fetch|Could not resolve|Could not connect|Unable to connect|Temporary failure resolving|"
+                           r"Curl error \(\d+\)|Cannot download repomd|Failed to download metadata for repo|"
+                           r"Cannot find a valid baseurl|Errors during downloading metadata|Connection timed out|"
+                           r"Connection refused|Connection failed|Proxy CONNECT aborted|407 Proxy Authentication)", re.I)
+
+
+def repos_upgrade(output: str) -> dict | None:
+    """Repositorios inacessiveis no upgrade (apt 'Failed to fetch ... Connection failed [IP: x porta]', dnf 'Curl
+    error'...): {destinos: [(ip, porta)], urls: [...], proxy: bool, linhas: [...]}; None se nao houver."""
+    linhas, destinos, urls = [], [], []
+    for l in (output or "").splitlines():
+        t = re.sub(r"^\[\d\d:\d\d:\d\d\] ", "", l).strip()
+        if t.startswith("$ ") or not REPO_FALHA_RE.search(t):
+            continue
+        linhas.append(t)
+        m = re.search(r"\[IP: ([0-9a-fA-F.:]+) (\d+)\]", t)
+        if m and (m.group(1), m.group(2)) not in destinos:
+            destinos.append((m.group(1), m.group(2)))
+        m = re.search(r"(https?|ftp)://[^\s'\]]+", t)
+        if m:
+            u = re.sub(r"(/dists/[^/]+|/repodata).*$", "", m.group(0))
+            if u not in urls:
+                urls.append(u)
+    if not linhas:
+        return None
+    # porta tipica de proxy, ou IP que nao e o do repositorio (porta 80/443) => apt/dnf usa um proxy
+    proxy = any(p not in ("80", "443") for _ip, p in destinos) or any("proxy" in l.lower() for l in linhas)
+    return {"destinos": destinos, "urls": urls[:10], "proxy": proxy, "linhas": linhas[-20:],
+            "apt": any("InRelease" in l or "Release" in l or "W: " in l for l in linhas)}
+
+
 # ============================================================ firewall do cliente (firewalld ou ufw) pelo agente 1.7+
 FW_OPS = {"porta_add": "abrir a porta {porta} na zona {zona}", "porta_del": "fechar a porta {porta} na zona {zona}",
           "servico_add": "permitir o serviço {servico} na zona {zona}", "servico_del": "retirar o serviço {servico} da zona {zona}",
