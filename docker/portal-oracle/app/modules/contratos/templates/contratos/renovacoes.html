@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "contratos/_macros.html" import estado, barra, data with context %}
+{% block title %}Contratos · Renovações{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "contratos/_tabs.html" %}
+<form class="eq-filtros" method="get">
+  <select name="ano" aria-label="Ano"><option value="todos">Todos os anos</option>
+    {% for a in range(ano_atual - 4, ano_atual + 5) %}<option {{ 'selected' if f.ano == a|string }}>{{ a }}</option>{% endfor %}</select>
+  <select name="u" aria-label="Unidade"><option value="">{{ 'Todas as unidades' if admin else 'Todas as minhas unidades' }}</option>
+    {% for x in unidades %}<option value="{{ x.id }}" {{ 'selected' if f.unidade == x.id }}>{{ x.caminho }}</option>{% endfor %}</select>
+  <select name="estado" aria-label="Estado"><option value="">Todos os estados</option>
+    {% for k, v in ESTADOS.items() %}<option value="{{ k }}" {{ 'selected' if f.estado == k }}>{{ v }}</option>{% endfor %}</select>
+  <select name="procedimento" aria-label="Procedimento"><option value="">Todos os procedimentos</option>
+    {% for p in procedimentos %}<option value="{{ p.chave }}" {{ 'selected' if f.procedimento == p.chave }}>{{ p.nome }}</option>{% endfor %}</select>
+  <button class="btn">Filtrar</button>
+</form>
+{% if not rs %}<p class="muted">Sem renovações com estes filtros. As renovações criam-se na página de cada contrato.</p>{% else %}
+<table class="table eq-tab">
+  <thead><tr><th>Contrato</th><th>Ano</th><th>Período</th><th>NPD</th><th>Procedimento</th><th class="num">Sem IVA</th><th class="num">Com IVA</th><th>Estado</th><th>Progresso</th><th>Passo atual</th></tr></thead>
+  <tbody>{% for r in rs %}
+  <tr class="{{ 'eq-fim' if r.estado == 'cancelada' }}{{ ' eq-atras' if r.atrasado }}" onclick="location='{{ url_for('contratos.renovacao', rid=r.id) }}'">
+    <td><b>{{ r.contrato }}</b><br><small class="muted">{{ r.empresa or '' }}{{ ' · ' ~ r.unidade if r.unidade }}</small></td>
+    <td>{{ r.ano }}</td><td><small>{{ data(r.data_inicio) }} a {{ data(r.data_fim) }}</small></td><td translate="no">{{ r.npd or '—' }}</td>
+    <td><small>{{ r.procedimento_txt }}</small></td><td class="num">{{ r.valor_sem_iva|eur }}</td><td class="num">{{ r.valor_com_iva|eur }}</td>
+    <td>{{ estado(r.estado) }}</td><td>{{ barra(r.progresso, r.estado == 'concluida') }}</td>
+    <td><small>{{ r.passo_atual or '—' }}{% if r.passo_prazo %}<br><span class="{{ 'c-bad' if r.atrasado else 'muted' }}">prazo {{ data(r.passo_prazo) }}</span>{% endif %}</small></td></tr>{% endfor %}
+  </tbody>
+  <tfoot><tr><th colspan="5">{{ rs|length }} renovação(ões)</th><th class="num">{{ (rs|rejectattr('estado', 'eq', 'cancelada')|map(attribute='valor_sem_iva')|select|sum)|eur }}</th>
+    <th class="num">{{ (rs|rejectattr('estado', 'eq', 'cancelada')|map(attribute='valor_com_iva')|select|sum)|eur }}</th><th colspan="3"></th></tr></tfoot>
+</table>{% endif %}
+</div>
+{% endblock %}

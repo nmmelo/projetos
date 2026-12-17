@@ -16,7 +16,9 @@ TABLES = ("settings", "oracle_dbs", "profiles", "users", "jobs", "backups", "sys
           "notification_rules", "notifications", "email_queue", "traducoes", "agendamentos",
           "agendamento_execucoes", "oracle_utilizadores", "clientes", "cliente_regras", "cliente_alarmes",
           "git_repos", "eq_equipas", "eq_membros", "eq_prioridades", "eq_estados", "eq_tarefas", "eq_participantes",
-          "eq_fases", "eq_historico", "cert_certificados", "cert_endpoints", "cliente_agendados")
+          "eq_fases", "eq_historico", "cert_certificados", "cert_endpoints", "cliente_agendados",
+          "ct_unidades", "ct_entidades", "ct_contratos", "ct_renovacoes", "ct_passos", "ct_historico", "ct_fluxos",
+          "ct_parametros", "ct_param_hist", "ct_procedimentos", "ct_links", "ct_fontes", "ct_novidades")
 
 # Definicoes volateis (escritas pelo agente a cada poucos segundos): fora dos backups
 VOLATEIS = ("agente_estado", "sistema_metricas", "smtp_estado", "regras_iniciais", "regras_iniciais_2", "i18n_rev")
@@ -558,6 +560,187 @@ _SCHEMA = [
         size_bytes INTEGER,
         origin VARCHAR(20),
         note VARCHAR(255)
+    ){SUFFIX}""",
+    # ---------------------------------------------------------------- modulo Contratos (app/contratos.py)
+    """CREATE TABLE IF NOT EXISTS ct_unidades (
+        id {ID},
+        nome VARCHAR(150) NOT NULL,
+        sigla VARCHAR(30),
+        tipo VARCHAR(20) NOT NULL DEFAULT 'seccao',
+        pai_id INTEGER,
+        equipa_id INTEGER,
+        membros TEXT,
+        cor VARCHAR(9),
+        ordem INTEGER NOT NULL DEFAULT 0
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS ct_entidades (
+        id {ID},
+        nome VARCHAR(200) NOT NULL,
+        tipo VARCHAR(10) NOT NULL DEFAULT 'empresa',
+        nif VARCHAR(20),
+        codigo_sig VARCHAR(40),
+        morada VARCHAR(300),
+        telefone VARCHAR(40),
+        email VARCHAR(255),
+        website VARCHAR(255),
+        contactos TEXT,
+        notas TEXT,
+        criado_em VARCHAR(19),
+        criado_por VARCHAR(64)
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS ct_contratos (
+        id {ID},
+        titulo VARCHAR(200) NOT NULL,
+        descricao TEXT,
+        objeto VARCHAR(12),
+        empresa_id INTEGER,
+        parceiro_id INTEGER,
+        unidade_id INTEGER,
+        responsavel VARCHAR(64),
+        gestor VARCHAR(64),
+        validade_meses INTEGER NOT NULL DEFAULT 12,
+        ref_inicio VARCHAR(5),
+        ref_fim VARCHAR(5),
+        ambito VARCHAR(12) NOT NULL DEFAULT 'nacional',
+        pagamento VARCHAR(12) NOT NULL DEFAULT 'anual',
+        procedimento VARCHAR(30),
+        fluxo_id INTEGER,
+        estado VARCHAR(12) NOT NULL DEFAULT 'ativo',
+        notas TEXT,
+        criado_em VARCHAR(19),
+        criado_por VARCHAR(64),
+        atualizado_em VARCHAR(19)
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS ct_renovacoes (
+        id {ID},
+        contrato_id INTEGER NOT NULL,
+        ano INTEGER NOT NULL,
+        data_inicio VARCHAR(10),
+        data_fim VARCHAR(10),
+        parceiro_id INTEGER,
+        npd VARCHAR(40),
+        procedimento VARCHAR(30),
+        valor_sem_iva DECIMAL(14,2),
+        taxa_iva DECIMAL(5,2),
+        valor_iva DECIMAL(14,2),
+        valor_com_iva DECIMAL(14,2),
+        encargos TEXT,
+        fluxo_id INTEGER,
+        estado VARCHAR(12) NOT NULL DEFAULT 'por_iniciar',
+        notas TEXT,
+        criado_em VARCHAR(19),
+        criado_por VARCHAR(64),
+        atualizado_em VARCHAR(19),
+        concluida_em VARCHAR(19)
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS ct_passos (
+        id {ID},
+        renovacao_id INTEGER NOT NULL,
+        ordem INTEGER NOT NULL DEFAULT 0,
+        chave VARCHAR(40),
+        nome VARCHAR(200) NOT NULL,
+        descricao TEXT,
+        base_legal VARCHAR(300),
+        condicao TEXT,
+        aplicavel INTEGER NOT NULL DEFAULT 1,
+        motivo VARCHAR(300),
+        manual INTEGER NOT NULL DEFAULT 0,
+        estado VARCHAR(12) NOT NULL DEFAULT 'pendente',
+        prazo_dias INTEGER,
+        prazo VARCHAR(10),
+        feito_em VARCHAR(19),
+        feito_por VARCHAR(64),
+        notas TEXT,
+        documento VARCHAR(500)
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS ct_historico (
+        id {ID},
+        contrato_id INTEGER,
+        renovacao_id INTEGER,
+        quando VARCHAR(19) NOT NULL,
+        por VARCHAR(64),
+        texto TEXT
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS ct_fluxos (
+        id {ID},
+        nome VARCHAR(150) NOT NULL,
+        descricao VARCHAR(500),
+        definicao {LONGTEXT},
+        padrao INTEGER NOT NULL DEFAULT 0,
+        ativo INTEGER NOT NULL DEFAULT 1,
+        atualizado_em VARCHAR(19),
+        atualizado_por VARCHAR(64)
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS ct_parametros (
+        id {ID},
+        chave VARCHAR(40) NOT NULL UNIQUE,
+        nome VARCHAR(200) NOT NULL,
+        valor VARCHAR(60),
+        unidade VARCHAR(10),
+        base_legal VARCHAR(300),
+        vigente_desde VARCHAR(10),
+        notas TEXT,
+        atualizado_em VARCHAR(19),
+        atualizado_por VARCHAR(64)
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS ct_param_hist (
+        id {ID},
+        chave VARCHAR(40) NOT NULL,
+        valor_antigo VARCHAR(60),
+        valor_novo VARCHAR(60),
+        base_legal VARCHAR(300),
+        vigente_desde VARCHAR(10),
+        quando VARCHAR(19),
+        por VARCHAR(64)
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS ct_procedimentos (
+        id {ID},
+        chave VARCHAR(30) NOT NULL UNIQUE,
+        nome VARCHAR(150) NOT NULL,
+        base_legal VARCHAR(300),
+        limite_param VARCHAR(40),
+        min_convidados INTEGER NOT NULL DEFAULT 0,
+        sugerir INTEGER NOT NULL DEFAULT 1,
+        ordem INTEGER NOT NULL DEFAULT 0,
+        ativo INTEGER NOT NULL DEFAULT 1
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS ct_links (
+        id {ID},
+        titulo VARCHAR(200) NOT NULL,
+        url VARCHAR(500),
+        categoria VARCHAR(60),
+        descricao VARCHAR(500),
+        ordem INTEGER NOT NULL DEFAULT 0
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS ct_fontes (
+        id {ID},
+        nome VARCHAR(150) NOT NULL,
+        url VARCHAR(500) NOT NULL,
+        tipo VARCHAR(10) NOT NULL DEFAULT 'rss',
+        filtro VARCHAR(500),
+        ativo INTEGER NOT NULL DEFAULT 1,
+        assinatura VARCHAR(64),
+        vistos {LONGTEXT},
+        verificado_em VARCHAR(19),
+        erro VARCHAR(500)
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS ct_novidades (
+        id {ID},
+        fonte_id INTEGER,
+        titulo VARCHAR(500) NOT NULL,
+        link VARCHAR(500),
+        publicado VARCHAR(10),
+        resumo TEXT,
+        criado_em VARCHAR(19),
+        criado_por VARCHAR(64)
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS ct_alertas (
+        id {ID},
+        renovacao_id INTEGER,
+        contrato_id INTEGER,
+        tipo VARCHAR(20) NOT NULL,
+        marco VARCHAR(40),
+        enviado_em VARCHAR(19)
     ){SUFFIX}""",
 ]
 

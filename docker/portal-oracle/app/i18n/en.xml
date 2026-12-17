@@ -11406,4 +11406,244 @@
     <origem>Se o proxy responde e deixa passar (407 = pede autenticação)</origem>
     <traducao>Whether the proxy answers and lets traffic through (407 = needs authentication)</traducao>
   </texto>
+  <texto>
+    <origem>Contratos</origem>
+    <traducao>Contracts</traducao>
+  </texto>
+  <texto>
+    <origem>Renovações</origem>
+    <traducao>Renewals</traducao>
+  </texto>
+  <texto>
+    <origem>Calendário</origem>
+    <traducao>Calendar</traducao>
+  </texto>
+  <texto>
+    <origem>Empresas e parceiros</origem>
+    <traducao>Companies and partners</traducao>
+  </texto>
+  <texto>
+    <origem>Legislação</origem>
+    <traducao>Legislation</traducao>
+  </texto>
+  <texto>
+    <origem>+ Novo contrato</origem>
+    <traducao>+ New contract</traducao>
+  </texto>
+  <texto>
+    <origem>Contratos ativos</origem>
+    <traducao>Active contracts</traducao>
+  </texto>
+  <texto>
+    <origem>Iniciadas (em curso)</origem>
+    <traducao>Started (in progress)</traducao>
+  </texto>
+  <texto>
+    <origem>A expirar / expirados</origem>
+    <traducao>Expiring / expired</traducao>
+  </texto>
+  <texto>
+    <origem>Passos atrasados</origem>
+    <traducao>Overdue steps</traducao>
+  </texto>
+  <texto>
+    <origem>Novidades da legislação</origem>
+    <traducao>Legislation news</traducao>
+  </texto>
+  <texto>
+    <origem>Processos em aberto</origem>
+    <traducao>Open processes</traducao>
+  </texto>
+  <texto>
+    <origem>Passo atual</origem>
+    <traducao>Current step</traducao>
+  </texto>
+  <texto>
+    <origem>Fim da validade</origem>
+    <traducao>End of validity</traducao>
+  </texto>
+  <texto>
+    <origem>Valor s/ IVA</origem>
+    <traducao>Value excl. VAT</traducao>
+  </texto>
+  <texto>
+    <origem>Valor sem IVA (€)</origem>
+    <traducao>Value excl. VAT (€)</traducao>
+  </texto>
+  <texto>
+    <origem>Valor com IVA (€)</origem>
+    <traducao>Value incl. VAT (€)</traducao>
+  </texto>
+  <texto>
+    <origem>Procedimento</origem>
+    <traducao>Procedure</traducao>
+  </texto>
+  <texto>
+    <origem>Dados</origem>
+    <traducao>Details</traducao>
+  </texto>
+  <texto>
+    <origem>Regras em vigor</origem>
+    <traducao>Rules in force</traducao>
+  </texto>
+  <texto>
+    <origem>Histórico</origem>
+    <traducao>History</traducao>
+  </texto>
+  <texto>
+    <origem>Nova renovação</origem>
+    <traducao>New renewal</traducao>
+  </texto>
+  <texto>
+    <origem>+ Nova renovação</origem>
+    <traducao>+ New renewal</traducao>
+  </texto>
+  <texto>
+    <origem>Novo contrato</origem>
+    <traducao>New contract</traducao>
+  </texto>
+  <texto>
+    <origem>Editar contrato</origem>
+    <traducao>Edit contract</traducao>
+  </texto>
+  <texto>
+    <origem>Gestor do contrato</origem>
+    <traducao>Contract manager</traducao>
+  </texto>
+  <texto>
+    <origem>Validade</origem>
+    <traducao>Validity</traducao>
+  </texto>
+  <texto>
+    <origem>Âmbito</origem>
+    <traducao>Scope</traducao>
+  </texto>
+  <texto>
+    <origem>Pagamento</origem>
+    <traducao>Payment</traducao>
+  </texto>
+  <texto>
+    <origem>Nacional</origem>
+    <traducao>National</traducao>
+  </texto>
+  <texto>
+    <origem>Europeu (UE)</origem>
+    <traducao>European (EU)</traducao>
+  </texto>
+  <texto>
+    <origem>Extracomunitário</origem>
+    <traducao>Non-EU</traducao>
+  </texto>
+  <texto>
+    <origem>Por iniciar</origem>
+    <traducao>Not started</traducao>
+  </texto>
+  <texto>
+    <origem>Cancelada</origem>
+    <traducao>Cancelled</traducao>
+  </texto>
+  <texto>
+    <origem>Não se aplica</origem>
+    <traducao>Not applicable</traducao>
+  </texto>
+  <texto>
+    <origem>✓ Feito</origem>
+    <traducao>✓ Done</traducao>
+  </texto>
+  <texto>
+    <origem>⊘ Dispensar</origem>
+    <traducao>⊘ Waive</traducao>
+  </texto>
+  <texto>
+    <origem>▶ Iniciar</origem>
+    <traducao>▶ Start</traducao>
+  </texto>
+  <texto>
+    <origem>↺ Reabrir</origem>
+    <traducao>↺ Reopen</traducao>
+  </texto>
+  <texto>
+    <origem>＋ Aplicar mesmo assim</origem>
+    <traducao>＋ Apply anyway</traducao>
+  </texto>
+  <texto>
+    <origem>Regras de negócio e alertas</origem>
+    <traducao>Business rules and alerts</traducao>
+  </texto>
+  <texto>
+    <origem>Fluxos de renovação</origem>
+    <traducao>Renewal workflows</traducao>
+  </texto>
+  <texto>
+    <origem>Organização</origem>
+    <traducao>Organisation</traducao>
+  </texto>
+  <texto>
+    <origem>Regras de negócio (parâmetros)</origem>
+    <traducao>Business rules (parameters)</traducao>
+  </texto>
+  <texto>
+    <origem>Procedimentos</origem>
+    <traducao>Procedures</traducao>
+  </texto>
+  <texto>
+    <origem>Alertas</origem>
+    <traducao>Alerts</traducao>
+  </texto>
+  <texto>
+    <origem>Diagrama</origem>
+    <traducao>Diagram</traducao>
+  </texto>
+  <texto>
+    <origem>Testar o fluxo</origem>
+    <traducao>Test the workflow</traducao>
+  </texto>
+  <texto>
+    <origem>Passos que se aplicam</origem>
+    <traducao>Applicable steps</traducao>
+  </texto>
+  <texto>
+    <origem>Novidades</origem>
+    <traducao>News</traducao>
+  </texto>
+  <texto>
+    <origem>Links</origem>
+    <traducao>Links</traducao>
+  </texto>
+  <texto>
+    <origem>Fontes vigiadas</origem>
+    <traducao>Watched sources</traducao>
+  </texto>
+  <texto>
+    <origem>⟳ Verificar agora</origem>
+    <traducao>⟳ Check now</traducao>
+  </texto>
+  <texto>
+    <origem>Repartição</origem>
+    <traducao>Division</traducao>
+  </texto>
+  <texto>
+    <origem>Secção</origem>
+    <traducao>Section</traducao>
+  </texto>
+  <texto>
+    <origem>+ Unidade de topo</origem>
+    <traducao>+ Top-level unit</traducao>
+  </texto>
+  <texto>
+    <origem>Unidade</origem>
+    <traducao>Unit</traducao>
+  </texto>
+  <texto>
+    <origem>Ajuste direto</origem>
+    <traducao>Direct award</traducao>
+  </texto>
+  <texto>
+    <origem>Consulta prévia</origem>
+    <traducao>Prior consultation</traducao>
+  </texto>
+  <texto>
+    <origem>Concurso público</origem>
+    <traducao>Public tender</traducao>
+  </texto>
 </lingua>

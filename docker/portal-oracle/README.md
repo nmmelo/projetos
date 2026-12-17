@@ -929,6 +929,47 @@ Permissões: acesso ao módulo (ver, ferramentas, exportar sem chave), `certific
 
 ---
 
+## Contratos
+
+Módulo **Contratos** (desligado por omissão: Configuração → Módulos). Gestão dos contratos e das suas renovações, com o processo de cada renovação guiado por fluxos configuráveis baseados no CCP.
+
+| Conceito | O que tem |
+|---|---|
+| Contrato | Criado **uma vez**: título, descrição, objeto (serviços, bens, empreitada), **empresa** (quem vende / fabrica) e **parceiro** opcional, validade (1 ano, 3 anos ou outra, em meses), datas de referência **sem ano** (ex. 1/1 a 31/12), pagamento (anual, pago no 1.º ano, plurianual), âmbito (nacional, europeu, extracomunitário: estes dois sem IVA), unidade, **responsável** (trata do processo, pede cotações) e **gestor do contrato** (assina), fluxo e procedimento habituais. |
+| Renovação | Uma por período (ano): datas calculadas pelas de referência e pela validade, **NPD** (criado todos os anos, registado no passo FPP), parceiro desta renovação, valor sem IVA e **valor com IVA calculado** (taxa e arredondamento nos parâmetros; é uma sugestão, pode ser corrigido), encargos por ano (plurianual), procedimento (**sugerido pelo valor**) e os passos do fluxo. Avisa do art. 113.º (adjudicações por ajuste direto / consulta prévia à mesma empresa no ano e nos 2 anteriores). |
+| Empresa / parceiro | Nome, NIF, **código SIG**, telefone, email, morada, site e os responsáveis / contactos (nome, função, telefone, email). |
+| Organização | Organigrama: Direção → Repartição → Secção (ou outra), cada uma com uma equipa do módulo Tarefas e/ou utilizadores do portal ou do AD. Quem está numa unidade vê os contratos dela e das que dependem dela (ex. quem está na RTI vê os da SABDSA). |
+
+| Aba | O que tem |
+|---|---|
+| Home | Contadores (contratos ativos, renovações do ano por iniciar / em curso / concluídas, a expirar, passos atrasados, valor do ano), **avisos**, processos em aberto (passo atual, prazo, progresso), renovações por unidade e por procedimento e as novidades da legislação. Filtro por unidade e ano. |
+| Contratos | Lista (procura por título, empresa, NPD; filtros por unidade, empresa, estado) e a ficha do contrato com as renovações, contactos e histórico. |
+| Renovações | Todas as renovações (ano, unidade, estado, procedimento) com totais. A página da renovação mostra o **processo** como uma linha de passos: feito ✓, atual, não aplicável (com o motivo, ex. "Não se verifica: valor sem IVA ≥ limiar_arte (75 000 €)"), atrasado; ações Iniciar, Feito (no FPP pede o NPD), Dispensar, Aplicar mesmo assim, editar prazo / documento / notas, acrescentar um passo só nesta renovação. |
+| Calendário | Ano inteiro: uma linha por contrato com a barra de cada renovação (cor do estado) e os prazos dos passos (◆); linha de hoje. |
+| Empresas e parceiros | Lista e ficha com os contratos de cada uma. |
+| Legislação | Novidades (registadas à mão ou lidas das **fontes vigiadas**: feeds RSS/Atom filtrados por palavras-chave, ou páginas que avisam quando mudam) e os links (CCP, Diário da República, Portal BASE, ARTE, eAvalia…). |
+| Definições | **Regras de negócio**: parâmetros com chave, valor, base legal, data de início de vigência e **histórico** (ex. parecer prévio da ARTE a partir de 75 000 €, antes 20 000 €; jurista a partir de 130 000 €; ajuste direto abaixo de 75 000 € e consulta prévia abaixo de 130 000 € desde o DL 177/2026). **Procedimentos** (limite = parâmetro, mínimo de convidados, se entra na sugestão). **Alertas**. **Fluxos de renovação** (editor em diagrama). **Organização**. |
+
+**Fluxos (editor em diagrama).** Cada fluxo é uma sequência de passos; um passo pode ter uma **condição** (◆) com regras sobre o valor sem IVA, a duração, o procedimento, o âmbito, o objeto, o pagamento ou o parceiro, comparadas com um valor ou com um **parâmetro** (ex. `valor_sem_iva ≥ limiar_arte`), todas (e) ou qualquer (ou). No diagrama: clicar num passo para o editar, arrastar para mudar a ordem, ＋ entre passos para inserir, biblioteca de passos do CCP (cotação, parecer da ARTE, jurista, FPP/NPD, início de procedimento, Consulta AQ, convites, adjudicação, habilitação, contrato escrito, Portal BASE, visto do Tribunal de Contas, fatura) e **Testar** com um caso (valor, procedimento…) que mostra os passos que se aplicam. Vêm dois fluxos: "Aquisição TIC (CCP completo)" e "Simples (pelo valor)"; pode criar fluxos específicos para um contrato. Quando os valores de uma renovação mudam, os passos ainda pendentes são reavaliados (os feitos e os alterados à mão mantêm-se).
+
+**Alertas** (tarefa "Avisos dos contratos", 08:15, Configuração → Agendamento): nos marcos definidos (180, 90, 60 e 30 dias antes do fim da validade, por omissão) enquanto a renovação seguinte não estiver concluída, quando a validade termina sem renovação e quando um passo passa o prazo. Vai para o sininho e por email (SMTP) do responsável, do gestor, dos elementos da unidade e dos emails da área de alerta, conforme as Definições; um aviso por marco. Gera também o evento *Contrato a expirar, expirado ou passo atrasado* para as regras de SMTP → Regras / Notificações. A tarefa "Novidades da legislação" (09:00) lê as fontes e gera o evento *Novidade na legislação* (sininho de quem tem o módulo).
+
+Os limiares iniciais seguem o DL 177/2026 (em vigor a 1 de outubro de 2026); confirme-os e atualize-os em Definições sempre que a lei mudar.
+
+Permissões: acesso ao módulo (ver os contratos das suas unidades e os de que é responsável ou gestor; comentar), `contratos.gerir` (criar e editar contratos, renovações, passos e empresas nas suas unidades), `contratos.admin` (administrador do módulo: todos os contratos e as Definições).
+
+![Contratos - home](docs/contratos-home.png)
+
+| Renovação (processo) | Fluxo (editor) |
+|---|---|
+| ![Contratos - renovação](docs/contratos-renovacao.png) | ![Contratos - fluxo](docs/contratos-fluxo.png) |
+
+| Calendário | Organização |
+|---|---|
+| ![Contratos - calendário](docs/contratos-calendario.png) | ![Contratos - organização](docs/contratos-organizacao.png) |
+
+---
+
 ## Configuração → Agendamento → Eventos
 
 A página de Agendamento tem duas abas: **Geral** (estado, últimas execuções e as tarefas de cada módulo, como antes) e **Eventos**: todas as execuções das tarefas com filtros por tarefa, estado (sucesso, aviso, erro, a correr), período (24 h, 7, 30, 90 dias, todos) e texto; totais por estado, duração, origem (agendamento ou manual, com o utilizador) e a mensagem completa (expandir). Atualização automática como na Home.

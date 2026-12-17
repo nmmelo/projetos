@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% from "contratos/_macros.html" import estado, barra, data with context %}
+{% block title %}{{ c.titulo }} · Renovação {{ r.ano }}{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "contratos/_tabs.html" %}
+<div class="ct-head">
+  <div><h2><a href="{{ url_for('contratos.contrato', cid=c.id) }}">{{ c.titulo }}</a> · Renovação {{ r.ano }} {{ estado(r.estado) }}</h2>
+    <p class="muted">{{ data(r.data_inicio) }} a {{ data(r.data_fim) }} · {{ c.empresa or 'sem empresa' }}{{ ' · parceiro ' ~ (r.parceiro or c.parceiro) if (r.parceiro or c.parceiro) }} · {{ r.fluxo or 'sem fluxo' }}</p></div>
+  {% if pode %}<div class="buttons"><a class="btn" href="{{ url_for('contratos.renovacao_form', rid=r.id) }}">✎ Editar</a>
+    {% if r.estado == 'cancelada' %}<button class="btn" data-acao="reativar">Reativar</button>{% else %}<button class="btn danger" data-acao="cancelar">Cancelar renovação</button>{% endif %}</div>{% endif %}
+</div>
+{% if sug and r.procedimento and sug.chave != r.procedimento and proc and proc.sugerir and (proc.ordem or 0) < (sug.ordem or 0) %}
+<div class="flash error">Pelo valor ({{ r.valor_sem_iva|eur }}) o procedimento sugerido é <b>{{ sug.nome }}</b> ({{ sug.motivo }}), mais exigente do que o escolhido ({{ r.procedimento_txt }}).</div>{% endif %}
+{% if acum.n %}<div class="flash warn">Art. 113.º do CCP: {{ acum.n }} adjudicação(ões) por ajuste direto / consulta prévia à mesma empresa em {{ r.ano - 2 }}–{{ r.ano }}, total {{ acum.total|eur }} sem IVA.</div>{% endif %}
+
+<div class="ct-ren">
+  <section class="card">
+    <div class="ct-fluxo-h"><h2>Processo</h2>{{ barra(r.progresso, r.estado == 'concluida') }} <small class="muted">{{ r.n_feitos }}/{{ r.n_passos }} passos</small></div>
+    {% if not r.passos %}<p class="muted">Sem passos (renovação sem fluxo).</p>{% endif %}
+    <ol class="ct-passos">
+    {% for p in r.passos %}
+      {% set atual = r.passo_atual and r.passo_atual.id == p.id %}
+      <li class="ct-passo {{ p.estado }}{{ ' nao' if not p.aplicavel }}{{ ' atual' if atual }}{{ ' atras' if p.atrasado }}" id="p{{ p.id }}">
+        <div class="ct-no">{% if p.estado == 'feito' %}✓{% elif p.estado == 'dispensado' or not p.aplicavel %}↷{% else %}{{ loop.index }}{% endif %}</div>
+        <div class="ct-passo-c">
+          <div class="ct-passo-t"><b>{{ p.nome }}</b>
+            {% if not p.aplicavel %}<span class="eq-chip" style="--c:#9ca3af">Não se aplica</span>{% else %}{{ estado(p.estado) }}{% endif %}
+            {% if p.cond %}<span class="tag" title="Passo com condições">◆ condicional</span>{% endif %}
+            {% if p.notas == 'npd' %}<span class="tag">NPD</span>{% endif %}</div>
+          {% if p.descricao %}<div class="small">{{ p.descricao }}</div>{% endif %}
+          {% if p.motivo %}<div class="small muted">{{ p.motivo }}</div>{% endif %}
+          <div class="small muted">
+            {% if p.base_legal %}§ {{ p.base_legal }} {% endif %}
+            {% if p.prazo %}<span class="{{ 'c-bad' if p.atrasado }}">· prazo {{ data(p.prazo) }}</span>{% elif p.prazo_dias %}· {{ p.prazo_dias }} dias{% endif %}
+            {% if p.feito_em %}· feito {{ p.feito_em[:10] }} por {{ p.feito_por_nome }}{% endif %}
+            {% if p.documento %}· 📎 {% if p.documento.startswith('http') %}<a href="{{ p.documento }}" target="_blank" rel="noopener">{{ p.documento }}</a>{% else %}{{ p.documento }}{% endif %}{% endif %}
+            {% if p.notas and p.notas != 'npd' %}<div class="ct-pre">{{ p.notas }}</div>{% endif %}
+          </div>
+          {% if pode and r.estado != 'cancelada' %}<div class="ct-acoes">
+            {% if p.aplicavel and p.estado in ('pendente', 'em_curso') %}
+              {% if p.estado == 'pendente' %}<button class="btn small" data-p="{{ p.id }}" data-sub="em_curso">▶ Iniciar</button>{% endif %}
+              <button class="btn small primary" data-p="{{ p.id }}" data-sub="feito" data-npd="{{ 1 if p.notas == 'npd' or p.chave == 'fpp' else 0 }}">✓ Feito</button>
+              <button class="btn small" data-p="{{ p.id }}" data-sub="dispensar">⊘ Dispensar</button>
+            {% elif p.estado == 'feito' %}<button class="btn small" data-p="{{ p.id }}" data-sub="reabrir">↺ Reabrir</button>
+            {% elif not p.aplicavel or p.estado == 'dispensado' %}<button class="btn small" data-p="{{ p.id }}" data-sub="aplicar">＋ Aplicar mesmo assim</button>{% endif %}
+            {% if p.manual and p.cond %}<button class="btn small" data-p="{{ p.id }}" data-sub="automatico" title="Voltar a decidir pelas condições">⟲ Automático</button>{% endif %}
+            {% if p.aplicavel and p.estado != 'dispensado' %}<button class="btn small" data-p="{{ p.id }}" data-sub="editar" data-prazo="{{ p.prazo or '' }}" data-doc="{{ p.documento or '' }}" data-notas="{{ p.notas if p.notas and p.notas != 'npd' else '' }}">✎</button>
+            <button class="btn small" data-p="{{ p.id }}" data-sub="novo" title="Acrescentar um passo depois deste">＋ passo</button>{% endif %}
+            {% if p.chave == 'extra' %}<button class="btn small danger" data-p="{{ p.id }}" data-sub="apagar">✕</button>{% endif %}
+          </div>{% endif %}
+        </div>
+      </li>
+    {% endfor %}
+    </ol>
+  </section>
+
+  <div class="stack">
+    <section class="card">
+      <h2>Dados</h2>
+      <table class="kv">
+        <tr><th>NPD</th><td translate="no"><b>{{ r.npd or '—' }}</b></td></tr>
+        <tr><th>Procedimento</th><td>{{ r.procedimento_txt }}{% if proc and proc.base_legal %}<br><small class="muted">{{ proc.base_legal }}</small>{% endif %}
+          {% if proc and proc.min_convidados > 1 %}<br><small>Convidar pelo menos <b>{{ params.get('consulta_min_convidados', proc.min_convidados)|int if proc.chave == 'consulta_previa' else proc.min_convidados }}</b> entidades.</small>{% endif %}</td></tr>
+        {% if sug %}<tr><th>Sugerido pelo valor</th><td>{{ sug.nome }}<br><small class="muted">{{ sug.motivo }}</small></td></tr>{% endif %}
+        <tr><th>Valor sem IVA</th><td>{{ r.valor_sem_iva|eur }}</td></tr>
+        <tr><th>IVA</th><td>{% if r.taxa_iva %}{{ '%g'|format(r.taxa_iva) }}% · {{ r.valor_iva|eur }}{% else %}sem IVA{% endif %}</td></tr>
+        <tr><th>Valor com IVA</th><td><b>{{ r.valor_com_iva|eur }}</b></td></tr>
+        {% if r.encargos %}<tr><th>Encargos</th><td>{% for e in r.encargos %}{{ e.ano }}: {{ e.valor|eur }}<br>{% endfor %}</td></tr>{% endif %}
+        <tr><th>Responsável</th><td>{{ c.responsavel_nome or '—' }}</td></tr>
+        <tr><th>Gestor do contrato</th><td>{{ c.gestor_nome or '—' }}</td></tr>
+        {% if r.notas %}<tr><th>Notas</th><td class="ct-pre">{{ r.notas }}</td></tr>{% endif %}
+      </table>
+    </section>
+    <section class="card">
+      <h2>Regras em vigor</h2>
+      <ul class="small ct-regras">
+        {% for ch, txt in [('limiar_arte', 'Parecer prévio ARTE (eAvalia) a partir de'), ('limiar_jurista', 'Parecer jurídico a partir de')] if params[ch] is number %}
+        <li>{{ txt }} {{ params[ch]|eur(0) }}{% if r.valor_sem_iva is not none %} → <b>{{ 'sim' if r.valor_sem_iva >= params[ch] else 'não' }}</b>{% endif %}</li>{% endfor %}
+        {% if params.limiar_ajuste_direto is number and params.limiar_consulta_previa is number %}<li>Ajuste direto abaixo de {{ params.limiar_ajuste_direto|eur(0) }} · consulta prévia abaixo de {{ params.limiar_consulta_previa|eur(0) }}</li>{% endif %}
+      </ul>
+      {% if user.can('contratos.admin') %}<a class="hint" href="{{ url_for('contratos.definicoes') }}">Alterar as regras (Definições)</a>{% endif %}
+    </section>
+    <section class="card">
+      <h2>Histórico</h2>
+      <div class="ct-coment"><input id="coment" placeholder="Comentário…" maxlength="4000" aria-label="Comentário"><button class="btn" id="btnComent">Comentar</button></div>
+      <ul class="ct-hist">{% for h in r.historico %}<li><small class="muted">{{ h.quando[:16] }} · {{ h.por }}</small> {{ h.texto }}</li>{% endfor %}</ul>
+    </section>
+    {% if pode %}<section class="card"><form method="post" action="{{ url_for('contratos.renovacao_apagar', rid=r.id) }}" onsubmit='return confirm({{ ("Apagar a renovação " ~ r.ano ~ "?")|tojson }})'>
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn danger small">Apagar renovação</button></form></section>{% endif %}
+  </div>
+</div>
+</div>
+
+<dialog class="ct-dlg" id="dlg"><form method="dialog" id="dlgF">
+  <h3 id="dlgT"></h3>
+  <label id="dlgNomeL">Nome do passo <input id="dlgNome" maxlength="200"></label>
+  <label id="dlgNpdL">NPD <input id="dlgNpd" maxlength="40" translate="no" value="{{ r.npd or '' }}"></label>
+  <label id="dlgPrazoL">Prazo <input type="date" id="dlgPrazo"></label>
+  <label id="dlgDocL">Documento (referência ou endereço) <input id="dlgDoc" maxlength="500"></label>
+  <label id="dlgNotasL">Notas <textarea id="dlgNotas" rows="3" maxlength="4000"></textarea></label>
+  <div class="buttons"><button class="btn primary" value="ok">OK</button><button class="btn" value="">Cancelar</button></div>
+</form></dialog>
+<script>
+(() => {
+  'use strict';
+  const API = "{{ url_for('contratos.renovacao_api', rid=r.id) }}", CSRF = document.querySelector('meta[name=csrf]').content;
+  const $ = id => document.getElementById(id);
+  const aviso = m => (window.PortalDialogo ? PortalDialogo.aviso(m) : alert(m));
+  async function enviar(corpo) {
+    const j = await (await fetch(API, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF': CSRF}, body: JSON.stringify(corpo)})).json().catch(() => ({erro: 'erro de comunicação'}));
+    if (!j.ok) return aviso(j.erro || 'Erro');
+    location.reload();
+  }
+  function pedir(titulo, campos, val = {}) {
+    return new Promise(res => {
+      $('dlgT').textContent = titulo;
+      for (const k of ['Nome', 'Npd', 'Prazo', 'Doc', 'Notas']) { $('dlg' + k + 'L').hidden = !campos.includes(k); if (k in val) $('dlg' + k).value = val[k]; }
+      $('dlg').returnValue = '';
+      $('dlg').onclose = () => res($('dlg').returnValue === 'ok' ? {nome: $('dlgNome').value, npd: $('dlgNpd').value, prazo: $('dlgPrazo').value,
+        documento: $('dlgDoc').value, notas: $('dlgNotas').value} : null);
+      $('dlg').showModal();
+    });
+  }
+  document.querySelectorAll('[data-p]').forEach(b => b.onclick = async () => {
+    const id = +b.dataset.p, sub = b.dataset.sub;
+    let d = {};
+    if (sub === 'feito') { d = await pedir('Marcar como feito', b.dataset.npd === '1' ? ['Npd', 'Notas'] : ['Notas'], {Notas: ''}); if (!d) return; }
+    else if (sub === 'dispensar') { d = await pedir('Dispensar o passo (motivo)', ['Notas'], {Notas: ''}); if (!d) return; }
+    else if (sub === 'editar') { d = await pedir('Editar o passo', ['Prazo', 'Doc', 'Notas'], {Prazo: b.dataset.prazo, Doc: b.dataset.doc, Notas: b.dataset.notas}); if (!d) return; }
+    else if (sub === 'novo') { d = await pedir('Novo passo (depois deste)', ['Nome', 'Notas'], {Nome: '', Notas: ''}); if (!d) return; d.depois = id; }
+    else if (sub === 'apagar' && !(await PortalDialogo.confirmar('Apagar este passo?', {perigo: true}))) return;
+    enviar({acao: 'passo', id, sub, ...d});
+  });
+  document.querySelectorAll('[data-acao]').forEach(b => b.onclick = async () => {
+    const a = b.dataset.acao;
+    if (a === 'cancelar') { const d = await pedir('Cancelar a renovação (motivo)', ['Notas'], {Notas: ''}); if (!d) return; return enviar({acao: a, motivo: d.notas}); }
+    enviar({acao: a});
+  });
+  $('btnComent').onclick = () => { const t = $('coment').value.trim(); if (t) enviar({acao: 'comentar', texto: t}); };
+  $('coment').onkeydown = e => { if (e.key === 'Enter') $('btnComent').click(); };
+})();
+</script>
+{% endblock %}

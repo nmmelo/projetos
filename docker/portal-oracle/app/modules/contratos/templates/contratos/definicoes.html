@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% from "contratos/_macros.html" import data with context %}
+{% block title %}Contratos · Definições{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "contratos/_tabs.html" %}
+<section class="card ct-full" id="parametros">
+  <h2>Regras de negócio (parâmetros)</h2>
+  <p class="hint">Limiares e valores usados nas sugestões de procedimento, no IVA e nas condições dos fluxos (pela <b>chave</b>). Quando a lei muda (ex. parecer prévio da ARTE de 20 000 € para 75 000 €), altere aqui o valor, a base legal e a data de início: a alteração fica no histórico e as renovações em curso são reavaliadas na próxima gravação (os passos já feitos não mudam).</p>
+  <table class="table ct-params">
+    <thead><tr><th>Chave</th><th>Descrição</th><th>Valor</th><th>Base legal</th><th>Em vigor desde</th><th>Notas</th><th></th></tr></thead>
+    <tbody>
+    {% for p in parametros %}<tr>
+      <td translate="no"><code>{{ p.chave }}</code><form method="post" id="fp{{ p.id }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="acao" value="parametro"><input type="hidden" name="id" value="{{ p.id }}"></form></td>
+      <td><input form="fp{{ p.id }}" name="nome" value="{{ p.nome }}" required aria-label="Descrição"></td>
+      <td class="ct-nowrap"><input form="fp{{ p.id }}" name="valor" value="{{ p.valor or '' }}" style="width:110px" aria-label="Valor">
+        <input form="fp{{ p.id }}" name="unidade" value="{{ p.unidade or '' }}" style="width:42px" aria-label="Unidade"></td>
+      <td><input form="fp{{ p.id }}" name="base_legal" value="{{ p.base_legal or '' }}" aria-label="Base legal"></td>
+      <td><input form="fp{{ p.id }}" type="date" name="vigente_desde" value="{{ p.vigente_desde or '' }}" aria-label="Em vigor desde"></td>
+      <td><input form="fp{{ p.id }}" name="notas" value="{{ p.notas or '' }}" aria-label="Notas"></td>
+      <td class="actions ct-nowrap"><button form="fp{{ p.id }}" class="btn small">Guardar</button>
+        <form method="post" class="row-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="acao" value="parametro_apagar"><input type="hidden" name="id" value="{{ p.id }}">
+        <button class="btn small danger" onclick='return confirm({{ ("Apagar o parâmetro " ~ p.chave ~ "?")|tojson }})' aria-label="Apagar">✕</button></form></td></tr>{% endfor %}
+    <tr><td><form method="post" id="fpnovo"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="acao" value="parametro"></form>
+        <input form="fpnovo" name="chave" placeholder="nova_chave" required pattern="[a-z][a-z0-9_]{1,39}" style="width:140px" aria-label="Chave"></td>
+      <td><input form="fpnovo" name="nome" placeholder="ex. Visto do Tribunal de Contas a partir de" required aria-label="Descrição"></td>
+      <td class="ct-nowrap"><input form="fpnovo" name="valor" style="width:110px" aria-label="Valor"><input form="fpnovo" name="unidade" value="€" style="width:42px" aria-label="Unidade"></td>
+      <td><input form="fpnovo" name="base_legal" aria-label="Base legal"></td><td><input form="fpnovo" type="date" name="vigente_desde" aria-label="Em vigor desde"></td>
+      <td><input form="fpnovo" name="notas" aria-label="Notas"></td><td><button form="fpnovo" class="btn small primary">+ Criar</button></td></tr>
+    </tbody></table>
+  <details class="ct-det"><summary>Histórico das alterações ({{ hist|length }})</summary>
+    <table class="table"><thead><tr><th>Quando</th><th>Chave</th><th>Antes</th><th>Depois</th><th>Base legal</th><th>Em vigor desde</th><th>Por</th></tr></thead>
+    <tbody>{% for h in hist %}<tr><td><small>{{ h.quando[:16] }}</small></td><td><code>{{ h.chave }}</code></td><td>{{ h.valor_antigo or '—' }}</td><td><b>{{ h.valor_novo or '—' }}</b></td>
+      <td><small>{{ h.base_legal or '' }}</small></td><td>{{ data(h.vigente_desde) if h.vigente_desde else '—' }}</td><td><small>{{ h.por }}</small></td></tr>{% endfor %}</tbody></table></details>
+</section>
+
+<section class="card ct-full" id="procedimentos">
+  <h2>Procedimentos</h2>
+  <p class="hint">A sugestão pelo valor escolhe, pela ordem, o primeiro procedimento com "sugerir" cujo limite (parâmetro) admite o valor sem IVA; sem limite = qualquer valor. Nas empreitadas usam-se <code>limiar_ad_empreitada</code> e <code>limiar_cp_empreitada</code>. "Convidados" é o mínimo de entidades a convidar.</p>
+  <table class="table">
+    <thead><tr><th>Ordem</th><th>Chave</th><th>Nome</th><th>Base legal</th><th>Limite (parâmetro)</th><th>Convidados</th><th>Sugerir</th><th>Ativo</th><th></th></tr></thead>
+    <tbody>
+    {% for p in procedimentos %}<tr>
+      <td><form method="post" id="fr{{ p.id }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="acao" value="procedimento"><input type="hidden" name="id" value="{{ p.id }}"></form>
+        <input form="fr{{ p.id }}" type="number" name="ordem" value="{{ p.ordem }}" style="width:64px" aria-label="Ordem"></td>
+      <td translate="no"><code>{{ p.chave }}</code></td>
+      <td><input form="fr{{ p.id }}" name="nome" value="{{ p.nome }}" required aria-label="Nome"></td>
+      <td><input form="fr{{ p.id }}" name="base_legal" value="{{ p.base_legal or '' }}" aria-label="Base legal"></td>
+      <td><select form="fr{{ p.id }}" name="limite_param" aria-label="Limite"><option value="">— sem limite —</option>
+        {% for x in parametros %}<option value="{{ x.chave }}" {{ 'selected' if p.limite_param == x.chave }}>{{ x.chave }} ({{ x.valor }})</option>{% endfor %}</select></td>
+      <td><input form="fr{{ p.id }}" type="number" name="min_convidados" value="{{ p.min_convidados }}" min="0" max="99" style="width:64px" aria-label="Convidados"></td>
+      <td><input form="fr{{ p.id }}" type="checkbox" name="sugerir" value="1" {{ 'checked' if p.sugerir }} aria-label="Sugerir"></td>
+      <td><input form="fr{{ p.id }}" type="checkbox" name="ativo" value="1" {{ 'checked' if p.ativo }} aria-label="Ativo"></td>
+      <td><button form="fr{{ p.id }}" class="btn small">Guardar</button></td></tr>{% endfor %}
+    <tr><td><form method="post" id="frnovo"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="acao" value="procedimento"><input type="hidden" name="ativo" value="1"></form>
+        <input form="frnovo" type="number" name="ordem" value="90" style="width:64px" aria-label="Ordem"></td>
+      <td><input form="frnovo" name="chave" required pattern="[a-z][a-z0-9_]{1,39}" placeholder="chave" style="width:120px" aria-label="Chave"></td>
+      <td><input form="frnovo" name="nome" required placeholder="Novo procedimento" aria-label="Nome"></td>
+      <td><input form="frnovo" name="base_legal" aria-label="Base legal"></td>
+      <td><select form="frnovo" name="limite_param" aria-label="Limite"><option value="">— sem limite —</option>{% for x in parametros %}<option value="{{ x.chave }}">{{ x.chave }}</option>{% endfor %}</select></td>
+      <td><input form="frnovo" type="number" name="min_convidados" value="0" min="0" max="99" style="width:64px" aria-label="Convidados"></td>
+      <td><input form="frnovo" type="checkbox" name="sugerir" value="1" aria-label="Sugerir"></td><td></td>
+      <td><button form="frnovo" class="btn small primary">+ Criar</button></td></tr>
+    </tbody></table>
+</section>
+
+<section class="card" id="alertas">
+  <h2>Alertas</h2>
+  {% if not smtp %}<div class="flash warn">O envio de email está desligado (módulo SMTP inativo ou envio desligado): só as notificações no portal.</div>{% endif %}
+  <form method="post" class="stack"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="acao" value="alertas">
+    <label>Avisar quando faltarem (dias antes do fim da validade) <input name="dias" value="{{ alertas.dias|join(', ') }}" placeholder="180, 90, 60, 30">
+      <span class="hint">Um aviso em cada marco, enquanto a renovação seguinte não estiver concluída; e outro quando a validade termina sem renovação.</span></label>
+    <fieldset><legend>Quem recebe</legend>
+      <label class="inline"><input type="checkbox" name="responsavel" value="1" {{ 'checked' if alertas.responsavel }}> Responsável do contrato</label>
+      <label class="inline"><input type="checkbox" name="gestor" value="1" {{ 'checked' if alertas.gestor }}> Gestor do contrato</label>
+      <label class="inline"><input type="checkbox" name="unidade" value="1" {{ 'checked' if alertas.unidade }}> Todos os elementos da unidade</label></fieldset>
+    <label>Outros emails (área de alerta) <input name="emails" value="{{ alertas.emails }}" placeholder="ex. contratos@exemplo.pt, chefe@exemplo.pt"></label>
+    <fieldset><legend>Como</legend>
+      <label class="inline"><input type="checkbox" name="portal" value="1" {{ 'checked' if alertas.portal }}> Notificação no portal (sininho)</label>
+      <label class="inline"><input type="checkbox" name="email" value="1" {{ 'checked' if alertas.email }}> Email</label>
+      <label class="inline"><input type="checkbox" name="atrasados" value="1" {{ 'checked' if alertas.atrasados }}> Avisar também passos com o prazo ultrapassado</label></fieldset>
+    <div class="buttons"><button class="btn primary">Guardar</button></div>
+  </form>
+  <p class="hint">Tarefa "Avisos dos contratos": {% if agenda %}<b>{{ 'ligada' if agenda.ativo else 'desligada' }}</b>, {{ agenda.hora }}{% endif %}
+    {% if user.can_config %}· <a href="{{ url_for('portal.cfg_tarefa', tid='contratos.alertas') }}">Agendamento</a>{% endif %}.
+    Também gera o evento "Contrato a expirar, expirado ou passo atrasado" para as regras de SMTP → Regras / Notificações.</p>
+</section>
+</div>
+{% endblock %}

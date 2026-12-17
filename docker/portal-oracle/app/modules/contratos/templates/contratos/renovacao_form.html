@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}{{ c.titulo }} · {{ 'Renovação ' ~ r.ano if r.id else 'Nova renovação' }}{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "contratos/_tabs.html" %}
+<form method="post" class="stack wide-form eq-form" id="fRen">
+  <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <section class="card">
+    <h2>{{ 'Renovação ' ~ r.ano if r.id else 'Nova renovação' }} — <a href="{{ url_for('contratos.contrato', cid=c.id) }}">{{ c.titulo }}</a></h2>
+    <p class="hint">Validade do contrato: {{ c.validade_txt }} · {{ c.ambito_txt }} · {{ c.empresa or 'sem empresa' }}</p>
+    <div class="grid3">
+      <label>Ano <select name="ano" id="ano">{% for a in periodos %}<option {{ 'selected' if r.ano == a }}>{{ a }}</option>{% endfor %}
+        {% if r.ano and r.ano not in periodos %}<option selected>{{ r.ano }}</option>{% endif %}</select></label>
+      <label>Início <input type="date" name="data_inicio" id="ini" value="{{ r.data_inicio or '' }}" required></label>
+      <label>Fim <input type="date" name="data_fim" id="fim" value="{{ r.data_fim or '' }}" required></label>
+    </div>
+    <div class="grid3">
+      <label>NPD <input name="npd" value="{{ r.npd or '' }}" maxlength="40" translate="no" placeholder="gerado na FPP"></label>
+      <label>Parceiro nesta renovação <select name="parceiro_id" id="parc"><option value="">— o do contrato —</option>
+        {% for e in parceiros %}<option value="{{ e.id }}" {{ 'selected' if r.parceiro_id == e.id }}>{{ e.nome }}</option>{% endfor %}</select></label>
+      <label>Fluxo <select name="fluxo_id" id="fluxo">
+        {% for f in fluxos %}<option value="{{ f.id }}" {{ 'selected' if r.fluxo_id == f.id }}>{{ f.nome }}{{ ' ★' if f.padrao }}</option>{% endfor %}</select>
+        {% if r.id %}<span class="hint">Mudar de fluxo refaz os passos ainda não feitos.</span>{% endif %}</label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Valores</h2>
+    <div class="grid3">
+      <label>Valor sem IVA (€) <input name="valor_sem_iva" id="valor" value="{{ ('%.2f'|format(r.valor_sem_iva|float)).replace('.', ',') if r.get('valor_sem_iva') not in (none, '') else '' }}" inputmode="decimal" placeholder="0,00"></label>
+      <label>Valor com IVA (€) <span class="ct-linha"><input name="valor_com_iva" id="comIva" value="{{ ('%.2f'|format(r.valor_com_iva|float)).replace('.', ',') if r.get('valor_com_iva') not in (none, '') else '' }}" inputmode="decimal">
+        <button type="button" class="btn small" id="calc" title="Calcular pela taxa de IVA">↻</button></span>
+        <span class="hint" id="ivaInfo"></span></label>
+      <label>Procedimento <select name="procedimento" id="proc"><option value="">—</option>
+        {% for p in procedimentos %}<option value="{{ p.chave }}" {{ 'selected' if r.procedimento == p.chave }}>{{ p.nome }}</option>{% endfor %}</select>
+        <span class="hint" id="sug"></span></label>
+    </div>
+    <p class="hint">O valor é o do período da renovação (ex. 3 anos pagos no 1.º ano: o total). Europeu e extracomunitário: sem IVA. O valor com IVA é uma sugestão (taxa e arredondamento em Definições) e pode ser corrigido.</p>
+    <div id="boxEnc" {% if c.pagamento != 'plurianual' %}hidden{% endif %}>
+      <b class="small">Encargos por ano (plurianual)</b> <button type="button" class="btn small" id="repartir">Repartir pelo período</button>
+      <table class="table ct-enc"><thead><tr><th>Ano</th><th>Valor sem IVA (€)</th><th></th></tr></thead><tbody id="enc"></tbody></table>
+      <button type="button" class="btn small" id="addEnc">+ Ano</button>
+    </div>
+    <div class="flash warn" id="acum" hidden></div>
+  </section>
+
+  <section class="card">
+    <h2>Passos que se aplicam <small class="muted">(pelo fluxo e pelos valores)</small></h2>
+    <ol class="ct-prev" id="prev"><li class="muted">Indique o valor…</li></ol>
+  </section>
+
+  <section class="card"><label>Notas <textarea name="notas" rows="2">{{ r.notas or '' }}</textarea></label></section>
+  <div class="buttons"><button class="primary">Guardar</button>
+    <a class="btn" href="{{ url_for('contratos.renovacao', rid=r.id) if r.id else url_for('contratos.contrato', cid=c.id) }}">Cancelar</a></div>
+</form>
+</div>
+<script>
+(() => {
+  'use strict';
+  const API = "{{ url_for('contratos.api_calculo') }}", C = {{ c.id }}, RID = {{ (r.id or 0)|tojson }};
+  const PER = {{ periodos|tojson }};
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[ch]));
+  const eur = v => v == null ? '—' : Number(v).toLocaleString('pt-PT', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' €';
+  const num = s => { s = String(s || '').replace(/[€\s]/g, ''); if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); return s === '' ? null : Number(s); };
+  let enc = {{ (r.encargos or [])|tojson }}, ultimo = null, comManual = {{ 'true' if r.id else 'false' }};
+  function desenharEnc() {
+    $('enc').innerHTML = enc.map((e, i) => `<tr><td><input name="enc_ano" type="number" value="${esc(e.ano)}" style="width:90px" aria-label="Ano"></td>
+      <td><input name="enc_valor" value="${esc(e.valor)}" inputmode="decimal" aria-label="Valor"></td><td><button type="button" class="btn small" data-i="${i}">✕</button></td></tr>`).join('');
+  }
+  $('enc').onclick = e => { const b = e.target.closest('[data-i]'); if (b) { guardarEnc(); enc.splice(+b.dataset.i, 1); desenharEnc(); } };
+  function guardarEnc() { const a = document.getElementsByName('enc_ano'), v = document.getElementsByName('enc_valor'); enc = [...a].map((x, i) => ({ano: x.value, valor: v[i].value})); }
+  $('addEnc').onclick = () => { guardarEnc(); enc.push({ano: (+(enc.at(-1) || {}).ano || +$('ano').value - 1) + 1, valor: ''}); desenharEnc(); };
+  $('repartir').onclick = () => {
+    const v = num($('valor').value), a = +$('ini').value.slice(0, 4), b = +$('fim').value.slice(0, 4);
+    if (!v || !a || !b) return; const n = b - a + 1, parte = Math.round(v / n * 100) / 100;
+    enc = Array.from({length: n}, (_, i) => ({ano: a + i, valor: (i === n - 1 ? Math.round((v - parte * (n - 1)) * 100) / 100 : parte).toFixed(2).replace('.', ',')}));
+    desenharEnc();
+  };
+  $('ano').onchange = () => { const p = PER[$('ano').value]; if (p) { $('ini').value = p[0]; $('fim').value = p[1]; } atualizar(); };
+  $('comIva').oninput = () => { comManual = true; };
+  $('calc').onclick = () => { comManual = false; atualizar(); };
+  async function atualizar() {
+    const q = new URLSearchParams({c: C, valor: $('valor').value, fluxo: $('fluxo').value, procedimento: $('proc').value,
+      ini: $('ini').value, fim: $('fim').value, parceiro: $('parc').value, ano: $('ano').value, rid: RID});
+    const j = await (await fetch(`${API}?${q}`)).json().catch(() => null);
+    if (!j || !j.ok) return;
+    if (j.iva && j.iva.total != null) {
+      if (!comManual) $('comIva').value = j.iva.total.toFixed(2).replace('.', ',');
+      $('ivaInfo').textContent = j.iva.taxa ? `IVA ${j.iva.taxa}%: ${eur(j.iva.iva)} → ${eur(j.iva.total)}` : 'Sem IVA (âmbito europeu / extracomunitário)';
+    } else $('ivaInfo').textContent = '';
+    const s = j.sugestao;
+    $('sug').innerHTML = s ? `Sugerido: <b>${esc(s.nome)}</b> (${esc(s.motivo)}) <a href="#" id="usarSug">usar</a>` : '';
+    if (s) $('usarSug').onclick = e => { e.preventDefault(); $('proc').value = s.chave; atualizar(); };
+    if (!$('proc').value && s) $('proc').value = s.chave;
+    $('prev').innerHTML = (j.passos || []).map(p => `<li class="${p.aplicavel ? '' : 'nao'}"><b>${esc(p.nome)}</b>${p.motivo ? `<br><small>${esc(p.motivo)}</small>` : ''}</li>`).join('') || '<li class="muted">—</li>';
+    const a = j.acumulado;
+    if (a && a.n) { $('acum').hidden = false; $('acum').textContent = `Art. 113.º do CCP: esta empresa já teve ${a.n} adjudicação(ões) por ajuste direto / consulta prévia em ${+$('ano').value - 2}–${$('ano').value}, no total de ${eur(a.total)} sem IVA. Confirme os limites antes de convidar a mesma entidade.`; }
+    else $('acum').hidden = true;
+  }
+  let tm; ['valor', 'proc', 'fluxo', 'ini', 'fim', 'parc'].forEach(id => $(id).addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(atualizar, 300); }));
+  $('fRen').addEventListener('submit', guardarEnc);
+  desenharEnc(); atualizar();
+})();
+</script>
+{% endblock %}

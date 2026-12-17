@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% from "contratos/_macros.html" import data with context %}
+{% block title %}Contratos · Legislação{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "contratos/_tabs.html" %}
+{% set ed = user.can('contratos.admin') %}
+<div class="eq-dash">
+  <section class="card" id="novidades">
+    <h2>Novidades</h2>
+    <p class="hint">Alterações ao CCP, despachos e outras novidades: lidas das fontes vigiadas (tarefa diária) ou registadas à mão. Aparecem também na Home e são avisadas pelo evento "Novidade na legislação".</p>
+    {% if not novidades %}<p class="muted">Sem novidades.</p>{% endif %}
+    <ul class="ct-novs">{% for n in novidades %}
+      <li><div class="eq-l1">{% if n.nova %}<span class="tag warn">novo</span>{% endif %}
+        {% if n.link %}<a href="{{ n.link }}" target="_blank" rel="noopener"><b>{{ n.titulo }}</b></a>{% else %}<b>{{ n.titulo }}</b>{% endif %}</div>
+        <small class="muted">{{ data(n.publicado) if n.publicado else (n.criado_em or '')[:10] }} · {{ n.fonte or ('registado por ' ~ n.criado_por) }}</small>
+        {% if n.resumo %}<div class="small">{{ n.resumo }}</div>{% endif %}
+        {% if ed %}<form method="post" class="row-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="acao" value="novidade_apagar">
+          <input type="hidden" name="id" value="{{ n.id }}"><button class="btn small" onclick="return confirm('Apagar esta novidade?')">✕</button></form>{% endif %}</li>{% endfor %}
+    </ul>
+    {% if ed %}<details class="ct-det"><summary>+ Registar uma novidade</summary>
+      <form method="post" class="stack"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="acao" value="novidade">
+        <label>Título <input name="titulo" required maxlength="500" placeholder="ex. Despacho n.º …/2027 — novos limiares"></label>
+        <div class="grid2"><label>Endereço <input name="link" placeholder="https://"></label><label>Data de publicação <input type="date" name="publicado"></label></div>
+        <label>Resumo <textarea name="resumo" rows="3"></textarea></label>
+        <p class="hint">Se mudar um limiar, atualize-o em Definições → Regras de negócio (fica no histórico).</p>
+        <div class="buttons"><button class="btn primary">Guardar</button></div></form></details>{% endif %}
+  </section>
+
+  <section class="card" id="links">
+    <h2>Links</h2>
+    {% for cat, ls in cats.items() %}<h3 class="ct-h3">{{ cat }}</h3>
+      <ul class="ct-links">{% for x in ls %}<li>{% if x.url %}<a href="{{ x.url }}" target="_blank" rel="noopener">{{ x.titulo }}</a>{% else %}<b>{{ x.titulo }}</b> <span class="tag warn">sem endereço</span>{% endif %}
+        {% if x.descricao %}<small class="muted"> — {{ x.descricao }}</small>{% endif %}
+        {% if ed %}<details class="ct-inl"><summary>✎</summary><form method="post" class="stack"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="acao" value="link"><input type="hidden" name="id" value="{{ x.id }}">
+          <input name="titulo" value="{{ x.titulo }}" required aria-label="Título"><input name="url" value="{{ x.url or '' }}" placeholder="https://" aria-label="Endereço">
+          <div class="grid2"><input name="categoria" value="{{ x.categoria or '' }}" aria-label="Categoria"><input name="descricao" value="{{ x.descricao or '' }}" aria-label="Descrição"></div>
+          <div class="buttons"><button class="btn small primary">Guardar</button><button class="btn small danger" name="acao" value="link_apagar" onclick="return confirm('Apagar o link?')">Apagar</button></div></form></details>{% endif %}</li>{% endfor %}</ul>
+    {% endfor %}
+    {% if ed %}<details class="ct-det"><summary>+ Link</summary>
+      <form method="post" class="stack"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="acao" value="link">
+        <div class="grid2"><label>Título <input name="titulo" required></label><label>Endereço <input name="url" placeholder="https://"></label></div>
+        <div class="grid2"><label>Categoria <input name="categoria" list="cats" placeholder="Legislação, Plataformas…"></label><label>Descrição <input name="descricao"></label></div>
+        <datalist id="cats">{% for c in cats %}<option>{{ c }}</option>{% endfor %}</datalist>
+        <div class="buttons"><button class="btn primary">Guardar</button></div></form></details>{% endif %}
+  </section>
+</div>
+
+{% if ed %}
+<section class="card ct-full" id="fontes">
+  <h2>Fontes vigiadas</h2>
+  <p class="hint">Feeds RSS/Atom (cada entrada nova que tenha uma das palavras-chave passa a novidade) ou páginas (avisa quando o texto muda; com palavras-chave, só as frases com elas contam). A tarefa
+    {% if agenda %}"Novidades da legislação" corre {{ 'às ' ~ agenda.hora if agenda.ativo else '— desligada —' }}{% endif %}{% if user.can_config %} (<a href="{{ url_for('portal.cfg_tarefa', tid='contratos.legislacao') }}">Agendamento</a>){% endif %}.
+    O servidor do portal tem de conseguir aceder aos endereços (proxy/firewall).</p>
+  <table class="table">
+    <thead><tr><th>Nome</th><th>Endereço</th><th>Tipo</th><th>Palavras-chave</th><th>Ativa</th><th>Última verificação</th><th></th></tr></thead>
+    <tbody>
+    {% for x in fontes %}<tr>
+      <td><form method="post" id="ff{{ x.id }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="acao" value="fonte"><input type="hidden" name="id" value="{{ x.id }}"></form>
+        <input form="ff{{ x.id }}" name="nome" value="{{ x.nome }}" required aria-label="Nome"></td>
+      <td><input form="ff{{ x.id }}" name="url" value="{{ x.url }}" required aria-label="Endereço"></td>
+      <td><select form="ff{{ x.id }}" name="tipo" aria-label="Tipo"><option value="rss">RSS/Atom</option><option value="pagina" {{ 'selected' if x.tipo == 'pagina' }}>Página</option></select></td>
+      <td><input form="ff{{ x.id }}" name="filtro" value="{{ x.filtro or '' }}" aria-label="Palavras-chave"></td>
+      <td><input form="ff{{ x.id }}" type="checkbox" name="ativo" value="1" {{ 'checked' if x.ativo }} aria-label="Ativa"></td>
+      <td><small>{{ (x.verificado_em or '—')[:16] }}</small>{% if x.erro %}<br><small class="c-bad">{{ x.erro }}</small>{% endif %}</td>
+      <td class="actions"><button form="ff{{ x.id }}" class="btn small">Guardar</button>
+        <form method="post" class="row-form"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="acao" value="fonte_apagar"><input type="hidden" name="id" value="{{ x.id }}">
+          <button class="btn small danger" onclick="return confirm('Apagar a fonte?')">✕</button></form></td></tr>{% endfor %}
+    <tr><td><form method="post" id="ffnova"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="acao" value="fonte"><input type="hidden" name="ativo" value="1"></form>
+        <input form="ffnova" name="nome" placeholder="Nova fonte…" required aria-label="Nome"></td>
+      <td><input form="ffnova" name="url" placeholder="https://…/rss" required aria-label="Endereço"></td>
+      <td><select form="ffnova" name="tipo" aria-label="Tipo"><option value="rss">RSS/Atom</option><option value="pagina">Página</option></select></td>
+      <td><input form="ffnova" name="filtro" value="Contratos Públicos, contratação pública, 18/2008, ARTE" aria-label="Palavras-chave"></td>
+      <td></td><td></td><td><button form="ffnova" class="btn small primary">+ Criar</button></td></tr>
+    </tbody></table>
+  {% if fontes %}<form method="post" class="buttons"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="acao" value="verificar">
+    <button class="btn">⟳ Verificar agora</button></form>{% endif %}
+</section>
+{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "contratos/_macros.html" import unidade_sel, dias with context %}
+{% block title %}Contratos · Calendário {{ d.ano }}{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "contratos/_tabs.html" %}
+<div class="eq-barra-topo">
+  <div class="buttons"><a class="btn" href="{{ url_for('contratos.calendario', ano=d.ano - 1, u=u) }}" aria-label="Ano anterior">‹</a><b class="ct-ano">{{ d.ano }}</b>
+    <a class="btn" href="{{ url_for('contratos.calendario', ano=d.ano + 1, u=u) }}" aria-label="Ano seguinte">›</a></div>
+  {{ unidade_sel(unidades, u, url_for('contratos.calendario'), '&ano=' ~ d.ano) }}
+  <span class="eq-esp"></span>
+  <span class="ct-leg"><i class="por_iniciar"></i>Por iniciar <i class="em_curso"></i>Em curso <i class="concluida"></i>Concluída <b>◆</b> prazo de um passo <b class="c-bad">|</b> hoje</span>
+</div>
+<section class="card ct-full">
+{% if not d.linhas %}<p class="muted">Sem contratos.</p>{% else %}
+<div class="ct-gantt" id="gantt">
+  <div class="ct-g-h"><div class="ct-g-n">Contrato</div><div class="ct-g-t">{% for m in ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'] %}<span>{{ m }}</span>{% endfor %}</div></div>
+</div>
+{% endif %}
+<p class="hint">Cada barra é uma renovação (período de validade nesse ano) com a cor do estado do processo; os losangos são os prazos dos passos. Clique para abrir.</p>
+</section>
+</div>
+<script>
+(() => {
+  'use strict';
+  const D = {{ d|tojson }}, VER = "{{ url_for('contratos.renovacao', rid=0) }}".replace(/0$/, ''), VC = "{{ url_for('contratos.contrato', cid=0) }}".replace(/0$/, '');
+  const g = document.getElementById('gantt'); if (!g) return;
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  const ini = Date.UTC(D.ano, 0, 1), tot = Date.UTC(D.ano + 1, 0, 1) - ini;
+  const pos = s => Math.max(0, Math.min(100, (Date.parse(s + 'T00:00:00Z') - ini) / tot * 100));
+  const fmt = s => s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : '—';
+  const hoje = new Date(); const hojeS = hoje.toISOString().slice(0, 10);
+  const marcos = {}; (D.marcos || []).forEach(m => (marcos[m.renovacao_id] ||= []).push(m));
+  const EST = {por_iniciar: 'Por iniciar', em_curso: 'Em curso', concluida: 'Concluída'};
+  let h = '';
+  for (const l of D.linhas) {
+    h += `<div class="ct-g-l"><a class="ct-g-n" href="${VC}${l.id}" title="${esc(l.titulo)}"><b>${esc(l.titulo)}</b><small>${esc(l.empresa || '')}</small></a><div class="ct-g-t">`;
+    for (const b of l.barras) {
+      const a = pos(b.inicio), z = pos(b.fim) + 100 / 365;
+      h += `<a class="ct-g-b ${b.estado}" href="${VER}${b.id}" style="left:${a}%;width:${Math.max(.6, z - a)}%" title="${esc(l.titulo)} · ${b.ano}\n${fmt(b.inicio_real)} a ${fmt(b.fim_real)}\n${EST[b.estado] || b.estado}${b.npd ? '\nNPD ' + esc(b.npd) : ''}">${b.ano}${b.npd ? ' · ' + esc(b.npd) : ''}</a>`;
+      for (const m of marcos[b.id] || []) h += `<a class="ct-g-m ${m.estado}" href="${VER}${b.id}" style="left:${pos(m.prazo)}%" title="${esc(m.nome)}\nprazo ${fmt(m.prazo)}">◆</a>`;
+    }
+    if (!l.barras.length) h += `<span class="ct-g-vazio">sem renovação neste ano</span>`;
+    h += `</div></div>`;
+  }
+  g.insertAdjacentHTML('beforeend', h);
+  if (hojeS.slice(0, 4) == D.ano) g.style.setProperty('--hoje', pos(hojeS) + '%'); else g.classList.add('sem-hoje');
+})();
+</script>
+{% endblock %}

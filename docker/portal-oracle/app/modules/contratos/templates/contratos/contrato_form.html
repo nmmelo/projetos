@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Editar contrato' if c.id else 'Novo contrato' }}{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "contratos/_tabs.html" %}
+<form method="post" class="stack wide-form eq-form">
+  <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <section class="card">
+    <h2>{{ 'Editar contrato' if c.id else 'Novo contrato' }}</h2>
+    <p class="hint">O contrato cria-se uma vez; cada ano (ou período) é uma renovação, com o NPD, os valores e o processo.</p>
+    <label>Título <input name="titulo" value="{{ c.titulo or '' }}" required maxlength="200" autofocus placeholder="ex. Licenciamento da base de dados"></label>
+    <label>Descrição <textarea name="descricao" rows="3">{{ c.descricao or '' }}</textarea></label>
+    <div class="grid3">
+      <label>Empresa (vende / fabrica) <select name="empresa_id"><option value="">—</option>
+        {% for e in empresas %}<option value="{{ e.id }}" {{ 'selected' if c.empresa_id == e.id }}>{{ e.nome }}{{ ' · ' ~ e.nif if e.nif }}</option>{% endfor %}</select>
+        <a class="hint" href="{{ url_for('contratos.empresa_form') }}" target="_blank">+ nova empresa</a></label>
+      <label>Parceiro (opcional) <select name="parceiro_id"><option value="">— sem parceiro —</option>
+        {% for e in parceiros %}<option value="{{ e.id }}" {{ 'selected' if c.parceiro_id == e.id }}>{{ e.nome }}</option>{% endfor %}</select>
+        <a class="hint" href="{{ url_for('contratos.empresa_form', tipo='parceiro') }}" target="_blank">+ novo parceiro</a></label>
+      <label>Objeto <select name="objeto">{% for k, v in OBJETOS.items() %}<option value="{{ k }}" {{ 'selected' if c.objeto == k }}>{{ v }}</option>{% endfor %}</select></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Validade e pagamento</h2>
+    <div class="grid3">
+      <label>Validade <select name="validade_meses" id="selVal">
+        {% for k, v in VALIDADES.items() %}<option value="{{ k }}" {{ 'selected' if c.validade_meses == k }}>{{ v }}</option>{% endfor %}
+        <option value="" {{ 'selected' if c.validade_meses and c.validade_meses not in VALIDADES }}>Outra…</option></select></label>
+      <label id="boxOutra">Meses <input type="number" name="validade_outra" min="1" max="240" value="{{ c.validade_meses if c.validade_meses not in VALIDADES else '' }}"></label>
+      <label>Pagamento <select name="pagamento">{% for k, v in PAGAMENTOS.items() %}<option value="{{ k }}" {{ 'selected' if c.pagamento == k }}>{{ v }}</option>{% endfor %}</select></label>
+    </div>
+    <div class="grid3">
+      <label>Início (dia/mês, sem ano) <input name="ref_inicio" value="{{ (c.ref_inicio[3:5] ~ '/' ~ c.ref_inicio[:2]) if c.ref_inicio and '-' in c.ref_inicio else (c.ref_inicio or '') }}" placeholder="1/1" pattern="\d{1,2}/\d{1,2}|\d{2}-\d{2}"></label>
+      <label>Fim (dia/mês, sem ano) <input name="ref_fim" value="{{ (c.ref_fim[3:5] ~ '/' ~ c.ref_fim[:2]) if c.ref_fim and '-' in c.ref_fim else (c.ref_fim or '') }}" placeholder="31/12" pattern="\d{1,2}/\d{1,2}|\d{2}-\d{2}"></label>
+      <label>Âmbito <select name="ambito">{% for k, v in AMBITOS.items() %}<option value="{{ k }}" {{ 'selected' if c.ambito == k }}>{{ v }}</option>{% endfor %}</select>
+        <span class="hint">Europeu e extracomunitário: valores sem IVA.</span></label>
+    </div>
+    <p class="hint">As datas são só de referência (ex. 1/1 a 31/12): o ano é posto em cada renovação. Com validade de vários anos o fim é calculado pela validade.</p>
+  </section>
+
+  <section class="card">
+    <h2>Quem</h2>
+    <div class="grid3">
+      <label>Unidade (repartição / secção) <select name="unidade_id"><option value="">—</option>
+        {% for x in unidades %}<option value="{{ x.id }}" {{ 'selected' if c.unidade_id == x.id }}>{{ x.caminho }}</option>{% endfor %}</select></label>
+      <label>Responsável (trata do processo) <select name="responsavel"><option value="">—</option>
+        {% for k, p in pessoas.items()|sort(attribute='1.nome') %}<option value="{{ k }}" {{ 'selected' if c.responsavel == k }}>{{ p.nome }}</option>{% endfor %}</select>
+        <span class="hint">Pede as cotações, trata dos passos.</span></label>
+      <label>Gestor do contrato (assina) <select name="gestor"><option value="">—</option>
+        {% for k, p in pessoas.items()|sort(attribute='1.nome') %}<option value="{{ k }}" {{ 'selected' if c.gestor == k }}>{{ p.nome }}</option>{% endfor %}</select>
+        <span class="hint">Responsável pela assinatura e execução (CCP, art. 290.º-A).</span></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Processo por omissão</h2>
+    <div class="grid3">
+      <label>Fluxo de renovação <select name="fluxo_id"><option value="">— o fluxo padrão —</option>
+        {% for f in fluxos %}<option value="{{ f.id }}" {{ 'selected' if c.fluxo_id == f.id }}>{{ f.nome }}{{ ' ★' if f.padrao }}</option>{% endfor %}</select></label>
+      <label>Procedimento habitual <select name="procedimento"><option value="">— sugerido pelo valor —</option>
+        {% for p in procedimentos %}<option value="{{ p.chave }}" {{ 'selected' if c.procedimento == p.chave }}>{{ p.nome }}</option>{% endfor %}</select></label>
+      {% if c.id %}<label>Estado <select name="estado"><option value="ativo">Ativo</option><option value="terminado" {{ 'selected' if c.estado == 'terminado' }}>Terminado (não renova)</option></select></label>{% endif %}
+    </div>
+    <label>Notas <textarea name="notas" rows="2">{{ c.notas or '' }}</textarea></label>
+  </section>
+  <div class="buttons"><button class="primary">Guardar</button>
+    {% if not c.id %}<button class="btn" name="e_renovar" value="1">Guardar e criar a 1.ª renovação</button>{% endif %}
+    <a class="btn" href="{{ url_for('contratos.contrato', cid=c.id) if c.id else url_for('contratos.lista') }}">Cancelar</a></div>
+</form>
+</div>
+<script>
+(() => { const s = document.getElementById('selVal'), b = document.getElementById('boxOutra');
+  const f = () => { b.style.display = s.value ? 'none' : ''; }; s.onchange = f; f(); })();
+</script>
+{% endblock %}

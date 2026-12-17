@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% from "contratos/_macros.html" import estado, dias, barra, unidade_sel, data with context %}
+{% block title %}Contratos · Home{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "contratos/_tabs.html" %}
+<div class="eq-barra-topo">{{ unidade_sel(unidades, u, url_for('contratos.home'), '&ano=' ~ d.ano) }}
+  <label class="inline">Ano <select onchange="location='{{ url_for('contratos.home') }}?ano=' + this.value + '{{ '&u=' ~ u if u }}'">
+    {% for a in range(d.ano - 3, d.ano + 4) %}<option {{ 'selected' if a == d.ano }}>{{ a }}</option>{% endfor %}</select></label>
+  {% if not unidades and admin %}<span class="hint">Ainda sem organização: <a href="{{ url_for('contratos.organizacao') }}">criar repartições e secções</a>.</span>{% endif %}
+</div>
+
+<div class="eq-kpis">
+  <a class="eq-kpi info" href="{{ url_for('contratos.lista', u=u) }}"><b>{{ d.kpi.contratos }}</b><span>Contratos ativos</span></a>
+  <a class="eq-kpi" href="{{ url_for('contratos.renovacoes', u=u, ano=d.ano, estado='por_iniciar') }}"><b>{{ d.kpi.por_iniciar }}</b><span>Renovações {{ d.ano }} por iniciar</span></a>
+  <a class="eq-kpi info" href="{{ url_for('contratos.renovacoes', u=u, ano=d.ano, estado='em_curso') }}"><b>{{ d.kpi.em_curso }}</b><span>Iniciadas (em curso)</span></a>
+  <a class="eq-kpi ok" href="{{ url_for('contratos.renovacoes', u=u, ano=d.ano, estado='concluida') }}"><b>{{ d.kpi.concluidas }}</b><span>Concluídas</span></a>
+  <a class="eq-kpi bad" href="#avisos"><b>{{ d.kpi.a_expirar }}</b><span>A expirar / expirados</span></a>
+  <a class="eq-kpi warn" href="#avisos"><b>{{ d.kpi.atrasados }}</b><span>Passos atrasados</span></a>
+  <div class="eq-kpi"><b class="ct-valor">{{ d.kpi.valor|eur(0) }}</b><span>Valor {{ d.ano }} sem IVA · {{ d.kpi.valor_iva|eur(0) }} com IVA</span></div>
+</div>
+
+<div class="eq-dash">
+  <section class="card" id="avisos">
+    <h2>Avisos <small class="muted">({{ d.avisos|length }})</small></h2>
+    {% if not d.avisos %}<p class="muted">Sem avisos: nenhum contrato a expirar dentro dos prazos de aviso nem passos atrasados.</p>{% endif %}
+    <ul class="eq-lista">
+    {% for a in d.avisos[:40] %}
+      <li><a href="{{ url_for('contratos.renovacao', rid=a.renovacao.id) if a.renovacao and a.renovacao.id else url_for('contratos.contrato', cid=a.contrato.id) }}">
+        <span class="eq-l1"><span class="ct-nivel {{ a.nivel }}">{{ '⛔' if a.nivel == 'erro' else ('⚠' if a.nivel == 'aviso' else 'ℹ') }}</span><b>{{ a.contrato.titulo }}</b></span>
+        <span class="eq-l2"><span>{{ a.texto }}</span><span class="eq-esp"></span><span class="muted">{{ a.contrato.empresa or '' }}{% if a.contrato.responsavel_nome %} · {{ a.contrato.responsavel_nome }}{% endif %}</span></span></a></li>
+    {% endfor %}
+    </ul>
+  </section>
+  <section class="card">
+    <h2>Novidades da legislação</h2>
+    {% if not d.novidades %}<p class="muted">Sem novidades.</p>{% endif %}
+    <ul class="eq-lista">{% for n in d.novidades %}
+      <li><a href="{{ n.link or url_for('contratos.legislacao') }}" {% if n.link %}target="_blank" rel="noopener"{% endif %}>
+        <span class="eq-l1">{% if n.nova %}<span class="tag warn">novo</span>{% endif %}<b>{{ n.titulo }}</b></span>
+        <span class="eq-l2 muted">{{ data(n.publicado) if n.publicado else (n.criado_em or '')[:10] }}{% if n.fonte %} · {{ n.fonte }}{% endif %}</span></a></li>{% endfor %}
+    </ul>
+    <a href="{{ url_for('contratos.legislacao') }}">Ver a legislação e os links →</a>
+  </section>
+</div>
+
+<section class="card ct-full">
+  <h2>Processos em aberto <small class="muted">({{ d.em_curso|length }})</small></h2>
+  {% if not d.em_curso %}<p class="muted">Sem renovações por iniciar ou em curso.</p>{% else %}
+  <table class="table eq-tab">
+    <thead><tr><th>Contrato</th><th>Ano</th><th>Unidade</th><th>Procedimento</th><th>Passo atual</th><th>Progresso</th><th>Fim da validade</th><th class="num">Valor s/ IVA</th></tr></thead>
+    <tbody>{% for r in d.em_curso %}
+      <tr class="{{ 'eq-atras' if r.atrasado }}" onclick="location='{{ url_for('contratos.renovacao', rid=r.id) }}'">
+        <td><b>{{ r.contrato }}</b><br><small class="muted">{{ r.empresa or '' }}</small></td><td>{{ r.ano }}</td>
+        <td><small>{{ r.unidade or '—' }}</small></td><td><small>{{ r.procedimento_txt }}</small></td>
+        <td>{{ r.passo_atual or '—' }}{% if r.passo_prazo %}<br><small class="{{ 'c-bad' if r.atrasado else 'muted' }}">prazo {{ data(r.passo_prazo) }}</small>{% endif %}</td>
+        <td>{{ barra(r.progresso) }}</td><td>{{ data(r.data_fim) }}</td><td class="num">{{ r.valor_sem_iva|eur }}</td></tr>{% endfor %}
+    </tbody></table>{% endif %}
+</section>
+
+<div class="eq-dash">
+  <section class="card"><h2>Renovações {{ d.ano }} por unidade</h2>
+    {% if not d.por_unid %}<p class="muted">—</p>{% else %}
+    <table class="table"><thead><tr><th>Unidade</th><th class="num">Renovações</th><th class="num">Concluídas</th><th class="num">Valor s/ IVA</th></tr></thead>
+      <tbody>{% for n, x in d.por_unid %}<tr><td>{{ n }}</td><td class="num">{{ x.n }}</td><td class="num">{{ x.concluidas }}</td><td class="num">{{ x.valor|eur(0) }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+  </section>
+  <section class="card"><h2>Por procedimento ({{ d.ano }})</h2>
+    {% if not d.por_proc %}<p class="muted">—</p>{% endif %}
+    {% set mx = (d.por_proc[0][1] if d.por_proc else 1) %}
+    {% for n, q in d.por_proc %}<div class="ct-hbar"><span>{{ n }}</span><i style="width:{{ (100 * q / mx)|round }}%"></i><b>{{ q }}</b></div>{% endfor %}
+  </section>
+</div>
+</div>
+{% endblock %}

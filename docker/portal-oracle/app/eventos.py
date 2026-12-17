@@ -143,6 +143,7 @@ def regras_iniciais_4() -> None:
 def regras_iniciais_5() -> None:
     """Regras dos scripts agendados dos clientes (cron/timers vigiados pelo agente)."""
     if store.get_setting("regras_iniciais_5"):
+        regras_iniciais_6()
         return
     base = [
         ("Cliente: script agendado com erro ou que não correu", "portal", "clientes.agendado",
@@ -154,6 +155,22 @@ def regras_iniciais_5() -> None:
         guardar_regra({"nome": nome, "canal": canal, "evento": ev, "situacoes": sit, "parametro": par,
                        "destino": dest, "ativo": True})
     store.save_settings({"regras_iniciais_5": "1"})
+    regras_iniciais_6()
+
+
+def regras_iniciais_6() -> None:
+    """Regras do modulo Contratos (os avisos de validade vao tambem diretamente para o responsavel e o gestor,
+    conforme Contratos > Definicoes > Alertas)."""
+    if store.get_setting("regras_iniciais_6"):
+        return
+    base = [
+        ("Contratos: novidade na legislação", "portal", "contratos.legislacao", ["novidade"], None, {"modulo": True}),
+        ("Contrato expirado sem renovação", "email", "contratos.alerta", ["expirado"], None, {"padrao": True}),
+    ]
+    for nome, canal, ev, sit, par, dest in base:
+        guardar_regra({"nome": nome, "canal": canal, "evento": ev, "situacoes": sit, "parametro": par,
+                       "destino": dest, "ativo": True})
+    store.save_settings({"regras_iniciais_6": "1"})
 
 
 # ============================================================================ destinatarios

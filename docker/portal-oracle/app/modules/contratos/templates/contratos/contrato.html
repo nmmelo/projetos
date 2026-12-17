@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "contratos/_macros.html" import estado, dias, barra, data, ref with context %}
+{% block title %}Contrato · {{ c.titulo }}{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "contratos/_tabs.html" %}
+<div class="ct-head">
+  <div><h2>{{ c.titulo }} {{ estado(c.estado) }}</h2>
+    <p class="muted">{{ c.descricao or '' }}</p></div>
+  {% if pode %}<div class="buttons"><a class="btn primary" href="{{ url_for('contratos.renovacao_form', cid=c.id) }}">+ Nova renovação</a>
+    <a class="btn" href="{{ url_for('contratos.contrato_form', cid=c.id) }}">✎ Editar</a></div>{% endif %}
+</div>
+{% for a in avisos %}<div class="flash {{ 'error' if a.nivel == 'erro' else 'warn' }}">{{ a.texto }}</div>{% endfor %}
+
+<div class="eq-dash">
+  <section class="card">
+    <h2>Contrato</h2>
+    <table class="kv">
+      <tr><th>Empresa</th><td>{% if empresa %}<a href="{{ url_for('contratos.empresa_form', eid=empresa.id) }}">{{ empresa.nome }}</a>{% if empresa.nif %} · NIF {{ empresa.nif }}{% endif %}{% if empresa.codigo_sig %} · SIG {{ empresa.codigo_sig }}{% endif %}{% else %}—{% endif %}</td></tr>
+      <tr><th>Parceiro</th><td>{% if parceiro %}<a href="{{ url_for('contratos.empresa_form', eid=parceiro.id) }}">{{ parceiro.nome }}</a>{% else %}—{% endif %}</td></tr>
+      <tr><th>Objeto</th><td>{{ OBJETOS.get(c.objeto, c.objeto or '—') }}</td></tr>
+      <tr><th>Validade</th><td>{{ c.validade_txt }} · referência {{ ref(c.ref_inicio) }} a {{ ref(c.ref_fim) }}</td></tr>
+      <tr><th>Pagamento</th><td>{{ PAGAMENTOS.get(c.pagamento, c.pagamento) }}</td></tr>
+      <tr><th>Âmbito</th><td>{{ c.ambito_txt }}{% if c.ambito != 'nacional' %} <span class="tag">sem IVA</span>{% endif %}</td></tr>
+      <tr><th>Unidade</th><td>{{ c.unidade or '—' }}</td></tr>
+      <tr><th>Responsável</th><td>{{ c.responsavel_nome or '—' }}</td></tr>
+      <tr><th>Gestor do contrato</th><td>{{ c.gestor_nome or '—' }}</td></tr>
+      <tr><th>Fluxo / procedimento</th><td>{{ c.fluxo or 'fluxo padrão' }} · {{ procedimento if c.procedimento else 'sugerido pelo valor' }}</td></tr>
+      <tr><th>Validade atual</th><td>{{ dias(c.dias, c.fim) }}</td></tr>
+      {% if c.notas %}<tr><th>Notas</th><td class="ct-pre">{{ c.notas }}</td></tr>{% endif %}
+    </table>
+  </section>
+  <section class="card">
+    <h2>Contactos</h2>
+    {% for e in [empresa, parceiro] if e %}
+      <h3 class="ct-h3">{{ e.nome }}</h3>
+      <p class="small">{% if e.telefone %}☎ {{ e.telefone }} {% endif %}{% if e.email %}✉ <a href="mailto:{{ e.email }}">{{ e.email }}</a>{% endif %}</p>
+      {% for p in e.contactos %}<p class="small"><b>{{ p.nome }}</b>{% if p.funcao %} ({{ p.funcao }}){% endif %}{% if p.telefone %} · ☎ {{ p.telefone }}{% endif %}{% if p.email %} · <a href="mailto:{{ p.email }}">{{ p.email }}</a>{% endif %}</p>{% endfor %}
+    {% else %}<p class="muted">Sem empresa associada.</p>{% endfor %}
+  </section>
+</div>
+
+<section class="card ct-full">
+  <h2>Renovações</h2>
+  {% if not c.renovacoes %}<p class="muted">Ainda sem renovações.{% if pode %} <a href="{{ url_for('contratos.renovacao_form', cid=c.id) }}">Criar a primeira</a>.{% endif %}</p>{% else %}
+  <table class="table eq-tab">
+    <thead><tr><th>Ano</th><th>Período</th><th>NPD</th><th>Procedimento</th><th class="num">Sem IVA</th><th class="num">Com IVA</th><th>Estado</th><th>Progresso</th><th>Passo atual</th></tr></thead>
+    <tbody>{% for r in c.renovacoes|reverse %}
+      <tr class="{{ 'eq-fim' if r.estado == 'cancelada' }}" onclick="location='{{ url_for('contratos.renovacao', rid=r.id) }}'">
+        <td><b>{{ r.ano }}</b></td><td>{{ data(r.data_inicio) }} a {{ data(r.data_fim) }}</td><td translate="no">{{ r.npd or '—' }}</td>
+        <td><small>{{ r.procedimento_txt }}</small></td><td class="num">{{ r.valor_sem_iva|eur }}</td><td class="num">{{ r.valor_com_iva|eur }}</td>
+        <td>{{ estado(r.estado) }}</td><td>{{ barra(r.progresso, r.estado == 'concluida') }}</td>
+        <td><small>{{ r.passo_atual.nome if r.passo_atual else '—' }}</small></td></tr>{% endfor %}
+    </tbody></table>{% endif %}
+</section>
+
+<section class="card ct-full">
+  <h2>Histórico e comentários</h2>
+  <form method="post" class="ct-coment"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="acao" value="comentar">
+    <input name="texto" placeholder="Escrever um comentário…" required maxlength="4000" aria-label="Comentário"><button class="btn">Comentar</button></form>
+  <ul class="ct-hist">{% for h in c.historico %}<li><small class="muted">{{ h.quando[:16] }} · {{ h.por }}</small> {{ h.texto }}</li>{% endfor %}</ul>
+</section>
+{% if pode %}<section class="card"><h2>Apagar</h2>
+  <form method="post" onsubmit='return confirm({{ ("Apagar o contrato " ~ c.titulo ~ " e todas as renovações?")|tojson }})'><input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <input type="hidden" name="acao" value="apagar"><button class="btn danger">Apagar contrato</button>
+  <span class="hint">Apaga também as renovações e o histórico. Para guardar o histórico, marque-o como "Terminado".</span></form></section>{% endif %}
+</div>
+{% endblock %}

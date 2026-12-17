@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Contratos · Fluxos de renovação{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "contratos/_tabs.html" %}
+<div class="eq-barra-topo"><p class="hint">Cada renovação segue um fluxo: os passos aplicam-se ou não conforme as condições (valor, duração, procedimento, âmbito…), comparadas com valores fixos ou com os parâmetros das regras de negócio. Pode haver um fluxo específico para um contrato (escolhido no contrato ou na renovação).</p>
+  <span class="eq-esp"></span><a class="btn primary" href="{{ url_for('contratos.fluxo') }}">+ Novo fluxo</a></div>
+<div class="ct-fluxos">
+{% for f in fluxos %}
+  <a class="card ct-fluxo-card{{ ' off' if not f.ativo }}" href="{{ url_for('contratos.fluxo', fid=f.id) }}">
+    <h3>{{ f.nome }} {% if f.padrao %}<span class="tag">★ padrão</span>{% endif %}{% if not f.ativo %}<span class="tag">inativo</span>{% endif %}</h3>
+    <p class="small muted">{{ f.descricao or '' }}</p>
+    <ol class="ct-mini">{% for p in f.passos %}<li class="{{ 'cond' if p.cond }}" title="{{ p.nome }}">{{ p.nome }}</li>{% endfor %}</ol>
+    <small class="muted">{{ f.passos|length }} passos · {{ f.passos|selectattr('cond')|list|length }} condicionais · usado em {{ f.uso }} renovação(ões)</small>
+  </a>
+{% endfor %}
+</div>
+</div>
+{% endblock %}

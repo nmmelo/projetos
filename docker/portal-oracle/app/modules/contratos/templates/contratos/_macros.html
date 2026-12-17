@@ -1,0 +1,21 @@
+{% macro estado(e, txt=None) -%}
+{% set cores = {'por_iniciar': '#64748b', 'em_curso': '#2563eb', 'concluida': '#16a34a', 'cancelada': '#9ca3af',
+                'pendente': '#64748b', 'feito': '#16a34a', 'dispensado': '#9ca3af', 'ativo': '#16a34a', 'terminado': '#9ca3af'} %}
+{% set nomes = {'por_iniciar': 'Por iniciar', 'em_curso': 'Em curso', 'concluida': 'Concluída', 'cancelada': 'Cancelada',
+                'pendente': 'Pendente', 'feito': 'Feito', 'dispensado': 'Dispensado', 'ativo': 'Ativo', 'terminado': 'Terminado'} %}
+<span class="eq-chip" style="--c:{{ cores.get(e, '#64748b') }}">{{ txt or nomes.get(e, e) }}</span>
+{%- endmacro %}
+{% macro dias(d, fim=None) -%}
+{% if d is none %}<span class="muted">—</span>{% else %}<span class="eq-prazo{{ ' atras' if d < 0 or d <= 30 }}{{ ' breve' if 30 < d <= 90 }}" title="{{ fim or '' }}">
+{%- if fim %}{{ fim[8:10] }}/{{ fim[5:7] }}/{{ fim[:4] }} · {% endif %}{% if d < 0 %}terminou há {{ -d }} d{% elif d == 0 %}hoje{% else %}{{ d }} d{% endif %}</span>{% endif %}
+{%- endmacro %}
+{% macro barra(p, final=false) -%}
+<span class="eq-pb{{ ' fim' if final }}" title="{{ p }}% dos passos feitos"><span class="eq-barra"><i style="width:{{ p }}%"></i></span><b>{{ p }}%</b></span>
+{%- endmacro %}
+{% macro unidade_sel(unidades, u, url, extra='') -%}
+<label class="inline">Unidade <select onchange="location='{{ url }}?' + (this.value ? 'u=' + this.value : '') + '{{ extra }}'">
+  <option value="">{{ 'Todas' if admin else 'Todas as minhas' }}</option>
+  {% for x in unidades %}<option value="{{ x.id }}" {{ 'selected' if u == x.id }}>{{ x.caminho }}</option>{% endfor %}</select></label>
+{%- endmacro %}
+{% macro data(s) -%}{% if s %}{{ s[8:10] }}/{{ s[5:7] }}/{{ s[:4] }}{% else %}—{% endif %}{%- endmacro %}
+{% macro ref(s) -%}{% if s %}{{ s[3:5] }}/{{ s[:2] }}{% else %}—{% endif %}{%- endmacro %}

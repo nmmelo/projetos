@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "contratos/_macros.html" import estado, dias, ref with context %}
+{% block title %}Contratos{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "contratos/_tabs.html" %}
+<form class="eq-filtros" method="get">
+  <input type="search" name="q" value="{{ f.q }}" placeholder="Procurar (título, empresa, NPD…)" aria-label="Procurar">
+  <select name="u" aria-label="Unidade"><option value="">{{ 'Todas as unidades' if admin else 'Todas as minhas unidades' }}</option>
+    {% for x in unidades %}<option value="{{ x.id }}" {{ 'selected' if f.unidade == x.id }}>{{ x.caminho }}</option>{% endfor %}</select>
+  <select name="empresa" aria-label="Empresa"><option value="">Todas as empresas</option>
+    {% for e in empresas %}<option value="{{ e.id }}" {{ 'selected' if f.empresa == e.id }}>{{ e.nome }}</option>{% endfor %}</select>
+  <select name="estado" aria-label="Estado"><option value="ativo" {{ 'selected' if f.estado == 'ativo' }}>Ativos</option>
+    <option value="terminado" {{ 'selected' if f.estado == 'terminado' }}>Terminados</option><option value="todos" {{ 'selected' if not f.estado }}>Todos</option></select>
+  <button class="btn">Filtrar</button>
+</form>
+{% if not cs %}<p class="muted">Sem contratos{% if pode_gerir %} — <a href="{{ url_for('contratos.contrato_form') }}">criar o primeiro</a>{% endif %}.</p>{% else %}
+<table class="table eq-tab">
+  <thead><tr><th>Contrato</th><th>Empresa / parceiro</th><th>Unidade</th><th>Validade</th><th>Âmbito</th><th>Responsável · gestor</th><th>Renovação em curso</th><th>Fim da validade</th></tr></thead>
+  <tbody>{% for c in cs %}
+  <tr class="{{ 'eq-fim' if c.estado != 'ativo' }}{{ ' eq-atras' if c.dias is not none and c.dias < 0 and c.estado == 'ativo' }}" onclick="location='{{ url_for('contratos.contrato', cid=c.id) }}'">
+    <td><b>{{ c.titulo }}</b>{% if c.estado != 'ativo' %} {{ estado(c.estado) }}{% endif %}<br><small class="muted">{{ (c.descricao or '')[:90] }}</small></td>
+    <td>{{ c.empresa or '—' }}{% if c.parceiro %}<br><small class="muted">parceiro: {{ c.parceiro }}</small>{% endif %}</td>
+    <td><small>{{ c.unidade or '—' }}</small></td>
+    <td>{{ c.validade_txt }}<br><small class="muted">{{ ref(c.ref_inicio) }} a {{ ref(c.ref_fim) }}</small></td>
+    <td><small>{{ c.ambito_txt }}</small></td>
+    <td><small>{{ c.responsavel_nome or '—' }}<br>{{ c.gestor_nome or '—' }}</small></td>
+    <td>{% if c.em_curso %}{{ c.em_curso.ano }} {{ estado(c.em_curso.estado) }}{% else %}<span class="muted">—</span>{% endif %}</td>
+    <td>{{ dias(c.dias, c.fim) }}</td></tr>{% endfor %}
+  </tbody></table>
+<p class="hint">{{ cs|length }} contrato(s).</p>{% endif %}
+</div>
+{% endblock %}

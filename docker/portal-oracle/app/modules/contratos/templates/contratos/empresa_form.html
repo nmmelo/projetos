@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "contratos/_macros.html" import estado, dias with context %}
+{% block title %}Contratos · {{ e.nome or 'Nova empresa / parceiro' }}{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "contratos/_tabs.html" %}
+<form method="post" class="stack wide-form eq-form" id="fEnt">
+  <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <fieldset class="ct-fs" {{ 'disabled' if not pode }}>
+  <section class="card">
+    <h2>{{ e.nome or ('Novo parceiro' if e.tipo == 'parceiro' else 'Nova empresa') }}</h2>
+    <div class="grid3">
+      <label>Nome da empresa / parceiro <input name="nome" value="{{ e.nome or '' }}" required maxlength="200"></label>
+      <label>Tipo <select name="tipo">{% for k, v in TIPOS.items() %}<option value="{{ k }}" {{ 'selected' if e.tipo == k }}>{{ v }}</option>{% endfor %}</select></label>
+      <label>NIF <input name="nif" value="{{ e.nif or '' }}" maxlength="20" translate="no" placeholder="ex. 500000000"></label>
+    </div>
+    <div class="grid3">
+      <label>Código SIG <input name="codigo_sig" value="{{ e.codigo_sig or '' }}" maxlength="40" translate="no"></label>
+      <label>Telefone <input name="telefone" value="{{ e.telefone or '' }}" maxlength="40"></label>
+      <label>Email geral <input type="email" name="email" value="{{ e.email or '' }}" maxlength="255"></label>
+    </div>
+    <div class="grid2">
+      <label>Morada <input name="morada" value="{{ e.morada or '' }}" maxlength="300"></label>
+      <label>Site <input name="website" value="{{ e.website or '' }}" maxlength="255" placeholder="https://"></label>
+    </div>
+  </section>
+  <section class="card">
+    <h2>Responsáveis e contactos</h2>
+    <table class="table"><thead><tr><th>Nome</th><th>Função</th><th>Telefone</th><th>Email</th><th></th></tr></thead><tbody id="cts"></tbody></table>
+    {% if pode %}<button type="button" class="btn small" id="addC">+ Contacto</button>{% endif %}
+    <label>Notas <textarea name="notas" rows="2">{{ e.notas or '' }}</textarea></label>
+  </section>
+  </fieldset>
+  {% if pode %}<div class="buttons"><button class="primary">Guardar</button><a class="btn" href="{{ url_for('contratos.empresas') }}">Voltar</a></div>{% endif %}
+</form>
+{% if cs %}<section class="card ct-full"><h2>Contratos</h2>
+  <table class="table eq-tab"><tbody>{% for c in cs %}<tr onclick="location='{{ url_for('contratos.contrato', cid=c.id) }}'"><td><b>{{ c.titulo }}</b></td>
+    <td>{{ 'empresa' if c.empresa_id == e.id else 'parceiro' }}</td><td>{{ estado(c.estado) }}</td><td>{{ dias(c.dias, c.fim) }}</td></tr>{% endfor %}</tbody></table></section>{% endif %}
+{% if pode and e.id %}<section class="card"><form method="post" onsubmit='return confirm({{ ("Apagar " ~ e.nome ~ "?")|tojson }})'><input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <input type="hidden" name="acao" value="apagar"><button class="btn danger">Apagar</button> <span class="hint">Só se não estiver em nenhum contrato.</span></form></section>{% endif %}
+</div>
+<script>
+(() => {
+  'use strict';
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  let cs = {{ (e.contactos or [])|tojson }};
+  const tb = document.getElementById('cts');
+  function ler() { const v = n => [...document.getElementsByName(n)].map(x => x.value);
+    const n = v('c_nome'), f = v('c_funcao'), t = v('c_telefone'), m = v('c_email'); cs = n.map((x, i) => ({nome: x, funcao: f[i], telefone: t[i], email: m[i]})); }
+  function desenhar() {
+    tb.innerHTML = cs.length ? cs.map((c, i) => `<tr><td><input name="c_nome" value="${esc(c.nome)}" aria-label="Nome"></td><td><input name="c_funcao" value="${esc(c.funcao)}" aria-label="Função" placeholder="ex. gestor de conta"></td>
+      <td><input name="c_telefone" value="${esc(c.telefone)}" aria-label="Telefone"></td><td><input name="c_email" type="email" value="${esc(c.email)}" aria-label="Email"></td>
+      <td><button type="button" class="btn small" data-i="${i}" aria-label="Remover">✕</button></td></tr>`).join('') : '<tr><td colspan="5" class="muted">Sem contactos.</td></tr>';
+  }
+  tb.onclick = e => { const b = e.target.closest('[data-i]'); if (b) { ler(); cs.splice(+b.dataset.i, 1); desenhar(); } };
+  const add = document.getElementById('addC'); if (add) add.onclick = () => { ler(); cs.push({}); desenhar(); };
+  desenhar();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Contratos · Empresas e parceiros{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "contratos/_tabs.html" %}
+<form class="eq-filtros" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="Procurar (nome, NIF, código SIG, email)" aria-label="Procurar">
+  <select name="tipo" aria-label="Tipo"><option value="">Empresas e parceiros</option>
+    <option value="empresa" {{ 'selected' if tipo == 'empresa' }}>Só empresas</option><option value="parceiro" {{ 'selected' if tipo == 'parceiro' }}>Só parceiros</option></select>
+  <button class="btn">Filtrar</button><span class="eq-esp"></span>
+  {% if pode_gerir %}<a class="btn" href="{{ url_for('contratos.empresa_form') }}">+ Empresa</a><a class="btn" href="{{ url_for('contratos.empresa_form', tipo='parceiro') }}">+ Parceiro</a>{% endif %}
+</form>
+{% if not es %}<p class="muted">Sem empresas nem parceiros.</p>{% else %}
+<table class="table eq-tab">
+  <thead><tr><th>Nome</th><th>Tipo</th><th>NIF</th><th>Código SIG</th><th>Contacto</th><th>Responsável / contactos</th><th class="num">Contratos</th></tr></thead>
+  <tbody>{% for e in es %}<tr onclick="location='{{ url_for('contratos.empresa_form', eid=e.id) }}'">
+    <td><b>{{ e.nome }}</b></td><td><small>{{ TIPOS.get(e.tipo, e.tipo) }}</small></td><td translate="no">{{ e.nif or '—' }}</td><td translate="no">{{ e.codigo_sig or '—' }}</td>
+    <td><small>{{ e.telefone or '' }}{% if e.email %}<br>{{ e.email }}{% endif %}</small></td>
+    <td><small>{% for p in e.contactos[:2] %}{{ p.nome }}{{ ' (' ~ p.funcao ~ ')' if p.funcao }}{% if p.telefone %} · {{ p.telefone }}{% endif %}<br>{% endfor %}{% if e.contactos|length > 2 %}+{{ e.contactos|length - 2 }}{% endif %}</small></td>
+    <td class="num">{{ e.n_contratos }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+</div>
+{% endblock %}

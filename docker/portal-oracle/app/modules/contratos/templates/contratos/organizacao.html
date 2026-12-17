@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Contratos · Organização{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "contratos/_tabs.html" %}
+{% macro no(u) -%}
+<li><div class="ct-org-no {{ u.tipo }}" style="{{ '--c:' ~ u.cor if u.cor }}">
+  <small>{{ TIPOS.get(u.tipo, u.tipo) }}</small>
+  <b>{{ u.sigla or u.nome }}</b>{% if u.sigla %}<span class="small">{{ u.nome }}</span>{% endif %}
+  {% set info = [('👥 ' ~ u.equipa) if u.equipa, (u.membros|length ~ ' utilizador(es)') if u.membros, (u.n_contratos ~ ' contrato(s)') if u.n_contratos]|select|list %}
+  {% if info %}<span class="small muted">{{ info|join(' · ') }}</span>{% endif %}
+  <span class="ct-org-b"><button type="button" class="btn small" data-ed="{{ u.id }}" aria-label="Editar">✎</button>
+    <button type="button" class="btn small" data-novo="{{ u.id }}" title="Acrescentar uma unidade dependente">＋</button></span>
+</div>
+{% if u.filhos %}<ul>{% for f in u.filhos %}{{ no(f) }}{% endfor %}</ul>{% endif %}</li>
+{%- endmacro %}
+<div class="eq-barra-topo"><p class="hint">Crie a hierarquia: Direção → Repartição (ex. RTI) → Secção (ex. SABDSA) ou outra. Em cada unidade associe uma equipa (módulo Tarefas) e/ou utilizadores do portal / AD:
+  veem os contratos dessa unidade e das que dependem dela (quem está na repartição vê todas as suas secções). O administrador do módulo vê tudo.</p>
+  <span class="eq-esp"></span><button type="button" class="btn primary" data-novo="">+ Unidade de topo</button></div>
+<section class="card ct-full ct-org-card">
+  {% if not arvore %}<p class="muted">Ainda sem unidades.</p>{% else %}<div class="ct-org"><ul>{% for u in arvore %}{{ no(u) }}{% endfor %}</ul></div>{% endif %}
+</section>
+</div>
+
+<dialog class="ct-dlg ct-dlg-l" id="dlg"><form method="post" class="stack eq-form" id="fU">
+  <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="id" id="uId">
+  <h3 id="uT">Unidade</h3>
+  <div class="grid3">
+    <label>Tipo <select name="tipo" id="uTipo">{% for k, v in TIPOS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+    <label>Sigla <input name="sigla" id="uSigla" maxlength="30" placeholder="ex. SABDSA"></label>
+    <label>Cor <input type="color" name="cor" id="uCor" value="#2563eb"></label>
+  </div>
+  <label>Nome <input name="nome" id="uNome" required maxlength="150" placeholder="ex. Secção de Administração de Bases de Dados e Sistemas Aplicacionais"></label>
+  <div class="grid2">
+    <label>Depende de <select name="pai_id" id="uPai"><option value="">— (topo) —</option>{% for x in unidades %}<option value="{{ x.id }}">{{ x.caminho }}</option>{% endfor %}</select></label>
+    <label>Equipa (Tarefas) <select name="equipa_id" id="uEq"><option value="">—</option>{% for e in equipas %}<option value="{{ e.id }}">{{ e.nome }} ({{ e.membros|length }})</option>{% endfor %}</select></label>
+  </div>
+  <b class="small">Utilizadores com acesso</b>
+  <div class="ct-membros" id="uMem"></div>
+  <div class="eq-add">
+    <select id="selU" aria-label="Utilizador do portal"><option value="">— utilizador do portal —</option>
+      {% for k, p in pessoas.items()|sort(attribute='1.nome') %}<option value="{{ k }}">{{ p.nome }} ({{ k }}{{ ', AD' if p.origem == 'ad' }})</option>{% endfor %}</select>
+    <button type="button" class="btn small" id="addU">+ Adicionar</button>
+    {% if ldap_ok %}<input id="adU" placeholder="utilizador do AD" translate="no" aria-label="Utilizador do AD"><button type="button" class="btn small" id="addAd">Procurar no AD</button>{% endif %}
+  </div>
+  <p class="hint">Precisam também do acesso ao módulo Contratos no perfil (e de "Criar e editar" para gerir).</p>
+  <div class="buttons"><button class="btn primary">Guardar</button><button type="button" class="btn" id="uFechar">Cancelar</button>
+    <button class="btn danger" name="acao" value="apagar" id="uApagar" onclick="return confirm('Apagar esta unidade?')">Apagar</button></div>
+</form></dialog>
+<script>
+(() => {
+  'use strict';
+  const US = {{ unidades|tojson }}, PESSOAS = {{ pessoas|tojson }}, AD = "{{ url_for('contratos.api_ad') }}";
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  const aviso = m => (window.PortalDialogo ? PortalDialogo.aviso(m) : alert(m));
+  let mem = [];
+  function desenharMem() {
+    $('uMem').innerHTML = mem.length ? mem.map((u, i) => `<span class="eq-chip" style="--c:#2563eb"><input type="hidden" name="membros" value="${esc(u)}">${esc((PESSOAS[u] || {}).nome || u)} <button type="button" class="link" data-i="${i}" aria-label="Remover">✕</button></span>`).join(' ')
+      : '<span class="muted small">Nenhum (só os da equipa, se houver).</span>';
+  }
+  $('uMem').onclick = e => { const b = e.target.closest('[data-i]'); if (b) { mem.splice(+b.dataset.i, 1); desenharMem(); } };
+  const juntar = u => { if (u && !mem.includes(u)) { mem.push(u); desenharMem(); } };
+  $('addU').onclick = () => juntar($('selU').value);
+  if ($('addAd')) $('addAd').onclick = async () => { const u = $('adU').value.trim(); if (!u) return;
+    const j = await (await fetch(`${AD}?u=${encodeURIComponent(u)}`)).json().catch(() => ({}));
+    if (!j.ok) return aviso(j.error || j.erro || 'Não encontrado'); PESSOAS[j.utilizador || u] = {nome: j.nome || u}; juntar(j.utilizador || u); $('adU').value = ''; };
+  function abrir(u, pai) {
+    $('uT').textContent = u ? `Editar ${u.sigla || u.nome}` : 'Nova unidade';
+    $('uId').value = u ? u.id : ''; $('uNome').value = u ? u.nome : ''; $('uSigla').value = u ? (u.sigla || '') : '';
+    const paiU = US.find(x => x.id === pai);
+    $('uTipo').value = u ? u.tipo : (paiU ? (paiU.tipo === 'direcao' ? 'reparticao' : 'seccao') : 'reparticao');
+    $('uCor').value = (u && u.cor) || '#2563eb'; $('uPai').value = u ? (u.pai_id || '') : (pai || '');
+    $('uEq').value = u ? (u.equipa_id || '') : '';
+    [...$('uPai').options].forEach(o => o.disabled = !!u && +o.value === u.id);
+    mem = u ? [...u.membros] : []; desenharMem();
+    $('uApagar').hidden = !u; $('dlg').showModal(); $('uNome').focus();
+  }
+  document.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => abrir(US.find(x => x.id === +b.dataset.ed)));
+  document.querySelectorAll('[data-novo]').forEach(b => b.onclick = () => abrir(null, b.dataset.novo ? +b.dataset.novo : null));
+  $('uFechar').onclick = () => $('dlg').close();
+})();
+</script>
+{% endblock %}

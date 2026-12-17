@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% block title %}Contratos · Fluxo {{ f.nome or 'novo' }}{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "contratos/_tabs.html" %}
+<section class="card ct-full">
+  <div class="grid-fluxo-h">
+    <label>Nome do fluxo <input id="fNome" value="{{ f.nome }}" maxlength="150" required></label>
+    <label>Descrição <input id="fDesc" value="{{ f.descricao or '' }}" maxlength="500"></label>
+    <label class="inline"><input type="checkbox" id="fPadrao" {{ 'checked' if f.padrao }}> Fluxo padrão</label>
+    <label class="inline"><input type="checkbox" id="fAtivo" {{ 'checked' if f.ativo }}> Ativo</label>
+    <div class="buttons"><button class="btn primary" id="guardar">Guardar</button><a class="btn" href="{{ url_for('contratos.fluxos') }}">Voltar</a></div>
+  </div>
+  {% if f.id and f.uso %}<p class="hint">Usado em {{ f.uso }} renovação(ões): as alterações valem para as renovações novas (e para quem mudar de fluxo); as existentes mantêm os seus passos.</p>{% endif %}
+</section>
+
+<div class="ct-editor">
+  <section class="card ct-canvas-card">
+    <div class="ct-fluxo-h"><h2>Diagrama</h2><span class="hint">Clique num passo para o editar; arraste para mudar a ordem; ◆ = condição (Sim: faz o passo · Não: salta).</span></div>
+    <div class="ct-biblio"><b class="small">Acrescentar:</b> <span id="biblio"></span></div>
+    <div class="ct-canvas" id="canvas"></div>
+  </section>
+  <aside class="stack">
+    <section class="card ct-painel" id="painel"></section>
+    <section class="card">
+      <h2>Testar o fluxo</h2>
+      <div class="ct-sim">
+        <label>Valor sem IVA (€) <input id="sValor" value="80000" inputmode="decimal"></label>
+        <label>Duração (meses) <input id="sMeses" type="number" value="12"></label>
+        <label>Procedimento <select id="sProc">{% for p in procedimentos %}<option value="{{ p.chave }}" {{ 'selected' if p.chave == 'consulta_previa' }}>{{ p.nome }}</option>{% endfor %}</select></label>
+        <label>Âmbito <select id="sAmb">{% for k, v in AMBITOS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+        <label>Objeto <select id="sObj">{% for k, v in OBJETOS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+        <label>Pagamento <select id="sPag">{% for k, v in PAGAMENTOS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+        <label class="inline"><input type="checkbox" id="sParc"> Tem parceiro</label>
+      </div>
+      <div class="buttons"><button class="btn" id="testar">▶ Testar</button><button class="btn" id="limpar">Limpar</button></div>
+      <p class="hint">Mostra no diagrama os passos que se aplicariam (verde) e os que seriam saltados (cinzento), com o motivo.</p>
+    </section>
+  </aside>
+</div>
+
+{% if f.id %}<section class="card"><h2>Outras ações</h2><div class="buttons">
+  <form method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="acao" value="duplicar"><button class="btn">⧉ Duplicar</button></form>
+  <form method="post" onsubmit="return confirm('Apagar este fluxo?')"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="acao" value="apagar"><button class="btn danger">Apagar</button></form>
+  <span class="hint">Só se pode apagar um fluxo que não esteja em uso (senão, desative-o).</span></div></section>{% endif %}
+</div>
+<script>
+(() => {
+  'use strict';
+  const CAMPOS = {{ CAMPOS|tojson }}, OPS = {{ OPERADORES|tojson }};
+  const PARAMS = {{ params|map(attribute='chave')|list|tojson }};
+  const PLIST = {{ params|tojson }};
+  const PROCS = {{ procedimentos|map(attribute='chave')|list|tojson }};
+  const SAVE = location.pathname, SIM = "{{ url_for('contratos.api_simular') }}", CSRF = document.querySelector('meta[name=csrf]').content;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  const aviso = m => (window.PortalDialogo ? PortalDialogo.aviso(m) : alert(m));
+  const pv = {}; PLIST.forEach(p => pv[p.chave] = p);
+  const fmtNum = v => isNaN(+v) ? v : Number(v).toLocaleString('pt-PT');
+  let passos = {{ f.passos|tojson }}, sel = passos.length ? 0 : -1, sim = null, mudou = false;
+  const BIBLIO = [
+    {chave: 'cotacao', nome: 'Pedido de cotação (sem compromisso)', prazo_dias: 15},
+    {chave: 'arte', nome: 'Parecer prévio da ARTE (eAvalia)', prazo_dias: 30, cond: {modo: 'todas', regras: [{campo: 'valor_sem_iva', op: '>=', valor: '', param: 'limiar_arte'}]}},
+    {chave: 'jurista', nome: 'Parecer jurídico', prazo_dias: 15, cond: {modo: 'todas', regras: [{campo: 'valor_sem_iva', op: '>=', valor: '', param: 'limiar_jurista'}]}},
+    {chave: 'fpp', nome: 'FPP — gerar o NPD', prazo_dias: 10, npd: true},
+    {chave: 'inicio', nome: 'Início de procedimento', prazo_dias: 10, base_legal: 'CCP, arts. 36.º a 38.º'},
+    {chave: 'consulta_aq', nome: 'Consulta ao abrigo do acordo-quadro', base_legal: 'CCP, art. 259.º', cond: {modo: 'todas', regras: [{campo: 'procedimento', op: '==', valor: 'acordo_quadro', param: ''}]}},
+    {chave: 'convites', nome: 'Convites (mínimo de entidades)', base_legal: 'CCP, art. 114.º', cond: {modo: 'todas', regras: [{campo: 'procedimento', op: 'em', valor: 'consulta_previa', param: ''}]}},
+    {chave: 'adjudicacao', nome: 'Adjudicação', prazo_dias: 15, base_legal: 'CCP, arts. 73.º a 79.º'},
+    {chave: 'habilitacao', nome: 'Documentos de habilitação', base_legal: 'CCP, arts. 81.º a 87.º'},
+    {chave: 'contrato', nome: 'Contrato escrito', base_legal: 'CCP, arts. 94.º e 95.º', cond: {modo: 'qualquer', regras: [{campo: 'duracao_meses', op: '>', valor: '12', param: ''}, {campo: 'valor_sem_iva', op: '>', valor: '', param: 'limiar_contrato_escrito'}]}},
+    {chave: 'base', nome: 'Publicitação no Portal BASE', base_legal: 'CCP, art. 127.º'},
+    {chave: 'visto_tc', nome: 'Visto do Tribunal de Contas', base_legal: 'Lei de Organização e Processo do TdC'},
+    {chave: 'fatura', nome: 'Fatura e certificação', prazo_dias: 30},
+    {chave: '', nome: 'Passo em branco'},
+  ];
+  function txtRegra(r) {
+    const c = (CAMPOS[r.campo] || [r.campo])[0];
+    let alvo = r.param ? `${r.param}` + (pv[r.param] ? ` (${fmtNum(pv[r.param].valor)}${pv[r.param].unidade ? ' ' + pv[r.param].unidade : ''})` : ' ⚠') : (r.valor || '—');
+    return `${c} ${OPS[r.op] || r.op} ${alvo}`;
+  }
+  function txtCond(c) { return c && c.regras && c.regras.length ? c.regras.map(txtRegra).join(c.modo === 'qualquer' ? ' ou ' : ' e ') + '?' : ''; }
+  function desenhar() { canvas(); painel(); }
+  function canvas() {
+    let h = '<div class="ct-node ct-ini">Início</div>' + ins(0);
+    passos.forEach((p, i) => {
+      const s = sim && sim[i];
+      const cls = ['ct-box', i === sel ? 'sel' : '', s ? (s.aplicavel ? 'sim-ok' : 'sim-nao') : ''].join(' ');
+      const tem = p.cond && p.cond.regras && p.cond.regras.length;
+      h += `<div class="ct-step${tem ? ' cond' : ''}" draggable="true" data-i="${i}">` +
+        (tem ? `<div class="ct-diam" data-sel="${i}" title="Condição"><span>◆</span><div>${esc(txtCond(p.cond))}</div></div><div class="ct-sim-l"><span>Sim ↓</span><span class="ct-nao-l">Não: salta ↘</span></div>` : '') +
+        `<div class="${cls}" data-sel="${i}"><b>${i + 1}. ${esc(p.nome || '(sem nome)')}</b>` +
+        `<small>${[p.prazo_dias ? p.prazo_dias + ' dias' : '', p.base_legal ? '§ ' + esc(p.base_legal) : '', p.npd ? 'gera o NPD' : ''].filter(Boolean).join(' · ')}</small>` +
+        (s && s.motivo ? `<small class="ct-motivo">${esc(s.motivo)}</small>` : '') + `</div></div>` + ins(i + 1);
+    });
+    h += '<div class="ct-node ct-fim">Fim (renovação concluída)</div>';
+    $('canvas').innerHTML = h;
+  }
+  const ins = i => `<button type="button" class="ct-ins" data-ins="${i}" title="Inserir passo aqui">＋</button>`;
+  function opcoes(obj, v) { return Object.entries(obj).map(([k, x]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(Array.isArray(x) ? x[0] : x)}</option>`).join(''); }
+  function painel() {
+    const p = passos[sel];
+    if (!p) { $('painel').innerHTML = '<h2>Passo</h2><p class="muted">Escolha um passo no diagrama ou acrescente um.</p>'; return; }
+    const c = p.cond || {modo: 'todas', regras: []};
+    $('painel').innerHTML = `<h2>Passo ${sel + 1}</h2>
+      <label>Nome <input data-k="nome" value="${esc(p.nome)}" maxlength="200"></label>
+      <div class="grid2"><label>Chave <input data-k="chave" value="${esc(p.chave)}" maxlength="40" placeholder="ex. arte"></label>
+        <label>Prazo (dias) <input data-k="prazo_dias" type="number" min="0" max="999" value="${esc(p.prazo_dias || '')}"></label></div>
+      <label>Base legal <input data-k="base_legal" value="${esc(p.base_legal || '')}" placeholder="ex. CCP, art. 114.º"></label>
+      <label>Descrição / instruções <textarea data-k="descricao" rows="2">${esc(p.descricao || '')}</textarea></label>
+      <label class="inline"><input type="checkbox" data-k="npd" ${p.npd ? 'checked' : ''}> Neste passo regista-se o NPD</label>
+      <h3 class="ct-h3">Condição <small class="muted">(vazio = aplica-se sempre)</small></h3>
+      ${c.regras.length > 1 ? `<label>Aplica-se quando se verificam <select id="cModo"><option value="todas">todas as regras (e)</option><option value="qualquer" ${c.modo === 'qualquer' ? 'selected' : ''}>qualquer regra (ou)</option></select></label>` : ''}
+      <div id="regras">${c.regras.map((r, j) => `<div class="ct-regra" data-j="${j}">
+        <select data-r="campo" aria-label="Campo">${opcoes(CAMPOS, r.campo)}</select>
+        <select data-r="op" aria-label="Operador">${opcoes(OPS, r.op)}</select>
+        <select data-r="tipo" aria-label="Comparar com"><option value="v">valor</option><option value="p" ${r.param ? 'selected' : ''}>parâmetro</option></select>
+        ${r.param ? `<select data-r="param" aria-label="Parâmetro">${PARAMS.map(x => `<option ${x === r.param ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`
+          : `<input data-r="valor" value="${esc(r.valor)}" list="${r.campo === 'procedimento' ? 'lProc' : ''}" aria-label="Valor" placeholder="${r.campo === 'procedimento' ? 'ex. consulta_previa' : ''}">`}
+        <button type="button" class="btn small" data-rm="${j}" aria-label="Remover">✕</button></div>`).join('')}</div>
+      <datalist id="lProc">${PROCS.map(x => `<option>${esc(x)}</option>`).join('')}</datalist>
+      <button type="button" class="btn small" id="addR">+ Regra</button>
+      ${c.regras.length ? `<p class="ct-cond-txt">◆ ${esc(txtCond(c))}</p>` : ''}
+      <div class="buttons ct-pbtns"><button type="button" class="btn small" data-mv="-1">↑</button><button type="button" class="btn small" data-mv="1">↓</button>
+        <button type="button" class="btn small" id="dup">⧉ Duplicar</button><button type="button" class="btn small danger" id="rmP">Apagar passo</button></div>
+      <p class="hint">Para "é um de", separe com vírgulas (ex. consulta_previa,classificado). Procedimentos: ${PROCS.map(esc).join(', ')}.</p>`;
+  }
+  // ---- eventos do painel
+  $('painel').addEventListener('input', e => {
+    const p = passos[sel]; if (!p) return; mudou = true;
+    const k = e.target.dataset.k;
+    if (k) { p[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; desenharSoDiagrama(); return; }
+    const rEl = e.target.closest('.ct-regra');
+    if (rEl) { const r = p.cond.regras[+rEl.dataset.j], f = e.target.dataset.r;
+      if (f === 'tipo') { if (e.target.value === 'p') { r.param = PARAMS[0] || ''; r.valor = ''; } else r.param = ''; painel(); }
+      else { r[f] = e.target.value; if (f === 'campo') painel(); }
+      desenharSoDiagrama(); }
+    if (e.target.id === 'cModo') { p.cond.modo = e.target.value; desenharSoDiagrama(); }
+  });
+  $('painel').addEventListener('change', e => { if (e.target.dataset.k === 'npd') { passos[sel].npd = e.target.checked; desenharSoDiagrama(); } });
+  $('painel').addEventListener('click', e => {
+    const p = passos[sel]; if (!p) return;
+    if (e.target.id === 'addR') { p.cond = p.cond || {modo: 'todas', regras: []}; p.cond.regras.push({campo: 'valor_sem_iva', op: '>=', valor: '', param: PARAMS.includes('limiar_arte') ? 'limiar_arte' : ''}); mudou = true; desenhar(); }
+    const rm = e.target.closest('[data-rm]'); if (rm) { p.cond.regras.splice(+rm.dataset.rm, 1); if (!p.cond.regras.length) p.cond = null; mudou = true; desenhar(); }
+    const mv = e.target.closest('[data-mv]'); if (mv) { const j = sel + +mv.dataset.mv; if (j >= 0 && j < passos.length) { [passos[sel], passos[j]] = [passos[j], passos[sel]]; sel = j; sim = null; mudou = true; desenhar(); } }
+    if (e.target.id === 'dup') { passos.splice(sel + 1, 0, JSON.parse(JSON.stringify({...p, chave: (p.chave || 'passo') + '_2'}))); sel++; sim = null; mudou = true; desenhar(); }
+    if (e.target.id === 'rmP') { passos.splice(sel, 1); sel = Math.min(sel, passos.length - 1); sim = null; mudou = true; desenhar(); }
+  });
+  let tm; function desenharSoDiagrama() { clearTimeout(tm); tm = setTimeout(() => {
+    canvas(); const p = passos[sel], el = document.querySelector('.ct-cond-txt');
+    if (el && p) el.textContent = '◆ ' + txtCond(p.cond); }, 250); }
+  // ---- diagrama: selecionar, inserir, arrastar
+  $('canvas').addEventListener('click', e => {
+    const s = e.target.closest('[data-sel]'); if (s) { sel = +s.dataset.sel; desenhar(); return; }
+    const i = e.target.closest('[data-ins]'); if (i) { passos.splice(+i.dataset.ins, 0, {chave: '', nome: 'Novo passo', prazo_dias: null}); sel = +i.dataset.ins; sim = null; mudou = true; desenhar(); }
+  });
+  let arr = null;
+  $('canvas').addEventListener('dragstart', e => { const s = e.target.closest('.ct-step'); if (s) { arr = +s.dataset.i; e.dataTransfer.effectAllowed = 'move'; } });
+  $('canvas').addEventListener('dragover', e => { if (arr !== null && e.target.closest('.ct-step, .ct-ins')) e.preventDefault(); });
+  $('canvas').addEventListener('drop', e => {
+    e.preventDefault(); const s = e.target.closest('.ct-step'), ins_ = e.target.closest('.ct-ins'); if (arr === null) return;
+    let para = s ? +s.dataset.i : (ins_ ? +ins_.dataset.ins : null); if (para === null) return;
+    const [x] = passos.splice(arr, 1); if (ins_ && para > arr) para--; passos.splice(para, 0, x); sel = para; arr = null; sim = null; mudou = true; desenhar();
+  });
+  // ---- biblioteca
+  $('biblio').innerHTML = BIBLIO.map((b, i) => `<button type="button" class="btn small" data-b="${i}" title="${esc(b.base_legal || '')}">${b.cond ? '◆ ' : ''}${esc(b.nome)}</button>`).join(' ');
+  $('biblio').onclick = e => { const b = e.target.closest('[data-b]'); if (!b) return; const x = JSON.parse(JSON.stringify(BIBLIO[+b.dataset.b]));
+    passos.splice(sel + 1, 0, x); sel = sel + 1; sim = null; mudou = true; desenhar(); };
+  // ---- testar
+  $('testar').onclick = async () => {
+    const v = $('sValor').value.replace(/\s/g, '').replace(/\./g, '').replace(',', '.');
+    const ctx = {valor_sem_iva: v === '' ? null : +v, duracao_meses: +$('sMeses').value || null, procedimento: $('sProc').value, ambito: $('sAmb').value,
+      objeto: $('sObj').value, pagamento: $('sPag').value, tem_parceiro: $('sParc').checked ? 1 : 0};
+    const j = await (await fetch(SIM, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF': CSRF}, body: JSON.stringify({ctx, passos})})).json().catch(() => null);
+    if (j && j.ok) { sim = j.passos; desenhar(); }
+  };
+  $('limpar').onclick = () => { sim = null; desenhar(); };
+  // ---- guardar
+  $('guardar').onclick = async () => {
+    const corpo = {nome: $('fNome').value, descricao: $('fDesc').value, padrao: $('fPadrao').checked, ativo: $('fAtivo').checked, passos};
+    const j = await (await fetch(SAVE, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF': CSRF}, body: JSON.stringify(corpo)})).json().catch(() => ({erro: 'erro de comunicação'}));
+    if (!j.ok) return aviso(j.erro || 'Erro');
+    mudou = false; location.href = j.url + '?ok=1';
+  };
+  window.addEventListener('beforeunload', e => { if (mudou) { e.preventDefault(); e.returnValue = ''; } });
+  if (new URLSearchParams(location.search).get('ok')) { const d = document.createElement('div'); d.className = 'flash ok'; d.textContent = 'Fluxo guardado.'; document.querySelector('.ct').prepend(d); }
+  desenhar();
+})();
+</script>
+{% endblock %}

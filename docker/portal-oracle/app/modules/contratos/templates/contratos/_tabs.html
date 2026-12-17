@@ -1,0 +1,18 @@
+<div class="modulo-head"><h1>Contratos</h1>
+  {% if pode_gerir is defined and pode_gerir %}<a class="btn primary" href="{{ url_for('contratos.contrato_form', u=u if u is defined else None) }}">+ Novo contrato</a>{% endif %}</div>
+<nav class="tabs">
+  {% set ep = request.endpoint %}
+  {% for e, r, perm, extra in [('contratos.home', 'Home', None, ()), ('contratos.lista', 'Contratos', None, ('contratos.contrato', 'contratos.contrato_form')),
+                               ('contratos.renovacoes', 'Renovações', None, ('contratos.renovacao', 'contratos.renovacao_form')),
+                               ('contratos.calendario', 'Calendário', None, ()), ('contratos.empresas', 'Empresas e parceiros', None, ('contratos.empresa_form',)),
+                               ('contratos.legislacao', 'Legislação', None, ()),
+                               ('contratos.definicoes', 'Definições', 'contratos.admin', ('contratos.fluxos', 'contratos.fluxo', 'contratos.organizacao'))] %}
+  {% if not perm or user.can(perm) %}<a href="{{ url_for(e) }}" class="{{ 'on' if ep == e or ep in extra }}">{{ r }}</a>{% endif %}{% endfor %}
+</nav>
+{% if request.endpoint in ('contratos.definicoes', 'contratos.fluxos', 'contratos.fluxo', 'contratos.organizacao') %}
+<nav class="subtabs">
+  <a href="{{ url_for('contratos.definicoes') }}" class="{{ 'on' if request.endpoint == 'contratos.definicoes' }}">Regras de negócio e alertas</a>
+  <a href="{{ url_for('contratos.fluxos') }}" class="{{ 'on' if request.endpoint in ('contratos.fluxos', 'contratos.fluxo') }}">Fluxos de renovação</a>
+  <a href="{{ url_for('contratos.organizacao') }}" class="{{ 'on' if request.endpoint == 'contratos.organizacao' }}">Organização</a>
+</nav>
+{% endif %}
