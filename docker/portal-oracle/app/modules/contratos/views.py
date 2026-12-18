@@ -3,7 +3,7 @@ import datetime as dt
 
 from flask import abort, flash, g, jsonify, redirect, render_template, request, url_for
 
-from ... import auth, contratos as ct, ldap_auth
+from ... import auth, contratos as ct, ldap_auth, modulos
 from . import bp, MODULO
 
 ADMIN = "contratos.admin"
@@ -119,7 +119,11 @@ def contrato(cid):
         x = ct.renovacao(r["id"])
         r.update(progresso=x["progresso"], passo_atual=x["passo_atual"], n_passos=x["n_passos"], n_feitos=x["n_feitos"],
                  procedimento_txt=x["procedimento_txt"])
-    return render_template("contratos/contrato.html", c=c, pode=pode, empresa=ct.entidade(c["empresa_id"]),
+    lics = None
+    if "licencas" in modulos.ativos() and g.user.can("modulo.licencas"):
+        from ... import licencas
+        lics = licencas.do_contrato(cid)
+    return render_template("contratos/contrato.html", c=c, pode=pode, licencas=lics, empresa=ct.entidade(c["empresa_id"]),
                            parceiro=ct.entidade(c["parceiro_id"]), procedimento=ct.nome_procedimento(c["procedimento"]),
                            AMBITOS=ct.AMBITOS, PAGAMENTOS=ct.PAGAMENTOS, OBJETOS=ct.OBJETOS,
                            avisos=[a for a in ct.avisos([c]) if a["tipo"] != "atrasado"])

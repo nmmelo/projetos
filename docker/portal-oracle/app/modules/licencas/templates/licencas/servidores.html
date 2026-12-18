@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "licencas/_macros.html" import dias with context %}
+{% block title %}Licenças · Por servidor{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "licencas/_tabs.html" %}
+<form class="eq-filtros" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="Procurar (hostname ou licença)" aria-label="Procurar">
+  <button class="btn">Filtrar</button>
+</form>
+{% if not hs %}<p class="muted">Sem servidores: indique os hostnames em cada licença.</p>{% else %}
+<table class="table">
+  <thead><tr><th>Hostname</th><th>Licença</th><th>Fabricante</th><th class="num">Quantidade</th><th>Validade</th><th>Notas</th></tr></thead>
+  <tbody>{% for h in hs %}{% for x in h.licencas %}
+  <tr class="{{ 'eq-fim' if x.estado != 'ativa' }}">
+    {% if loop.first %}<td rowspan="{{ h.licencas|length }}" translate="no"><b><a href="{{ url_for('licencas.lista', host=h.hostname, estado='todas') }}">{{ h.hostname }}</a></b>
+      {% if h.alertas %}<br><span class="eq-prazo atras">{{ h.alertas }} a expirar / expirada(s)</span>{% endif %}</td>{% endif %}
+    <td><a href="{{ url_for('licencas.detalhe', lid=x.id) }}">{{ x.nome }}</a>{% if x.estado != 'ativa' %} <small class="muted">(terminada)</small>{% endif %}</td>
+    <td><small>{{ x.fabricante or '—' }}</small></td>
+    <td class="num">{{ x.quantidade }} <small class="muted">{{ x.metrica }}</small></td>
+    <td>{{ dias(x.dias, x.data_fim) }}</td>
+    <td><small>{{ x.notas or '' }}</small></td></tr>{% endfor %}{% endfor %}
+  </tbody></table>
+<p class="hint">{{ hs|length }} servidor(es).</p>{% endif %}
+</div>
+{% endblock %}

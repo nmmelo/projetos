@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "licencas/_macros.html" import data, dias, situacao, uso with context %}
+{% block title %}Licença · {{ x.nome }}{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "licencas/_tabs.html" %}
+<div class="ct-head">
+  <div><h2>{{ x.nome }}{% if x.versao %} <small class="muted">{{ x.versao }}</small>{% endif %} {{ situacao(x) }}</h2>
+    <p class="muted ct-pre">{{ x.descricao or '' }}</p></div>
+  {% if pode %}<div class="buttons"><a class="btn" href="{{ url_for('licencas.form', lid=x.id) }}">✎ Editar</a></div>{% endif %}
+</div>
+{% for a in avisos %}<div class="flash {{ 'error' if a.nivel == 'erro' else 'warn' }}">{{ a.texto }}</div>{% endfor %}
+{% if x.excedida and x.estado == 'ativa' %}<div class="flash error">Instalada em mais do que a quantidade: {{ x.em_uso }} em uso para {{ x.quantidade }} {{ x.metrica_txt|lower }}.</div>{% endif %}
+
+<div class="eq-dash">
+  <section class="card">
+    <h2>Licença</h2>
+    <table class="kv">
+      <tr><th>Fabricante</th><td>{{ x.fabricante or '—' }}</td></tr>
+      <tr><th>Tipo</th><td>{{ x.tipo_txt }}</td></tr>
+      <tr><th>Quantidade</th><td>{{ x.quantidade if x.quantidade is not none else '—' }} {{ x.metrica_txt }}</td></tr>
+      <tr><th>Em uso</th><td>{{ uso(x) }}</td></tr>
+      <tr><th>Referência</th><td translate="no">{{ x.referencia or '—' }}</td></tr>
+      <tr><th>Contrato</th><td>{% if x.contrato %}{% if ver_contrato %}<a href="{{ url_for('contratos.contrato', cid=x.contrato_id) }}">{{ x.contrato }}</a>{% else %}{{ x.contrato }}{% endif %}{% else %}—{% endif %}</td></tr>
+      <tr><th>Responsável</th><td>{{ x.responsavel_nome or '—' }}</td></tr>
+      <tr><th>Estado</th><td>{{ 'Ativa' if x.estado == 'ativa' else 'Terminada' }}</td></tr>
+      {% if x.notas %}<tr><th>Notas</th><td class="ct-pre">{{ x.notas }}</td></tr>{% endif %}
+    </table>
+  </section>
+  <section class="card">
+    <h2>Validade</h2>
+    <table class="kv">
+      <tr><th>Início</th><td>{{ data(x.data_inicio) }}</td></tr>
+      <tr><th>Fim da validade</th><td>{{ dias(x.dias, x.data_fim) }}</td></tr>
+      <tr><th>Fim do suporte</th><td>{{ dias(x.dias_suporte, x.suporte_fim, '—') }}</td></tr>
+    </table>
+    <p class="hint">Criada {{ (x.criado_em or '')[:16] }}{{ ' por ' ~ x.criado_por if x.criado_por }}{% if x.atualizado_em %} · alterada {{ x.atualizado_em[:16] }}{% endif %}</p>
+  </section>
+</div>
+
+<section class="card ct-full">
+  <h2>Servidores <small class="muted">({{ x.servidores|length }})</small></h2>
+  {% if not x.servidores %}<p class="muted">Sem servidores associados.</p>{% else %}
+  <table class="table">
+    <thead><tr><th>Hostname</th><th class="num">Quantidade</th><th>Notas</th></tr></thead>
+    <tbody>{% for s in x.servidores %}<tr><td translate="no"><a href="{{ url_for('licencas.lista', host=s.hostname, estado='todas') }}">{{ s.hostname }}</a></td>
+      <td class="num">{{ s.quantidade }}</td><td><small>{{ s.notas or '' }}</small></td></tr>{% endfor %}</tbody>
+    <tfoot><tr><th>Total</th><th class="num">{{ x.em_uso }}{% if x.quantidade is not none %} / {{ x.quantidade }}{% endif %}</th><th></th></tr></tfoot>
+  </table>{% endif %}
+</section>
+{% if pode %}<section class="card"><h2>Apagar</h2>
+  <form method="post" onsubmit='return confirm({{ ("Apagar a licença " ~ x.nome ~ "?")|tojson }})'><input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <input type="hidden" name="acao" value="apagar"><button class="btn danger">Apagar licença</button>
+  <span class="hint">Para guardar o registo de uma licença que já não se usa, mude o estado para "Terminada".</span></form></section>{% endif %}
+</div>
+{% endblock %}

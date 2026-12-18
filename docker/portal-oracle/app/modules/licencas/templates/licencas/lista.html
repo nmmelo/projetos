@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "licencas/_macros.html" import dias, situacao, uso with context %}
+{% block title %}Licenças{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "licencas/_tabs.html" %}
+<div class="eq-kpis">
+  <a class="eq-kpi info" href="{{ url_for('licencas.lista') }}"><b>{{ kpi.ativas }}</b><span>Licenças ativas</span></a>
+  <a class="eq-kpi warn" href="{{ url_for('licencas.lista', estado='a_expirar') }}"><b>{{ kpi.a_expirar }}</b><span>A expirar</span></a>
+  <a class="eq-kpi bad" href="{{ url_for('licencas.lista', estado='expirada') }}"><b>{{ kpi.expiradas }}</b><span>Expiradas</span></a>
+  <a class="eq-kpi bad" href="{{ url_for('licencas.lista', estado='excedida') }}"><b>{{ kpi.excedidas }}</b><span>Quantidade excedida</span></a>
+  <a class="eq-kpi" href="{{ url_for('licencas.servidores') }}"><b>{{ kpi.servidores }}</b><span>Servidores</span></a>
+</div>
+<form class="eq-filtros" method="get">
+  <input type="search" name="q" value="{{ f.q }}" placeholder="Procurar (nome, fabricante, referência, hostname…)" aria-label="Procurar">
+  <select name="estado" aria-label="Estado">
+    {% for k, v in [('ativa', 'Ativas'), ('a_expirar', 'A expirar'), ('expirada', 'Expiradas'), ('excedida', 'Quantidade excedida'), ('terminada', 'Terminadas'), ('todas', 'Todas')] %}
+    <option value="{{ k }}" {{ 'selected' if (f.estado or 'todas') == k }}>{{ v }}</option>{% endfor %}</select>
+  {% if contratos %}<select name="contrato" aria-label="Contrato"><option value="">Todos os contratos</option>
+    {% for c in contratos %}<option value="{{ c.id }}" {{ 'selected' if f.contrato == c.id }}>{{ c.titulo }}</option>{% endfor %}</select>{% endif %}
+  {% if f.host %}<input type="hidden" name="host" value="{{ f.host }}"><a class="eq-chip" href="{{ url_for('licencas.lista', estado=f.estado or 'todas', q=f.q) }}" title="Tirar o filtro">servidor: {{ f.host }} ✕</a>{% endif %}
+  <button class="btn">Filtrar</button>
+</form>
+{% if not ls %}<p class="muted">Sem licenças{% if pode %} — <a href="{{ url_for('licencas.form') }}">criar a primeira</a>{% endif %}.</p>{% else %}
+<table class="table eq-tab">
+  <thead><tr><th>Licença</th><th>Tipo</th><th>Quantidade (em uso / total)</th><th>Servidores</th><th>Contrato</th><th>Validade</th><th>Suporte</th><th>Situação</th></tr></thead>
+  <tbody>{% for x in ls %}
+  <tr class="{{ 'eq-fim' if x.estado != 'ativa' }}{{ ' eq-atras' if x.situacao == 'expirada' or (x.excedida and x.estado == 'ativa') }}" onclick="location='{{ url_for('licencas.detalhe', lid=x.id) }}'">
+    <td><b>{{ x.nome }}</b>{% if x.versao %} <small class="muted">{{ x.versao }}</small>{% endif %}<br><small class="muted">{{ x.fabricante or '' }}{{ ' · ' if x.fabricante and x.descricao }}{{ (x.descricao or '')[:80] }}</small></td>
+    <td><small>{{ x.tipo_txt }}<br>{{ x.metrica_txt }}</small></td>
+    <td>{{ uso(x) }}</td>
+    <td><small translate="no">{% for s in x.servidores[:3] %}{{ s.hostname }}{{ ' (' ~ s.quantidade ~ ')' }}<br>{% endfor %}{% if x.servidores|length > 3 %}+{{ x.servidores|length - 3 }}{% endif %}{% if not x.servidores %}<span class="muted">—</span>{% endif %}</small></td>
+    <td><small>{{ x.contrato or '—' }}</small></td>
+    <td>{{ dias(x.dias, x.data_fim) }}</td>
+    <td>{{ dias(x.dias_suporte, x.suporte_fim, '—') }}</td>
+    <td>{{ situacao(x) }}</td></tr>{% endfor %}
+  </tbody></table>
+<p class="hint">{{ ls|length }} licença(s). Sem data de fim = perpétua.</p>{% endif %}
+</div>
+{% endblock %}

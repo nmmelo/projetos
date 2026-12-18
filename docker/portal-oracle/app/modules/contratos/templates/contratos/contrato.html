@@ -54,6 +54,19 @@
     </tbody></table>{% endif %}
 </section>
 
+{% if licencas is not none %}<section class="card ct-full">
+  <h2>Licenças <small class="muted">({{ licencas|length }})</small></h2>
+  {% if not licencas %}<p class="muted">Sem licenças ligadas a este contrato.{% if user.can('licencas.gerir') %} <a href="{{ url_for('licencas.form', contrato=c.id) }}">Acrescentar</a>.{% endif %}</p>{% else %}
+  <table class="table eq-tab">
+    <thead><tr><th>Licença</th><th class="num">Em uso / quantidade</th><th>Servidores</th><th>Fim da validade</th><th>Fim do suporte</th></tr></thead>
+    <tbody>{% for x in licencas %}<tr class="{{ 'eq-fim' if x.estado != 'ativa' }}" onclick="location='{{ url_for('licencas.detalhe', lid=x.id) }}'">
+      <td><b>{{ x.nome }}</b>{% if x.fabricante %} <small class="muted">{{ x.fabricante }}</small>{% endif %}</td>
+      <td class="num">{{ x.em_uso }} / {{ x.quantidade if x.quantidade is not none else '—' }} <small class="muted">{{ x.metrica_txt }}</small></td>
+      <td><small translate="no">{{ x.servidores|map(attribute='hostname')|join(', ') or '—' }}</small></td>
+      <td>{{ data(x.data_fim) if x.data_fim else 'perpétua' }}</td><td>{{ data(x.suporte_fim) }}</td></tr>{% endfor %}</tbody></table>
+  {% if user.can('licencas.gerir') %}<p><a class="btn small" href="{{ url_for('licencas.form', contrato=c.id) }}">+ Licença</a></p>{% endif %}{% endif %}
+</section>{% endif %}
+
 <section class="card ct-full">
   <h2>Histórico e comentários</h2>
   <form method="post" class="ct-coment"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="acao" value="comentar">

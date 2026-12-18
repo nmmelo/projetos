@@ -855,6 +855,7 @@ def apagar_contrato(cid: int) -> None:
         t.run("DELETE FROM ct_renovacoes WHERE contrato_id = ?", (cid,))
         t.run("DELETE FROM ct_historico WHERE contrato_id = ?", (cid,))
         t.run("DELETE FROM ct_alertas WHERE contrato_id = ?", (cid,))
+        t.run("UPDATE lic_licencas SET contrato_id = NULL WHERE contrato_id = ?", (cid,))   # modulo Licencas
         t.run("DELETE FROM ct_contratos WHERE id = ?", (cid,))
 
 

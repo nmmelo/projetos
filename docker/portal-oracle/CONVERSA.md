@@ -1081,3 +1081,19 @@ Os limiares iniciais vêm do DL 177/2026 e devem ser confirmados no Diário da R
 | Email "falhou" | As duas tarefas do módulo Contratos devolviam o estado `ok`, que o agendamento não conhece (espera `sucesso`, `aviso` ou `erro`) e trata como falha. Passam a devolver `sucesso`; "Novidades da legislação" sem fontes diz "Sem fontes ativas… nada a verificar" (sucesso), com algumas fontes em erro dá `aviso` e com todas em erro `erro` |
 | Últimas execuções | Nova subaba (Geral · **Últimas execuções** · Eventos): as 100 mais recentes com módulo, tarefa, origem, estado, duração e resultado. Em Geral fica um resumo das 5 últimas com "Ver todas" |
 | Um módulo por aba | Em Geral as tarefas aparecem numa aba por módulo (Portal, Oracle, SMTP, Clientes, Tarefas, Certificados, Contratos…), com ativas/total e um ponto vermelho quando alguma falhou na última execução; o "▶ Agora" volta à mesma aba |
+
+## 112. Módulo Licenças: validade, quantidades, servidores e contrato
+
+**Pergunta:**
+> quero um novo modulo, nome licenças, onde podemos colocar as licenças, podem estar relacionadas com algum contrato, onde devemos colocar as datas de validade, descrição, podemos incluir o hostname do servidor, quantidades
+
+**Resposta:** novo módulo **Licenças** (`app/licencas.py`, `app/modules/licencas/`, tabelas `lic_*`), desligado por omissão.
+
+| Pedido | Implementação |
+|---|---|
+| Licenças | Nome, descrição, fabricante, versão/edição, tipo (perpétua, subscrição, suporte, por período, OEM), referência (n.º de licença / CSI), responsável, estado (ativa / terminada), notas |
+| Datas de validade | Início, fim da validade (vazio = perpétua) e fim do suporte/manutenção; dias que faltam a amarelo/vermelho; filtros "a expirar" e "expiradas" |
+| Quantidades | Quantidade comprada numa métrica (utilizadores, NUP, processadores, cores, servidores…); soma do que está instalado nos servidores, livres ou **excedida** |
+| Hostname do servidor | Vários servidores por licença, cada um com a quantidade e notas; sugestões dos hostnames já usados e dos clientes; aba **Por servidor** |
+| Relacionadas com um contrato | Contrato opcional (módulo Contratos ativo); a página do contrato mostra as licenças ligadas e permite criar uma |
+| Avisos | Tarefa diária "Avisos de validade das licenças" (08:30): marcos 90/60/30/7 dias e fim (validade e suporte), sininho e email ao responsável e aos emails das Definições, evento `licencas.validade`; estado `aviso` se houver licenças excedidas |

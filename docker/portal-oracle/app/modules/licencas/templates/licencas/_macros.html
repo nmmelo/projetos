@@ -1,0 +1,15 @@
+{% macro data(s) -%}{% if s %}{{ s[8:10] }}/{{ s[5:7] }}/{{ s[:4] }}{% else %}—{% endif %}{%- endmacro %}
+{% macro dias(d, fim, vazio='perpétua') -%}
+{% if not fim %}<span class="muted">{{ vazio }}</span>{% else %}<span class="eq-prazo{{ ' atras' if d < 0 or d <= 30 }}{{ ' breve' if 30 < d <= 90 }}" title="{{ fim }}">
+{{- fim[8:10] }}/{{ fim[5:7] }}/{{ fim[:4] }} · {% if d < 0 %}terminou há {{ -d }} d{% elif d == 0 %}hoje{% else %}{{ d }} d{% endif %}</span>{% endif %}
+{%- endmacro %}
+{% macro situacao(x) -%}
+{% set cores = {'ok': '#16a34a', 'a_expirar': '#d97706', 'expirada': '#dc2626', 'terminada': '#9ca3af'} %}
+{% set nomes = {'ok': 'Válida', 'a_expirar': 'A expirar', 'expirada': 'Expirada', 'terminada': 'Terminada'} %}
+<span class="eq-chip" style="--c:{{ cores.get(x.situacao, '#64748b') }}">{{ nomes.get(x.situacao, x.situacao) }}</span>
+{%- if x.excedida and x.estado == 'ativa' %} <span class="eq-chip" style="--c:#dc2626" title="Mais instalações do que a quantidade">Excedida</span>{% endif %}
+{%- endmacro %}
+{% macro uso(x) -%}
+{% if x.quantidade is none %}<span class="muted">{{ x.em_uso }} em uso</span>{% else %}
+<b>{{ x.em_uso }}</b> / {{ x.quantidade }}{% if x.livres is not none %} <small class="{{ 'eq-prazo atras' if x.livres < 0 else 'muted' }}">({{ x.livres ~ ' livres' if x.livres >= 0 else (-x.livres) ~ ' a mais' }})</small>{% endif %}{% endif %}
+{%- endmacro %}

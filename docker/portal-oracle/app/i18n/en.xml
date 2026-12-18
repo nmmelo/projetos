@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Traducoes do portal para ingles. Catalogo dos textos: cada <origem> e um texto do portal (portugues).
      Alteracoes feitas no portal (Configuracao > Aparencia > Linguagem) ficam na base de dados e tem prioridade. -->
-<lingua codigo="en" nome="English" textos="2851">
+<lingua codigo="en" nome="English" textos="2947">
   <texto>
     <origem>(ainda sem diálogo: a mensagem não foi enviada)</origem>
     <traducao>(no dialogue yet: the message was not sent)</traducao>
@@ -11645,5 +11645,149 @@
   <texto>
     <origem>Concurso público</origem>
     <traducao>Public tender</traducao>
+  </texto>
+  <texto>
+    <origem>Licenças</origem>
+    <traducao>Licenses</traducao>
+  </texto>
+  <texto>
+    <origem>Por servidor</origem>
+    <traducao>By server</traducao>
+  </texto>
+  <texto>
+    <origem>+ Nova licença</origem>
+    <traducao>+ New license</traducao>
+  </texto>
+  <texto>
+    <origem>Licenças ativas</origem>
+    <traducao>Active licenses</traducao>
+  </texto>
+  <texto>
+    <origem>Expiradas</origem>
+    <traducao>Expired</traducao>
+  </texto>
+  <texto>
+    <origem>Quantidade excedida</origem>
+    <traducao>Quantity exceeded</traducao>
+  </texto>
+  <texto>
+    <origem>Nova licença</origem>
+    <traducao>New license</traducao>
+  </texto>
+  <texto>
+    <origem>Editar licença</origem>
+    <traducao>Edit license</traducao>
+  </texto>
+  <texto>
+    <origem>Licença</origem>
+    <traducao>License</traducao>
+  </texto>
+  <texto>
+    <origem>Fabricante</origem>
+    <traducao>Vendor</traducao>
+  </texto>
+  <texto>
+    <origem>Versão / edição</origem>
+    <traducao>Version / edition</traducao>
+  </texto>
+  <texto>
+    <origem>Referência / n.º de licença</origem>
+    <traducao>Reference / license number</traducao>
+  </texto>
+  <texto>
+    <origem>Quantidade comprada</origem>
+    <traducao>Purchased quantity</traducao>
+  </texto>
+  <texto>
+    <origem>Fim do suporte / manutenção</origem>
+    <traducao>Support / maintenance end</traducao>
+  </texto>
+  <texto>
+    <origem>Fim do suporte</origem>
+    <traducao>Support end</traducao>
+  </texto>
+  <texto>
+    <origem>Contrato (opcional)</origem>
+    <traducao>Contract (optional)</traducao>
+  </texto>
+  <texto>
+    <origem>Contrato e responsável</origem>
+    <traducao>Contract and owner</traducao>
+  </texto>
+  <texto>
+    <origem>+ Servidor</origem>
+    <traducao>+ Server</traducao>
+  </texto>
+  <texto>
+    <origem>Perpétua</origem>
+    <traducao>Perpetual</traducao>
+  </texto>
+  <texto>
+    <origem>Subscrição</origem>
+    <traducao>Subscription</traducao>
+  </texto>
+  <texto>
+    <origem>Suporte / manutenção</origem>
+    <traducao>Support / maintenance</traducao>
+  </texto>
+  <texto>
+    <origem>Excedida</origem>
+    <traducao>Exceeded</traducao>
+  </texto>
+  <texto>
+    <origem>Válida</origem>
+    <traducao>Valid</traducao>
+  </texto>
+  <texto>
+    <origem>Expirada</origem>
+    <traducao>Expired</traducao>
+  </texto>
+  <texto>
+    <origem>Terminada</origem>
+    <traducao>Ended</traducao>
+  </texto>
+  <texto>
+    <origem>Ativas</origem>
+    <traducao>Active</traducao>
+  </texto>
+  <texto>
+    <origem>Apagar licença</origem>
+    <traducao>Delete license</traducao>
+  </texto>
+  <texto>
+    <origem>Sem servidores associados.</origem>
+    <traducao>No servers assigned.</traducao>
+  </texto>
+  <texto>
+    <origem>Avisos de validade das licenças</origem>
+    <traducao>License expiry warnings</traducao>
+  </texto>
+  <texto>
+    <origem>Licença (ou suporte) a expirar ou expirada</origem>
+    <traducao>License (or support) expiring or expired</traducao>
+  </texto>
+  <texto>
+    <origem>Licença a expirar ou expirada</origem>
+    <traducao>License expiring or expired</traducao>
+  </texto>
+  <texto>
+    <origem>Licença expirada</origem>
+    <traducao>License expired</traducao>
+  </texto>
+  <texto>
+    <origem>Responsável da licença</origem>
+    <traducao>License owner</traducao>
+  </texto>
+  <texto>
+    <origem>Avisar também do fim do suporte / manutenção</origem>
+    <traducao>Also warn about the end of support / maintenance</traducao>
+  </texto>
+  <texto>
+    <origem>Quantidade (em uso / total)</origem>
+    <traducao>Quantity (in use / total)</traducao>
+  </texto>
+  <texto>
+    <origem>Sem licenças</origem>
+    <traducao>No licenses</traducao>
   </texto>
 </lingua>

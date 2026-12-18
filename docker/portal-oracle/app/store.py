@@ -18,7 +18,8 @@ TABLES = ("settings", "oracle_dbs", "profiles", "users", "jobs", "backups", "sys
           "git_repos", "eq_equipas", "eq_membros", "eq_prioridades", "eq_estados", "eq_tarefas", "eq_participantes",
           "eq_fases", "eq_historico", "cert_certificados", "cert_endpoints", "cliente_agendados",
           "ct_unidades", "ct_entidades", "ct_contratos", "ct_renovacoes", "ct_passos", "ct_historico", "ct_fluxos",
-          "ct_parametros", "ct_param_hist", "ct_procedimentos", "ct_links", "ct_fontes", "ct_novidades")
+          "ct_parametros", "ct_param_hist", "ct_procedimentos", "ct_links", "ct_fontes", "ct_novidades",
+          "lic_licencas", "lic_servidores")
 
 # Definicoes volateis (escritas pelo agente a cada poucos segundos): fora dos backups
 VOLATEIS = ("agente_estado", "sistema_metricas", "smtp_estado", "regras_iniciais", "regras_iniciais_2", "i18n_rev")
@@ -740,6 +741,43 @@ _SCHEMA = [
         contrato_id INTEGER,
         tipo VARCHAR(20) NOT NULL,
         marco VARCHAR(40),
+        enviado_em VARCHAR(19)
+    ){SUFFIX}""",
+    # ---------------------------------------------------------------- modulo Licencas (app/licencas.py)
+    """CREATE TABLE IF NOT EXISTS lic_licencas (
+        id {ID},
+        nome VARCHAR(200) NOT NULL,
+        descricao TEXT,
+        fabricante VARCHAR(150),
+        versao VARCHAR(60),
+        tipo VARCHAR(12),
+        metrica VARCHAR(15),
+        metrica_outra VARCHAR(60),
+        quantidade INTEGER,
+        referencia VARCHAR(150),
+        contrato_id INTEGER,
+        data_inicio VARCHAR(10),
+        data_fim VARCHAR(10),
+        suporte_fim VARCHAR(10),
+        responsavel VARCHAR(64),
+        estado VARCHAR(12) NOT NULL DEFAULT 'ativa',
+        notas TEXT,
+        criado_em VARCHAR(19),
+        criado_por VARCHAR(64),
+        atualizado_em VARCHAR(19)
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS lic_servidores (
+        id {ID},
+        licenca_id INTEGER NOT NULL,
+        hostname VARCHAR(253) NOT NULL,
+        quantidade INTEGER NOT NULL DEFAULT 0,
+        notas VARCHAR(300)
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS lic_alertas (
+        id {ID},
+        licenca_id INTEGER,
+        tipo VARCHAR(20) NOT NULL,
+        marco VARCHAR(60),
         enviado_em VARCHAR(19)
     ){SUFFIX}""",
 ]

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Licenças · Definições{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "licencas/_tabs.html" %}
+<section class="card" id="alertas">
+  <h2>Alertas</h2>
+  {% if not smtp %}<div class="flash warn">O envio de email está desligado (módulo SMTP inativo ou envio desligado): só as notificações no portal.</div>{% endif %}
+  <form method="post" class="stack"><input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label>Avisar quando faltarem (dias antes do fim) <input name="dias" value="{{ a.dias|join(', ') }}" placeholder="90, 60, 30, 7">
+      <span class="hint">Um aviso em cada marco e outro quando a validade termina. Licenças sem data de fim (perpétuas) não geram avisos.</span></label>
+    <label class="inline"><input type="checkbox" name="suporte" value="1" {{ 'checked' if a.suporte }}> Avisar também do fim do suporte / manutenção</label>
+    <fieldset><legend>Quem recebe</legend>
+      <label class="inline"><input type="checkbox" name="responsavel" value="1" {{ 'checked' if a.responsavel }}> Responsável da licença</label></fieldset>
+    <label>Outros emails <input name="emails" value="{{ a.emails }}" placeholder="ex. licencas@exemplo.pt"></label>
+    <fieldset><legend>Como</legend>
+      <label class="inline"><input type="checkbox" name="portal" value="1" {{ 'checked' if a.portal }}> Notificação no portal (sininho)</label>
+      <label class="inline"><input type="checkbox" name="email" value="1" {{ 'checked' if a.email }}> Email</label></fieldset>
+    <div class="buttons"><button class="btn primary">Guardar</button></div>
+  </form>
+  <p class="hint">Tarefa "Avisos de validade das licenças": {% if agenda %}<b>{{ 'ligada' if agenda.ativo else 'desligada' }}</b>, {{ agenda.hora }}{% endif %}
+    {% if user.can_config %}· <a href="{{ url_for('portal.cfg_tarefa', tid='licencas.validade') }}">Agendamento</a>{% endif %}.
+    Também gera o evento "Licença (ou suporte) a expirar ou expirada" para as regras de SMTP → Regras / Notificações.</p>
+</section>
+</div>
+{% endblock %}

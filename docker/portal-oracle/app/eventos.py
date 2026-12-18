@@ -162,6 +162,7 @@ def regras_iniciais_6() -> None:
     """Regras do modulo Contratos (os avisos de validade vao tambem diretamente para o responsavel e o gestor,
     conforme Contratos > Definicoes > Alertas)."""
     if store.get_setting("regras_iniciais_6"):
+        regras_iniciais_7()
         return
     base = [
         ("Contratos: novidade na legislação", "portal", "contratos.legislacao", ["novidade"], None, {"modulo": True}),
@@ -171,6 +172,22 @@ def regras_iniciais_6() -> None:
         guardar_regra({"nome": nome, "canal": canal, "evento": ev, "situacoes": sit, "parametro": par,
                        "destino": dest, "ativo": True})
     store.save_settings({"regras_iniciais_6": "1"})
+    regras_iniciais_7()
+
+
+def regras_iniciais_7() -> None:
+    """Regras do modulo Licencas (os avisos vao tambem diretamente para o responsavel e os emails de
+    Licencas > Definicoes)."""
+    if store.get_setting("regras_iniciais_7"):
+        return
+    base = [
+        ("Licença a expirar ou expirada", "portal", "licencas.validade", ["a_expirar", "expirado"], None, {"modulo": True}),
+        ("Licença expirada", "email", "licencas.validade", ["expirado"], None, {"padrao": True}),
+    ]
+    for nome, canal, ev, sit, par, dest in base:
+        guardar_regra({"nome": nome, "canal": canal, "evento": ev, "situacoes": sit, "parametro": par,
+                       "destino": dest, "ativo": True})
+    store.save_settings({"regras_iniciais_7": "1"})
 
 
 # ============================================================================ destinatarios

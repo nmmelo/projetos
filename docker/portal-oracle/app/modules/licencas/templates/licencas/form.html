@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Editar licença' if x.id else 'Nova licença' }}{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "licencas/_tabs.html" %}
+<form method="post" class="stack wide-form eq-form">
+  <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <section class="card">
+    <h2>{{ 'Editar licença' if x.id else 'Nova licença' }}</h2>
+    <div class="grid3">
+      <label>Nome <input name="nome" value="{{ x.nome or '' }}" required maxlength="200" autofocus placeholder="ex. Oracle Database Enterprise Edition"></label>
+      <label>Fabricante <input name="fabricante" value="{{ x.fabricante or '' }}" maxlength="150" placeholder="ex. Oracle, Microsoft, Red Hat"></label>
+      <label>Versão / edição <input name="versao" value="{{ x.versao or '' }}" maxlength="60" placeholder="ex. 19c"></label>
+    </div>
+    <label>Descrição <textarea name="descricao" rows="3">{{ x.descricao or '' }}</textarea></label>
+    <div class="grid3">
+      <label>Tipo <select name="tipo">{% for k, v in TIPOS.items() %}<option value="{{ k }}" {{ 'selected' if x.tipo == k }}>{{ v }}</option>{% endfor %}</select></label>
+      <label>Referência / n.º de licença <input name="referencia" value="{{ x.referencia or '' }}" maxlength="150" translate="no" placeholder="ex. CSI, n.º de contrato de suporte"></label>
+      <label>Estado <select name="estado">{% for k, v in ESTADOS.items() %}<option value="{{ k }}" {{ 'selected' if x.estado == k }}>{{ v }}</option>{% endfor %}</select></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Quantidade</h2>
+    <div class="grid3">
+      <label>Quantidade comprada <input type="number" name="quantidade" min="0" max="10000000" value="{{ x.quantidade if x.quantidade is not none else '' }}"></label>
+      <label>Métrica <select name="metrica" id="selMet">{% for k, v in METRICAS.items() %}<option value="{{ k }}" {{ 'selected' if x.metrica == k }}>{{ v }}</option>{% endfor %}</select></label>
+      <label id="boxMet">Qual? <input name="metrica_outra" value="{{ x.metrica_outra or '' }}" maxlength="60" placeholder="ex. GB, tenants"></label>
+    </div>
+    <p class="hint">A soma das quantidades dos servidores (abaixo) é comparada com a quantidade comprada.</p>
+  </section>
+
+  <section class="card">
+    <h2>Validade</h2>
+    <div class="grid3">
+      <label>Início <input type="date" name="data_inicio" value="{{ x.data_inicio or '' }}"></label>
+      <label>Fim da validade <input type="date" name="data_fim" value="{{ x.data_fim or '' }}"><span class="hint">Vazio = perpétua.</span></label>
+      <label>Fim do suporte / manutenção <input type="date" name="suporte_fim" value="{{ x.suporte_fim or '' }}"><span class="hint">Opcional (ex. licença perpétua com suporte anual).</span></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Contrato e responsável</h2>
+    <div class="grid2">
+      {% if com_contratos %}<label>Contrato (opcional) <select name="contrato_id"><option value="">— sem contrato —</option>
+        {% for c in contratos %}<option value="{{ c.id }}" {{ 'selected' if x.contrato_id == c.id }}>{{ c.titulo }}{{ ' · ' ~ c.empresa if c.empresa }}{{ ' (terminado)' if c.estado != 'ativo' }}</option>{% endfor %}</select></label>
+      {% else %}<input type="hidden" name="contrato_id" value="{{ x.contrato_id or '' }}">
+      <p class="hint">Para ligar a licença a um contrato, ative o módulo Contratos (Configuração → Módulos).</p>{% endif %}
+      <label>Responsável <select name="responsavel"><option value="">—</option>
+        {% for k, p in pessoas.items()|sort(attribute='1.nome') %}<option value="{{ k }}" {{ 'selected' if x.responsavel == k }}>{{ p.nome }}</option>{% endfor %}</select>
+        <span class="hint">Recebe os avisos de validade.</span></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Servidores</h2>
+    <table class="table"><thead><tr><th>Hostname</th><th>Quantidade</th><th>Notas</th><th></th></tr></thead><tbody id="srv"></tbody>
+      <tfoot><tr><th>Total</th><th id="srvTot"></th><th colspan="2"></th></tr></tfoot></table>
+    <button type="button" class="btn small" id="addS">+ Servidor</button>
+    <datalist id="hosts">{% for h in hosts %}<option value="{{ h }}">{% endfor %}</datalist>
+    <label>Notas <textarea name="notas" rows="2">{{ x.notas or '' }}</textarea></label>
+  </section>
+  <div class="buttons"><button class="primary">Guardar</button>
+    <a class="btn" href="{{ url_for('licencas.detalhe', lid=x.id) if x.id else url_for('licencas.lista') }}">Cancelar</a></div>
+</form>
+</div>
+<script>
+(() => {
+  'use strict';
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  let ss = {{ (x.servidores or [])|tojson }};
+  const tb = document.getElementById('srv'), tot = document.getElementById('srvTot'), qtd = document.querySelector('[name=quantidade]');
+  function ler() { const v = n => [...document.getElementsByName(n)].map(e => e.value);
+    const h = v('s_hostname'), q = v('s_quantidade'), n = v('s_notas'); ss = h.map((x, i) => ({hostname: x, quantidade: q[i], notas: n[i]})); }
+  function total() {
+    const t = [...document.getElementsByName('s_quantidade')].reduce((a, e) => a + (parseInt(e.value, 10) || 0), 0);
+    const q = parseInt(qtd.value, 10);
+    tot.textContent = isNaN(q) ? t : `${t} / ${q}`;
+    tot.className = !isNaN(q) && t > q ? 'eq-prazo atras' : '';
+  }
+  function desenhar() {
+    tb.innerHTML = ss.length ? ss.map((s, i) => `<tr><td><input name="s_hostname" list="hosts" value="${esc(s.hostname)}" aria-label="Hostname" placeholder="ex. srv-bd01" maxlength="253" translate="no"></td>
+      <td><input name="s_quantidade" type="number" min="0" value="${esc(s.quantidade)}" aria-label="Quantidade" style="width:100px"></td>
+      <td><input name="s_notas" value="${esc(s.notas)}" aria-label="Notas" maxlength="300" placeholder="ex. produção"></td>
+      <td><button type="button" class="btn small" data-i="${i}" aria-label="Remover">✕</button></td></tr>`).join('') : '<tr><td colspan="4" class="muted">Sem servidores.</td></tr>';
+    total();
+  }
+  tb.onclick = e => { const b = e.target.closest('[data-i]'); if (b) { ler(); ss.splice(+b.dataset.i, 1); desenhar(); } };
+  tb.oninput = total; qtd.oninput = total;
+  document.getElementById('addS').onclick = () => { ler(); ss.push({quantidade: 1}); desenhar(); };
+  const met = document.getElementById('selMet'), box = document.getElementById('boxMet');
+  const verMet = () => { box.style.display = met.value === 'outra' ? '' : 'none'; };
+  met.onchange = verMet; verMet();
+  desenhar();
+})();
+</script>
+{% endblock %}
