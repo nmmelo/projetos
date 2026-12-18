@@ -34,6 +34,12 @@
       <tr><th>Fim da validade</th><td>{{ dias(x.dias, x.data_fim) }}</td></tr>
       <tr><th>Fim do suporte</th><td>{{ dias(x.dias_suporte, x.suporte_fim, '—') }}</td></tr>
     </table>
+    {% if custo %}<h3 class="ct-h3">Custo (contrato)</h3>
+      {% if custo.atual %}<p class="small">{{ custo.atual.ano }}: <b>{{ custo.atual.sem|eur }}</b> sem IVA · {{ custo.atual.com|eur }} com IVA
+        {% if custo.atual.var is not none %} · {{ '+' if custo.atual.var > 0 }}{{ '%.1f'|format(custo.atual.var) }}% face a {{ custo.atual.ano - 1 }}{% endif %}
+        {% if custo.estimativa %}<br>Estimativa {{ custo.estimativa.ano }}: {{ custo.estimativa.sem|eur }} sem IVA (+{{ custo.estimativa.pct }}%){% endif %}
+        <br><a href="{{ url_for('contratos.contrato', cid=x.contrato_id, _anchor='custos') }}">Histórico de custo do contrato</a></p>
+      {% else %}<p class="muted small">O contrato ainda não tem valores nas renovações.</p>{% endif %}{% endif %}
     <p class="hint">Criada {{ (x.criado_em or '')[:16] }}{{ ' por ' ~ x.criado_por if x.criado_por }}{% if x.atualizado_em %} · alterada {{ x.atualizado_em[:16] }}{% endif %}</p>
   </section>
 </div>

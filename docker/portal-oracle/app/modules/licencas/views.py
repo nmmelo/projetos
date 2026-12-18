@@ -1,4 +1,6 @@
 """Rotas do modulo Licencas."""
+import datetime as dt
+
 from flask import abort, flash, g, redirect, render_template, request, url_for
 
 from ... import auth, licencas as lic
@@ -90,7 +92,15 @@ def detalhe(lid):
         c = ct.contrato(x["contrato_id"])
         ver_contrato = bool(c and ct.pode_ver(g.user, c))
     return render_template("licencas/detalhe.html", x=x, pode=pode, ver_contrato=ver_contrato,
-                           avisos=lic.avisos([x]))
+                           avisos=lic.avisos([x]), custo=lic.custo_contrato(x["contrato_id"]) if ver_contrato else None)
+
+
+@bp.route("/calendario")
+@auth.requires(MODULO.acesso)
+def calendario():
+    ano = request.args.get("ano", type=int) or dt.date.today().year
+    return render_template("licencas/calendario.html", d=lic.calendario(ano), pode=lic.pode_gerir(g.user),
+                           hoje=dt.date.today())
 
 
 @bp.route("/servidores")
@@ -112,4 +122,5 @@ def definicoes():
         return redirect(url_for("licencas.definicoes"))
     from ... import agendamento, equipa
     return render_template("licencas/definicoes.html", a=lic.config_alertas(), pode=lic.pode_gerir(g.user),
+                           proximos=lic.proximos_avisos(),
                            smtp=equipa.smtp_ativo(), agenda=agendamento.obter("licencas.validade"))

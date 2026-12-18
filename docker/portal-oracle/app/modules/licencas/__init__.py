@@ -25,6 +25,7 @@ MODULO = modulos.registar(modulos.Modulo(
         "licencas.admin": "Administrador do módulo: definições (alertas)",
     },
     abas=[("licencas.lista", "Licenças", None), ("licencas.servidores", "Por servidor", None),
+          ("licencas.calendario", "Calendário", None),
           ("licencas.definicoes", "Definições", "licencas.admin")],
     eventos={
         "licencas.validade": {"nome": "Licença (ou suporte) a expirar ou expirada",

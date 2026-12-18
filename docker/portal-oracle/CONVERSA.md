@@ -1097,3 +1097,19 @@ Os limiares iniciais vêm do DL 177/2026 e devem ser confirmados no Diário da R
 | Hostname do servidor | Vários servidores por licença, cada um com a quantidade e notas; sugestões dos hostnames já usados e dos clientes; aba **Por servidor** |
 | Relacionadas com um contrato | Contrato opcional (módulo Contratos ativo); a página do contrato mostra as licenças ligadas e permite criar uma |
 | Avisos | Tarefa diária "Avisos de validade das licenças" (08:30): marcos 90/60/30/7 dias e fim (validade e suporte), sininho e email ao responsável e aos emails das Definições, evento `licencas.validade`; estado `aviso` se houver licenças excedidas |
+
+## 113. Licenças: alertas e calendário; Contratos: centro de custos e estimativa
+
+**Pergunta:**
+> nas licenças pode haver alerta por email quando a licença estiver acabar e tambem o sistema interno de notificação, quando é que deve avisar , nas definições, o custo fica associado ao contrato, podendo haver um centro de custos no modulo de contrato, onde podemos ver por ano o custo de todos os processos, sem IVA e com IVA,, ver a diferença do ano anterior, podendo ver uma renovação e ver o historico de custo e fazer a estimativa de aumento (%). Podemos ter um calendario nas licenças para vermos as licenças que vão acabar, podendo ficar noutro subaba do modulo de licenças.
+
+**Resposta:**
+
+| Pedido | Implementação |
+|---|---|
+| Alertas das licenças (email e notificação) | Já existiam (tarefa diária "Avisos de validade das licenças"): Licenças → Definições define quando avisar (marcos em dias antes do fim e no fim), se avisa também do fim do suporte, quem recebe e como (email e/ou sininho). Nova lista **Próximos avisos** com a data de cada aviso |
+| Calendário nas licenças | Nova subaba **Calendário**: ano inteiro, um quadro por mês com as licenças (validade ou suporte) que terminam, com a cor da situação |
+| Custo no contrato | A licença não tem custo próprio: mostra o custo do contrato ligado (ano, variação, estimativa) |
+| Centro de custos | Nova subaba **Contratos → Custos**: custo por ano de todos os processos, sem e com IVA, diferença e variação face ao ano anterior, por centro de custo (campo novo no contrato), por unidade e por contrato; % de aumento estimado (padrão 3 %, alterável) |
+| Histórico de custo e estimativa | Na ficha do contrato e na página da renovação: custo por ano, diferença, variação, variação média e estimativa do ano seguinte com a % escrita (cálculo imediato) |
+

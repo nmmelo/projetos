@@ -62,6 +62,9 @@
         {% for p in procedimentos %}<option value="{{ p.chave }}" {{ 'selected' if c.procedimento == p.chave }}>{{ p.nome }}</option>{% endfor %}</select></label>
       {% if c.id %}<label>Estado <select name="estado"><option value="ativo">Ativo</option><option value="terminado" {{ 'selected' if c.estado == 'terminado' }}>Terminado (não renova)</option></select></label>{% endif %}
     </div>
+    <label>Centro de custo <input name="centro_custo" value="{{ c.centro_custo or '' }}" maxlength="60" list="centros" placeholder="ex. código ou nome do centro de custo">
+      <span class="hint">Opcional: agrupa os custos na aba Custos.</span></label>
+    <datalist id="centros">{% for x in centros %}<option value="{{ x }}">{% endfor %}</datalist>
     <label>Notas <textarea name="notas" rows="2">{{ c.notas or '' }}</textarea></label>
   </section>
   <div class="buttons"><button class="primary">Guardar</button>

@@ -22,5 +22,15 @@
     {% if user.can_config %}· <a href="{{ url_for('portal.cfg_tarefa', tid='licencas.validade') }}">Agendamento</a>{% endif %}.
     Também gera o evento "Licença (ou suporte) a expirar ou expirada" para as regras de SMTP → Regras / Notificações.</p>
 </section>
+<section class="card">
+  <h2>Próximos avisos</h2>
+  {% if not proximos %}<p class="muted">Nenhum aviso previsto (licenças ativas sem data de fim ou já expiradas).</p>{% else %}
+  <table class="table"><thead><tr><th>Quando</th><th>Licença</th><th>Aviso</th><th>Fim</th></tr></thead>
+    <tbody>{% for p in proximos %}<tr><td>{{ p.quando[8:10] }}/{{ p.quando[5:7] }}/{{ p.quando[:4] }} <small class="muted">({{ 'hoje' if p.dias == 0 else 'em ' ~ p.dias ~ ' d' }})</small></td>
+      <td><a href="{{ url_for('licencas.detalhe', lid=p.id) }}">{{ p.nome }}</a></td>
+      <td>{{ 'Validade' if p.qual == 'licenca' else 'Suporte' }}: {{ 'termina' if p.marco == 0 else p.marco ~ ' dias antes' }}</td>
+      <td>{{ p.fim[8:10] }}/{{ p.fim[5:7] }}/{{ p.fim[:4] }}</td></tr>{% endfor %}</tbody></table>
+  <p class="hint">Com os marcos acima e a hora da tarefa no Agendamento. Cada aviso é enviado uma vez.</p>{% endif %}
+</section>
 </div>
 {% endblock %}

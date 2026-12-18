@@ -93,7 +93,8 @@ def contrato_form(cid=None):
     return render_template("contratos/contrato_form.html", c=base, empresas=ct.entidades("empresa"),
                            parceiros=ct.entidades("parceiro"), unidades=us, pessoas=ct.pessoas(),
                            fluxos=ct.fluxos(True), procedimentos=ct.procedimentos(True), AMBITOS=ct.AMBITOS,
-                           PAGAMENTOS=ct.PAGAMENTOS, OBJETOS=ct.OBJETOS, VALIDADES=ct.VALIDADES)
+                           PAGAMENTOS=ct.PAGAMENTOS, OBJETOS=ct.OBJETOS, VALIDADES=ct.VALIDADES,
+                           centros=sorted({x["centro_custo"] for x in ct.contratos(g.user) if x.get("centro_custo")}))
 
 
 @bp.route("/contratos/<int:cid>", methods=["GET", "POST"])
@@ -123,7 +124,7 @@ def contrato(cid):
     if "licencas" in modulos.ativos() and g.user.can("modulo.licencas"):
         from ... import licencas
         lics = licencas.do_contrato(cid)
-    return render_template("contratos/contrato.html", c=c, pode=pode, licencas=lics, empresa=ct.entidade(c["empresa_id"]),
+    return render_template("contratos/contrato.html", c=c, pode=pode, licencas=lics, hc=ct.historico_custos(c), empresa=ct.entidade(c["empresa_id"]),
                            parceiro=ct.entidade(c["parceiro_id"]), procedimento=ct.nome_procedimento(c["procedimento"]),
                            AMBITOS=ct.AMBITOS, PAGAMENTOS=ct.PAGAMENTOS, OBJETOS=ct.OBJETOS,
                            avisos=[a for a in ct.avisos([c]) if a["tipo"] != "atrasado"])
@@ -181,7 +182,8 @@ def renovacao(rid):
     sug = ct.sugerir_procedimento(r["valor_sem_iva"], c["objeto"])
     acum = ct.acumulado_empresa(c["empresa_id"], int(r["ano"]), rid)
     proc = next((x for x in ct.procedimentos() if x["chave"] == r["procedimento"]), None)
-    return render_template("contratos/renovacao.html", r=r, c=c, pode=ct.pode_editar(g.user, c), sug=sug, acum=acum,
+    return render_template("contratos/renovacao.html", r=r, c=c, hc=ct.historico_custos(c), pode=ct.pode_editar(g.user, c),
+                           sug=sug, acum=acum,
                            proc=proc, params=p, pessoas=ct.pessoas(), ESTADOS_PASSO=ct.ESTADOS_PASSO,
                            CAMPOS=ct.CAMPOS, OPERADORES=ct.OPERADORES)
 
@@ -256,6 +258,31 @@ def api_calculo():
 def calendario():
     ano, u = _int("ano") or dt.date.today().year, _int("u")
     return render_template("contratos/calendario.html", d=ct.calendario(g.user, ano, u), u=u, **_comum())
+
+
+# ============================================================================ custos (centro de custos)
+@bp.route("/custos", methods=["GET", "POST"])
+@auth.requires(MODULO.acesso)
+def custos():
+    if request.method == "POST":
+        if not ct.ve_tudo(g.user):
+            abort(403)
+        try:
+            ct.guardar_aumento_padrao(request.form.get("pct"))
+            flash("Aumento estimado por omissão guardado.", "ok")
+        except ct.ErroContratos as exc:
+            flash(str(exc), "error")
+        return redirect(url_for("contratos.custos"))
+    ano, u = _int("ano") or dt.date.today().year, _int("u")
+    centro = (request.args.get("centro") or "").strip() or None
+    try:
+        pct = float(str(request.args.get("pct")).replace(",", ".")) if request.args.get("pct") else None
+    except ValueError:
+        pct = None
+    if pct is not None and not -100 < pct <= 1000:
+        pct = None
+    return render_template("contratos/custos.html", d=ct.custos(g.user, ano, u, centro, pct), u=u, centro=centro,
+                           padrao=ct.aumento_padrao(), **_comum())
 
 
 # ============================================================================ empresas e parceiros

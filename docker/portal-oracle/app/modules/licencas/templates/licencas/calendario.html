@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Licenças · Calendário {{ d.ano }}{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "licencas/_tabs.html" %}
+<div class="eq-barra-topo">
+  <div class="buttons"><a class="btn" href="{{ url_for('licencas.calendario', ano=d.ano - 1) }}" aria-label="Ano anterior">‹</a><b class="ct-ano">{{ d.ano }}</b>
+    <a class="btn" href="{{ url_for('licencas.calendario', ano=d.ano + 1) }}" aria-label="Ano seguinte">›</a></div>
+  <span class="eq-esp"></span>
+  <span class="hint">{{ d.total }} fim(ns) de validade ou de suporte em {{ d.ano }}. Cores: <span class="c-bad">expirada</span> · <span class="c-warn">a expirar</span> · <span class="c-ok">válida</span>.</span>
+</div>
+<div class="lic-cal">
+  {% for m in d.meses %}{% set nome = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'][m.mes - 1] %}
+  <section class="lic-mes{{ ' atual' if d.ano == hoje.year and m.mes == hoje.month }}">
+    <h3><span>{{ nome }}</span>{% if m.itens %}<small class="muted">{{ m.itens|length }}</small>{% endif %}</h3>
+    {% if not m.itens %}<p class="muted small">—</p>{% else %}<ul>
+    {% for i in m.itens %}<li class="{{ i.situacao }}"><a href="{{ url_for('licencas.detalhe', lid=i.id) }}"><b>{{ i.nome }}</b></a>
+      <br><small>{{ i.fim[8:10] }}/{{ i.fim[5:7] }} · {{ 'fim da validade' if i.qual == 'licenca' else 'fim do suporte' }}
+        {%- if i.dias is not none %} · {% if i.dias < 0 %}há {{ -i.dias }} d{% elif i.dias == 0 %}hoje{% else %}em {{ i.dias }} d{% endif %}{% endif %}</small>
+      <br><small class="muted">{{ i.fabricante or '' }}{% if i.quantidade is not none %} · {{ i.quantidade }} {{ i.metrica|lower }}{% endif %}{% if i.servidores %} · <span translate="no">{{ i.servidores[:2]|join(', ') }}{{ '…' if i.servidores|length > 2 }}</span>{% endif %}</small></li>{% endfor %}
+    </ul>{% endif %}
+  </section>{% endfor %}
+</div>
+</div>
+{% endblock %}

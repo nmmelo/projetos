@@ -1600,6 +1600,20 @@ button.lv-chip { cursor: pointer; }
 .ct-fs { border: 0; padding: 0; margin: 0; display: block; }
 .ct-enc { max-width: 420px; margin: 6px 0; }
 .ct-prev { margin: 0; padding-left: 22px; }
+.ct-sel td { background: var(--chip); font-weight: 600; }
+.ct-est { margin-top: 10px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 8px; font-size: 13.5px; }
+.ct-est input { width: 80px; }
+/* Licencas: calendario anual */
+.lic-cal { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.lic-mes { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-height: 90px; }
+.lic-mes.atual { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.lic-mes h3 { margin: 0 0 6px; font-size: 14px; display: flex; justify-content: space-between; }
+.lic-mes ul { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.lic-mes li { padding: 4px 0 4px 8px; border-left: 3px solid var(--line); margin-bottom: 4px; }
+.lic-mes li.expirada { border-left-color: var(--danger); }
+.lic-mes li.a_expirar { border-left-color: var(--warn); }
+.lic-mes li.ok { border-left-color: var(--ok); }
+.lic-mes li.terminada { opacity: .6; }
 .ct-prev li { padding: 3px 0; }
 .ct-prev li.nao { color: var(--muted); text-decoration: line-through; }
 .ct-prev li.nao small { text-decoration: none; display: inline-block; }

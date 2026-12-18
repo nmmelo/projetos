@@ -1,0 +1,35 @@
+{# Historico de custo do contrato e estimativa (pagina do contrato e da renovacao). Precisa de "hc". #}
+{% if hc %}<section class="card ct-full" id="custos">
+  <h2>Histórico de custo</h2>
+  {% if not hc.linhas %}<p class="muted">Ainda sem valores nas renovações.</p>{% else %}
+  <table class="table">
+    <thead><tr><th>Ano</th><th class="num">Sem IVA</th><th class="num">Com IVA</th><th class="num">Diferença</th><th class="num">Variação</th></tr></thead>
+    <tbody>{% for x in hc.linhas %}<tr class="{{ 'ct-sel' if r is defined and r and x.ano == r.ano }}">
+      <td>{% if x.renovacoes|length == 1 %}<a href="{{ url_for('contratos.renovacao', rid=x.renovacoes[0].id) }}">{{ x.ano }}</a>{% else %}{{ x.ano }}{% endif %}</td>
+      <td class="num">{{ x.sem|eur }}</td><td class="num">{{ x.com|eur }}</td>
+      <td class="num">{% if x.dif is not none %}{{ '+' if x.dif > 0 }}{{ x.dif|eur }}{% else %}—{% endif %}</td>
+      <td class="num">{% if x.var is not none %}<span class="{{ 'c-bad' if x.var > 0 else ('c-ok' if x.var < 0) }}">{{ '+' if x.var > 0 }}{{ '%.1f'|format(x.var) }}%</span>{% else %}—{% endif %}</td></tr>{% endfor %}
+    </tbody></table>
+  {% if hc.estimativa %}{% set e = hc.estimativa %}
+  <div class="ct-est" data-base="{{ e.base_sem }}" data-fator="{{ e.fator_iva }}">
+    <label class="inline">Estimativa {{ e.ano }} com aumento de <input type="number" step="0.1" min="-99" max="1000" value="{{ e.pct }}" class="ct-pct" aria-label="Aumento (%)"> %</label>
+    → <b class="ct-est-sem">{{ e.sem|eur }}</b> sem IVA · <b class="ct-est-com">{{ e.com|eur }}</b> com IVA
+    {% if e.media is not none %}<br><small class="muted">Variação média anual deste contrato: {{ '+' if e.media > 0 }}{{ '%.1f'|format(e.media) }}% → {{ e.sem_media|eur }} sem IVA.
+      <a href="#" class="ct-usar-media" data-v="{{ e.media }}">usar</a></small>{% endif %}
+  </div>{% endif %}
+  <p class="hint">Plurianual: o custo de cada ano vem dos encargos por ano; sem encargos, todo o valor fica no ano da renovação. Canceladas não contam.</p>
+  {% endif %}
+</section>
+<script>
+(() => {
+  document.querySelectorAll('.ct-est').forEach(box => {
+    const base = parseFloat(box.dataset.base), fator = parseFloat(box.dataset.fator), inp = box.querySelector('.ct-pct');
+    const eur = v => v.toLocaleString('pt-PT', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' €';
+    const calc = () => { const p = parseFloat(String(inp.value).replace(',', '.')) || 0, v = base * (1 + p / 100);
+      box.querySelector('.ct-est-sem').textContent = eur(v); box.querySelector('.ct-est-com').textContent = eur(v * fator); };
+    inp.oninput = calc;
+    const m = box.parentElement.querySelector('.ct-usar-media');
+    if (m) m.onclick = ev => { ev.preventDefault(); inp.value = m.dataset.v; calc(); };
+  });
+})();
+</script>{% endif %}

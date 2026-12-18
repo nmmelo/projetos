@@ -4,6 +4,7 @@
   {% set ep = request.endpoint %}
   {% for e, r, perm, extra in [('licencas.lista', 'Licenças', None, ('licencas.detalhe', 'licencas.form')),
                                ('licencas.servidores', 'Por servidor', None, ()),
+                               ('licencas.calendario', 'Calendário', None, ()),
                                ('licencas.definicoes', 'Definições', 'licencas.admin', ())] %}
   {% if not perm or user.can(perm) %}<a href="{{ url_for(e) }}" class="{{ 'on' if ep == e or ep in extra }}">{{ r }}</a>{% endif %}{% endfor %}
 </nav>

@@ -219,6 +219,58 @@ def hostnames_conhecidos() -> list[str]:
     return sorted((n for n in nomes if n), key=str.lower)
 
 
+def calendario(ano: int) -> dict:
+    """Licencas (e suportes) que terminam em cada mes do ano."""
+    meses = [{"mes": m, "itens": []} for m in range(1, 13)]
+    for x in licencas():
+        for qual, fim in (("licenca", x["data_fim"]), ("suporte", x["suporte_fim"])):
+            if fim and fim[:4] == str(ano):
+                meses[int(fim[5:7]) - 1]["itens"].append({
+                    "id": x["id"], "nome": x["nome"], "fabricante": x["fabricante"], "qual": qual, "fim": fim,
+                    "dias": _dias(fim), "situacao": x["situacao"] if x["estado"] == "ativa" else "terminada",
+                    "quantidade": x["quantidade"], "metrica": x["metrica_txt"], "contrato": x["contrato"],
+                    "servidores": [s["hostname"] for s in x["servidores"]]})
+    for m in meses:
+        m["itens"].sort(key=lambda i: i["fim"])
+    return {"ano": ano, "meses": meses, "total": sum(len(m["itens"]) for m in meses)}
+
+
+def proximos_avisos(limite: int = 40) -> list[dict]:
+    """Quando vai avisar: para cada licenca ativa e cada marco, a data do aviso (a partir de hoje)."""
+    cfg = config_alertas()
+    h = hoje()
+    out = []
+    for x in licencas({"estado": "ativa"}):
+        for qual, fim in (("licenca", x["data_fim"]), ("suporte", x["suporte_fim"] if cfg.get("suporte", True) else None)):
+            if not fim:
+                continue
+            f = dt.date.fromisoformat(fim)
+            for m in sorted(cfg["dias"], reverse=True) + [0]:
+                quando = f - dt.timedelta(days=m)
+                if quando >= h:
+                    out.append({"id": x["id"], "nome": x["nome"], "qual": qual, "fim": fim, "marco": m,
+                                "quando": quando.isoformat(), "dias": (quando - h).days})
+                    break
+    out.sort(key=lambda a: a["quando"])
+    return out[:limite]
+
+
+def custo_contrato(cid: int | None) -> dict | None:
+    """Custo do contrato ligado (o custo fica no contrato): ano atual / ultimo ano com valor."""
+    if not cid or not contratos_ativo():
+        return None
+    from . import contratos as ct
+    c = ct.contrato(cid)
+    if not c:
+        return None
+    hc = ct.historico_custos(c)
+    if not hc["linhas"]:
+        return {"linhas": [], "atual": None, "estimativa": None}
+    ano = hoje().year
+    atual = next((x for x in hc["linhas"] if x["ano"] == ano), None) or hc["linhas"][-1]
+    return {"linhas": hc["linhas"], "atual": atual, "estimativa": hc["estimativa"]}
+
+
 # ============================================================================ escrita
 def guardar(f, servidores: list[dict], por: str, lid: int | None = None) -> int:
     nome = str(f.get("nome") or "").strip()[:200]

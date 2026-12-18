@@ -827,6 +827,7 @@ def guardar_contrato(f, user, cid: int | None = None) -> int:
          **refs, "ambito": f.get("ambito") if f.get("ambito") in AMBITOS else "nacional",
          "pagamento": f.get("pagamento") if f.get("pagamento") in PAGAMENTOS else "anual",
          "procedimento": str(f.get("procedimento") or "")[:30] or None,
+         "centro_custo": str(f.get("centro_custo") or "").strip()[:60] or None,
          "estado": "terminado" if f.get("estado") == "terminado" else "ativo",
          "notas": str(f.get("notas") or "").strip()[:8000], "atualizado_em": store.now()}
     antigo = contrato(cid) if cid else None
@@ -1186,6 +1187,139 @@ def renovacoes(user, filtros: dict | None = None) -> list[dict]:
                  procedimento_txt=nome_procedimento(r["procedimento"]))
         out.append(r)
     return out
+
+
+# ============================================================================ custos (centro de custos)
+AUMENTO_PADRAO = 3.0          # % por omissao para a estimativa do ano seguinte
+
+
+def aumento_padrao() -> float:
+    try:
+        return float(store.get_setting("contratos_aumento_pct") or AUMENTO_PADRAO)
+    except ValueError:
+        return AUMENTO_PADRAO
+
+
+def guardar_aumento_padrao(v) -> float:
+    x = _num(v, "Aumento estimado (%)")
+    if x is None or not -100 < x <= 1000:
+        raise ErroContratos("Aumento estimado: entre -100 e 1000 %.")
+    store.save_settings({"contratos_aumento_pct": str(x)})
+    return x
+
+
+def custo_por_ano(r: dict) -> dict:
+    """ano -> (sem IVA, com IVA) de uma renovacao: pelos encargos por ano (plurianual) quando existem;
+    senao todo o valor no ano da renovacao. O com IVA dos encargos segue a proporcao da renovacao."""
+    sem, com = r.get("valor_sem_iva"), r.get("valor_com_iva")
+    if sem is None and com is None:
+        return {}
+    enc = [e for e in (r.get("encargos") or []) if e.get("valor") is not None]
+    if enc and sem:
+        fator = (com / sem) if com is not None else 1.0
+        out = {}
+        for e in enc:
+            a = int(e["ano"])
+            v = float(e["valor"])
+            x = out.get(a, (0.0, 0.0))
+            out[a] = (x[0] + v, x[1] + round(v * fator, 2))
+        return out
+    return {int(r["ano"]): (sem or 0.0, com if com is not None else (sem or 0.0))}
+
+
+def _var(atual: float | None, anterior: float | None) -> float | None:
+    if not anterior or atual is None:
+        return None
+    return round(100 * (atual - anterior) / anterior, 1)
+
+
+def historico_custos(c: dict, pct: float | None = None) -> dict:
+    """Custo do contrato por ano (sem e com IVA), variacao face ao ano anterior, variacao media e estimativa
+    para o ano seguinte ao ultimo (pela % indicada e pela variacao media)."""
+    pct = aumento_padrao() if pct is None else pct
+    anos = {}
+    for r in c.get("renovacoes") or []:
+        if r["estado"] == "cancelada":
+            continue
+        for a, (sem, com) in custo_por_ano(r).items():
+            x = anos.setdefault(a, {"ano": a, "sem": 0.0, "com": 0.0, "renovacoes": []})
+            x["sem"] += sem
+            x["com"] += com
+            if r["id"] not in [y["id"] for y in x["renovacoes"]]:
+                x["renovacoes"].append({"id": r["id"], "ano": r["ano"], "estado": r["estado"]})
+    linhas = [anos[a] for a in sorted(anos)]
+    for i, x in enumerate(linhas):
+        ant = linhas[i - 1] if i and linhas[i - 1]["ano"] == x["ano"] - 1 else None
+        x["dif"] = round(x["sem"] - ant["sem"], 2) if ant else None
+        x["var"] = _var(x["sem"], ant["sem"]) if ant else None
+    vs = [x["var"] for x in linhas if x["var"] is not None]
+    media = round(sum(vs) / len(vs), 1) if vs else None
+    ult = linhas[-1] if linhas else None
+    est = None
+    if ult and ult["sem"]:
+        fator = (ult["com"] / ult["sem"]) if ult["sem"] else 1.0
+        est = {"ano": ult["ano"] + 1, "pct": pct, "sem": round(ult["sem"] * (1 + pct / 100), 2),
+               "com": round(ult["sem"] * (1 + pct / 100) * fator, 2), "fator_iva": fator, "base_sem": ult["sem"],
+               "media": media,
+               "sem_media": round(ult["sem"] * (1 + media / 100), 2) if media is not None else None}
+    return {"linhas": linhas, "media": media, "estimativa": est}
+
+
+def custos(user, ano: int, unidade: int | None = None, centro: str | None = None, pct: float | None = None) -> dict:
+    """Centro de custos: custo por ano de todos os processos (renovacoes nao canceladas) visiveis,
+    sem e com IVA, diferenca face ao ano anterior, por contrato, unidade e centro de custo, e estimativa."""
+    pct = aumento_padrao() if pct is None else pct
+    cs = contratos(user, {"unidade": unidade})
+    if centro:
+        cs = [c for c in cs if (c.get("centro_custo") or "") == ("" if centro == "-" else centro)]
+    por_ano = {}
+    linhas = []
+    for c in cs:
+        h = historico_custos(c, pct)
+        idx = {x["ano"]: x for x in h["linhas"]}
+        for a, x in idx.items():
+            t = por_ano.setdefault(a, {"ano": a, "sem": 0.0, "com": 0.0, "n": 0})
+            t["sem"] += x["sem"]
+            t["com"] += x["com"]
+            t["n"] += 1
+        atual, ant = idx.get(ano), idx.get(ano - 1)
+        if not atual and not ant:
+            continue
+        sem, com = (atual or {}).get("sem"), (atual or {}).get("com")
+        base = sem if sem else (ant or {}).get("sem")
+        fator = ((atual or ant)["com"] / (atual or ant)["sem"]) if (atual or ant)["sem"] else 1.0
+        linhas.append({"id": c["id"], "titulo": c["titulo"], "empresa": c["empresa"], "unidade": c["unidade"],
+                       "centro": c.get("centro_custo"), "sem": sem, "com": com,
+                       "ant_sem": (ant or {}).get("sem"), "ant_com": (ant or {}).get("com"),
+                       "dif": round(sem - ant["sem"], 2) if sem is not None and ant else None,
+                       "var": _var(sem, (ant or {}).get("sem")), "media": h["media"],
+                       "est_sem": round(base * (1 + pct / 100), 2) if base else None,
+                       "est_com": round(base * (1 + pct / 100) * fator, 2) if base else None,
+                       "renovacoes": (atual or {}).get("renovacoes", [])})
+    tot = {k: round(sum((x[k] or 0) for x in linhas), 2) for k in ("sem", "com", "ant_sem", "ant_com", "est_sem", "est_com")}
+    tot["dif"] = round(tot["sem"] - tot["ant_sem"], 2)
+    tot["var"] = _var(tot["sem"], tot["ant_sem"])
+    tot["dif_com"] = round(tot["com"] - tot["ant_com"], 2)
+
+    def grupo(chave):
+        g = {}
+        for x in linhas:
+            k = x[chave] or "(sem)"
+            y = g.setdefault(k, {"nome": k, "sem": 0.0, "com": 0.0, "ant_sem": 0.0, "n": 0})
+            y["sem"] += x["sem"] or 0
+            y["com"] += x["com"] or 0
+            y["ant_sem"] += x["ant_sem"] or 0
+            y["n"] += 1
+        for y in g.values():
+            y["var"] = _var(y["sem"], y["ant_sem"])
+        return sorted(g.values(), key=lambda y: -y["sem"])
+    anos = [por_ano[a] for a in sorted(por_ano)]
+    for i, x in enumerate(anos):
+        ant = anos[i - 1] if i and anos[i - 1]["ano"] == x["ano"] - 1 else None
+        x["var"] = _var(x["sem"], ant["sem"]) if ant else None
+    return {"ano": ano, "pct": pct, "linhas": sorted(linhas, key=lambda x: -(x["sem"] or 0)), "total": tot,
+            "anos": anos[-8:], "por_unidade": grupo("unidade"), "por_centro": grupo("centro"),
+            "centros": sorted({c["centro_custo"] for c in contratos(user, {"unidade": unidade}) if c.get("centro_custo")})}
 
 
 # ============================================================================ avisos, dashboard, calendario

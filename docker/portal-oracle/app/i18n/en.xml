@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Traducoes do portal para ingles. Catalogo dos textos: cada <origem> e um texto do portal (portugues).
      Alteracoes feitas no portal (Configuracao > Aparencia > Linguagem) ficam na base de dados e tem prioridade. -->
-<lingua codigo="en" nome="English" textos="2947">
+<lingua codigo="en" nome="English" textos="2964">
   <texto>
     <origem>(ainda sem diálogo: a mensagem não foi enviada)</origem>
     <traducao>(no dialogue yet: the message was not sent)</traducao>
@@ -11789,5 +11789,73 @@
   <texto>
     <origem>Sem licenças</origem>
     <traducao>No licenses</traducao>
+  </texto>
+  <texto>
+    <origem>Custos</origem>
+    <traducao>Costs</traducao>
+  </texto>
+  <texto>
+    <origem>Centro de custo</origem>
+    <traducao>Cost centre</traducao>
+  </texto>
+  <texto>
+    <origem>Por centro de custo</origem>
+    <traducao>By cost centre</traducao>
+  </texto>
+  <texto>
+    <origem>Por unidade</origem>
+    <traducao>By unit</traducao>
+  </texto>
+  <texto>
+    <origem>Por ano</origem>
+    <traducao>By year</traducao>
+  </texto>
+  <texto>
+    <origem>Histórico de custo</origem>
+    <traducao>Cost history</traducao>
+  </texto>
+  <texto>
+    <origem>Diferença</origem>
+    <traducao>Difference</traducao>
+  </texto>
+  <texto>
+    <origem>Variação</origem>
+    <traducao>Change</traducao>
+  </texto>
+  <texto>
+    <origem>Var. média</origem>
+    <traducao>Avg. change</traducao>
+  </texto>
+  <texto>
+    <origem>Aumento estimado</origem>
+    <traducao>Estimated increase</traducao>
+  </texto>
+  <texto>
+    <origem>Próximos avisos</origem>
+    <traducao>Upcoming warnings</traducao>
+  </texto>
+  <texto>
+    <origem>Sem IVA</origem>
+    <traducao>Excl. VAT</traducao>
+  </texto>
+  <texto>
+    <origem>Com IVA</origem>
+    <traducao>Incl. VAT</traducao>
+  </texto>
+  <texto>
+    <origem>Custo (contrato)</origem>
+    <traducao>Cost (contract)</traducao>
+  </texto>
+  <texto>
+    <origem>Todos os centros de custo</origem>
+    <traducao>All cost centres</traducao>
+  </texto>
+  <texto>
+    <origem>(sem centro de custo)</origem>
+    <traducao>(no cost centre)</traducao>
+  </texto>
+  <texto>
+    <origem>Aumento estimado por omissão</origem>
+    <traducao>Default estimated increase</traducao>
   </texto>
 </lingua>

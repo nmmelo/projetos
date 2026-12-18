@@ -25,6 +25,7 @@
       <tr><th>Unidade</th><td>{{ c.unidade or '—' }}</td></tr>
       <tr><th>Responsável</th><td>{{ c.responsavel_nome or '—' }}</td></tr>
       <tr><th>Gestor do contrato</th><td>{{ c.gestor_nome or '—' }}</td></tr>
+      {% if c.centro_custo %}<tr><th>Centro de custo</th><td><a href="{{ url_for('contratos.custos', centro=c.centro_custo) }}">{{ c.centro_custo }}</a></td></tr>{% endif %}
       <tr><th>Fluxo / procedimento</th><td>{{ c.fluxo or 'fluxo padrão' }} · {{ procedimento if c.procedimento else 'sugerido pelo valor' }}</td></tr>
       <tr><th>Validade atual</th><td>{{ dias(c.dias, c.fim) }}</td></tr>
       {% if c.notas %}<tr><th>Notas</th><td class="ct-pre">{{ c.notas }}</td></tr>{% endif %}
@@ -53,6 +54,8 @@
         <td><small>{{ r.passo_atual.nome if r.passo_atual else '—' }}</small></td></tr>{% endfor %}
     </tbody></table>{% endif %}
 </section>
+
+{% include "contratos/_custos_hist.html" %}
 
 {% if licencas is not none %}<section class="card ct-full">
   <h2>Licenças <small class="muted">({{ licencas|length }})</small></h2>

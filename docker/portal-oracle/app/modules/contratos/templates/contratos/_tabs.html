@@ -4,7 +4,7 @@
   {% set ep = request.endpoint %}
   {% for e, r, perm, extra in [('contratos.home', 'Home', None, ()), ('contratos.lista', 'Contratos', None, ('contratos.contrato', 'contratos.contrato_form')),
                                ('contratos.renovacoes', 'Renovações', None, ('contratos.renovacao', 'contratos.renovacao_form')),
-                               ('contratos.calendario', 'Calendário', None, ()), ('contratos.empresas', 'Empresas e parceiros', None, ('contratos.empresa_form',)),
+                               ('contratos.calendario', 'Calendário', None, ()), ('contratos.custos', 'Custos', None, ()), ('contratos.empresas', 'Empresas e parceiros', None, ('contratos.empresa_form',)),
                                ('contratos.legislacao', 'Legislação', None, ()),
                                ('contratos.definicoes', 'Definições', 'contratos.admin', ('contratos.fluxos', 'contratos.fluxo', 'contratos.organizacao'))] %}
   {% if not perm or user.can(perm) %}<a href="{{ url_for(e) }}" class="{{ 'on' if ep == e or ep in extra }}">{{ r }}</a>{% endif %}{% endfor %}

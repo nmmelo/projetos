@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% from "contratos/_macros.html" import unidade_sel with context %}
+{% macro var(v) -%}{% if v is not none %}<span class="{{ 'c-bad' if v > 0 else ('c-ok' if v < 0) }}">{{ '+' if v > 0 }}{{ '%.1f'|format(v) }}%</span>{% else %}<span class="muted">—</span>{% endif %}{%- endmacro %}
+{% block title %}Contratos · Custos {{ d.ano }}{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "contratos/_tabs.html" %}
+<form class="eq-barra-topo" method="get">
+  <div class="buttons"><a class="btn" href="{{ url_for('contratos.custos', ano=d.ano - 1, u=u, centro=centro, pct=d.pct) }}" aria-label="Ano anterior">‹</a><b class="ct-ano">{{ d.ano }}</b>
+    <a class="btn" href="{{ url_for('contratos.custos', ano=d.ano + 1, u=u, centro=centro, pct=d.pct) }}" aria-label="Ano seguinte">›</a></div>
+  <input type="hidden" name="ano" value="{{ d.ano }}">
+  <select name="u" aria-label="Unidade"><option value="">{{ 'Todas as unidades' if admin else 'Todas as minhas unidades' }}</option>
+    {% for x in unidades %}<option value="{{ x.id }}" {{ 'selected' if u == x.id }}>{{ x.caminho }}</option>{% endfor %}</select>
+  <select name="centro" aria-label="Centro de custo"><option value="">Todos os centros de custo</option>
+    {% for x in d.centros %}<option {{ 'selected' if centro == x }}>{{ x }}</option>{% endfor %}<option value="-" {{ 'selected' if centro == '-' }}>(sem centro de custo)</option></select>
+  <label class="inline">Aumento estimado <input type="number" name="pct" step="0.1" min="-99" max="1000" value="{{ d.pct }}" style="width:80px"> %</label>
+  <button class="btn">Ver</button>
+</form>
+
+<div class="eq-kpis">
+  <div class="eq-kpi info"><b class="ct-valor">{{ d.total.sem|eur(0) }}</b><span>Custo {{ d.ano }} sem IVA</span></div>
+  <div class="eq-kpi"><b class="ct-valor">{{ d.total.com|eur(0) }}</b><span>Custo {{ d.ano }} com IVA</span></div>
+  <div class="eq-kpi"><b class="ct-valor">{{ d.total.ant_sem|eur(0) }}</b><span>{{ d.ano - 1 }} sem IVA · {{ d.total.ant_com|eur(0) }} com IVA</span></div>
+  <div class="eq-kpi {{ 'bad' if d.total.dif > 0 else 'ok' }}"><b class="ct-valor">{{ '+' if d.total.dif > 0 }}{{ d.total.dif|eur(0) }}</b><span>Diferença ao ano anterior ({{ var(d.total.var) }})</span></div>
+  <div class="eq-kpi warn"><b class="ct-valor">{{ d.total.est_sem|eur(0) }}</b><span>Estimativa {{ d.ano + 1 }} (+{{ d.pct }}%) · {{ d.total.est_com|eur(0) }} com IVA</span></div>
+</div>
+
+<div class="eq-dash">
+  <section class="card">
+    <h2>Por ano</h2>
+    {% if not d.anos %}<p class="muted">Sem valores.</p>{% else %}
+    {% set mx = d.anos|map(attribute='sem')|max or 1 %}
+    {% for x in d.anos %}<div class="ct-hbar"><span><a href="{{ url_for('contratos.custos', ano=x.ano, u=u, centro=centro, pct=d.pct) }}">{{ x.ano }}</a> · {{ x.sem|eur(0) }} {{ var(x.var) }}</span><i style="width:{{ (100 * x.sem / mx)|round(1) }}%"></i><b>{{ x.n }}</b></div>{% endfor %}
+    <p class="hint">Sem IVA; à direita o n.º de contratos com custo nesse ano.</p>{% endif %}
+  </section>
+  <section class="card">
+    <h2>Por centro de custo</h2>
+    {% if not d.por_centro %}<p class="muted">Sem valores em {{ d.ano }}.</p>{% else %}
+    <table class="table"><thead><tr><th>Centro de custo</th><th class="num">{{ d.ano }}</th><th class="num">{{ d.ano - 1 }}</th><th class="num">Var.</th></tr></thead>
+      <tbody>{% for g in d.por_centro %}<tr><td>{{ g.nome }}</td><td class="num">{{ g.sem|eur(0) }}</td><td class="num">{{ g.ant_sem|eur(0) }}</td><td class="num">{{ var(g.var) }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+    <h2>Por unidade</h2>
+    {% if not d.por_unidade %}<p class="muted">Sem valores em {{ d.ano }}.</p>{% else %}
+    <table class="table"><thead><tr><th>Unidade</th><th class="num">{{ d.ano }}</th><th class="num">{{ d.ano - 1 }}</th><th class="num">Var.</th></tr></thead>
+      <tbody>{% for g in d.por_unidade %}<tr><td>{{ g.nome }}</td><td class="num">{{ g.sem|eur(0) }}</td><td class="num">{{ g.ant_sem|eur(0) }}</td><td class="num">{{ var(g.var) }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+  </section>
+</div>
+
+<section class="card ct-full">
+  <h2>Contratos em {{ d.ano }} <small class="muted">({{ d.linhas|length }})</small></h2>
+  {% if not d.linhas %}<p class="muted">Sem custos em {{ d.ano }} nem em {{ d.ano - 1 }}.</p>{% else %}
+  <table class="table eq-tab">
+    <thead><tr><th>Contrato</th><th>Centro de custo</th><th class="num">{{ d.ano }} sem IVA</th><th class="num">{{ d.ano }} com IVA</th><th class="num">{{ d.ano - 1 }} sem IVA</th>
+      <th class="num">Diferença</th><th class="num">Var.</th><th class="num">Var. média</th><th class="num">Estimativa {{ d.ano + 1 }}</th></tr></thead>
+    <tbody>{% for x in d.linhas %}<tr onclick="location='{{ url_for('contratos.contrato', cid=x.id, _anchor='custos') }}'">
+      <td><b>{{ x.titulo }}</b><br><small class="muted">{{ x.empresa or '' }}{{ ' · ' ~ x.unidade if x.unidade }}</small></td>
+      <td><small>{{ x.centro or '—' }}</small></td>
+      <td class="num">{{ x.sem|eur }}</td><td class="num">{{ x.com|eur }}</td><td class="num">{{ x.ant_sem|eur }}</td>
+      <td class="num">{% if x.dif is not none %}{{ '+' if x.dif > 0 }}{{ x.dif|eur }}{% else %}—{% endif %}</td>
+      <td class="num">{{ var(x.var) }}</td><td class="num">{{ var(x.media) }}</td>
+      <td class="num">{{ x.est_sem|eur }}<br><small class="muted">{{ x.est_com|eur }} c/ IVA</small></td></tr>{% endfor %}</tbody>
+    <tfoot><tr><th>Total</th><th></th><th class="num">{{ d.total.sem|eur }}</th><th class="num">{{ d.total.com|eur }}</th><th class="num">{{ d.total.ant_sem|eur }}</th>
+      <th class="num">{{ '+' if d.total.dif > 0 }}{{ d.total.dif|eur }}</th><th class="num">{{ var(d.total.var) }}</th><th></th><th class="num">{{ d.total.est_sem|eur }}</th></tr></tfoot>
+  </table>{% endif %}
+  <p class="hint">Custo de todos os processos (renovações não canceladas) dos contratos que vê. Plurianual: cada ano conta os seus encargos; sem encargos, todo o valor fica no ano da renovação.
+    A estimativa aplica a % ao valor deste ano (ou do anterior, se ainda não houver).{% if admin %}{% endif %}</p>
+  {% if admin %}<form method="post" class="inline-form"><input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label class="inline">Aumento estimado por omissão <input type="number" name="pct" step="0.1" min="-99" max="1000" value="{{ padrao }}" style="width:80px"> %</label>
+    <button class="btn small">Guardar</button></form>{% endif %}
+</section>
+</div>
+{% endblock %}
