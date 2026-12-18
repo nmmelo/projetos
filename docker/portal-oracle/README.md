@@ -1015,7 +1015,7 @@ Em **Configuração → Agendamento**: as tarefas periódicas do portal e dos m�
 | **Notificar** | Não, Só se falhar, Sempre → evento **"Tarefa agendada terminada"** (sucesso, com avisos, falhou), entregue pelas regras do SMTP (sininho e/ou email). Vêm criadas: "Tarefa agendada falhou" no sininho (quem gere o portal) e por email (destinatários por omissão) |
 | **Parâmetros** | Próprios de cada tarefa (ex. backups a manter, dias a manter, limiar, bases de dados) |
 
-Cada execução fica registada (início, fim, estado, origem: agendamento ou manual, e a mensagem), em **Últimas execuções** e na página da tarefa. A configuração (tabela `agendamentos`) entra nos backups.
+Subabas: **Geral** (interruptor geral, as 5 execuções mais recentes e as tarefas com **uma aba por módulo**: Portal, Oracle, SMTP, Clientes, Tarefas, Certificados, Contratos…, com o n.º de tarefas ativas e um ponto vermelho se alguma falhou na última execução), **Últimas execuções** (as 100 mais recentes, com módulo, origem, estado, duração e resultado) e **Eventos** (procura por tarefa, estado e período). Cada execução fica registada (início, fim, estado, origem: agendamento ou manual, e a mensagem) e aparece também na página da tarefa. Uma função de tarefa devolve o estado `sucesso`, `aviso` ou `erro`; qualquer outro valor conta como falha. A configuração (tabela `agendamentos`) entra nos backups.
 
 > A validação SMTP passou a ser esta tarefa (antes era o campo "Validar a cada (min)" em SMTP → Geral). Numa instalação com o backup diário no cron do `instalar.sh`, a página avisa: use um ou o outro.
 

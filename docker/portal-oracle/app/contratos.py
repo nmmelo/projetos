@@ -1392,7 +1392,7 @@ def verificar_alertas(par: dict | None = None) -> tuple[str, str]:
     with store.tx() as t:
         t.run("DELETE FROM ct_alertas WHERE enviado_em < ?", (store.ago(days=800),))
     n = sum(1 for a in av if a["tipo"] != "sem_renovacao")
-    return "ok", f"{len(cs)} contrato(s), {n} aviso(s) em aberto, {enviados} notificação(ões)/email(s) enviados."
+    return "sucesso", f"{len(cs)} contrato(s), {n} aviso(s) em aberto, {enviados} notificação(ões)/email(s) enviados."
 
 
 # ============================================================================ legislacao: links, fontes, novidades
@@ -1577,5 +1577,8 @@ def verificar_fontes(par: dict | None = None) -> tuple[str, str]:
             erros.append(f"{f['nome']}: {exc}")
             with store.tx() as t:
                 t.update("ct_fontes", f["id"], {"verificado_em": store.now(), "erro": str(exc)[:500]})
+    if not fs:
+        return "sucesso", "Sem fontes ativas (Contratos → Legislação → Fontes vigiadas): nada a verificar."
     msg = f"{len(fs)} fonte(s), {novas} novidade(s)" + (f"; erros: {'; '.join(erros)}" if erros else "")
-    return ("erro" if erros and len(erros) == len(fs) else "ok"), msg
+    # estados do agendamento: sucesso / aviso / erro (outro valor conta como falha)
+    return ("erro" if len(erros) == len(fs) else "aviso" if erros else "sucesso"), msg

@@ -242,13 +242,17 @@ def cfg_agendamento():
         return render_template("config/agendamento_eventos.html", eventos=evs, f=f, tarefas=tarefas,
                                nomes={t["id"]: t["nome"] for t in tarefas},
                                modulos={t["id"]: t["modulo"] for t in tarefas}, tab="portal", sub="agendamento")
+    nomes = {t["id"]: t["nome"] for t in tarefas}
+    if request.args.get("aba") == "execucoes":
+        return render_template("config/agendamento_execucoes.html", historico=agendamento.eventos("", "", "todos", "", 100),
+                               nomes=nomes, modulos={t["id"]: t["modulo"] for t in tarefas}, tab="portal", sub="agendamento")
     grupos: dict[str, list] = {}
     for t in tarefas:
-        grupos.setdefault(t["modulo"], []).append(t)
-    return render_template("config/agendamento.html", grupos=grupos, ativo=agendamento.ativo_global(),
-                           agente=agente_info.estado(), historico=agendamento.historico(None, 15),
-                           nomes={t["id"]: t["nome"] for t in tarefas}, cron_backup=_cron_backup(),
-                           tab="portal", sub="agendamento")
+        grupos.setdefault(t["chave_modulo"], []).append(t)
+    m = request.args.get("m") if request.args.get("m") in grupos else next(iter(grupos), None)
+    return render_template("config/agendamento.html", grupos=grupos, m=m, ativo=agendamento.ativo_global(),
+                           agente=agente_info.estado(), historico=agendamento.historico(None, 5),
+                           nomes=nomes, cron_backup=_cron_backup(), tab="portal", sub="agendamento")
 
 
 def _cron_backup() -> bool:

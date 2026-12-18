@@ -320,7 +320,7 @@ def legislacao():
                 ct.apagar_novidade(alvo)
             elif acao == "verificar":
                 estado, msg = ct.verificar_fontes()
-                flash(msg, "ok" if estado == "ok" else "error")
+                flash(msg, {"sucesso": "ok", "aviso": "warn"}.get(estado, "error"))
                 return redirect(url_for("contratos.legislacao", _anchor="fontes"))
             flash("Guardado.", "ok")
         except ct.ErroContratos as exc:

@@ -1068,3 +1068,16 @@ Mostra a fase, o contador (ex. `411/680`), a % e o pacote atual; na aba Atualiza
 | Legislação | Links (CCP, Diário da República, Portal BASE, ARTE, eAvalia), novidades (à mão ou de fontes RSS/páginas vigiadas por uma tarefa diária, com palavras-chave) e evento `contratos.legislacao` |
 
 Os limiares iniciais vêm do DL 177/2026 e devem ser confirmados no Diário da República; o valor do ajuste direto em regime simplificado (5 000 €) e a base legal do contrato classificado ficam marcados para confirmar.
+
+## 111. Agendamento: falso erro das tarefas dos Contratos, últimas execuções em subaba e um módulo por aba
+
+**Pergunta:**
+> no agendamento do contratos quando executa manda um mail com o erro, Novidades da legislação (contratação pública): falhou — 0 fonte(s), 0 novidade(s) (0.0 s, manual (<utilizador>)). Também no agendamento, nas ultimas execuções quero que seja uma subaba. e depois no geral cada modulo seja uma aba ou algum parecido para ser melhor.
+
+**Resposta:**
+
+| Pedido | Implementação |
+|---|---|
+| Email "falhou" | As duas tarefas do módulo Contratos devolviam o estado `ok`, que o agendamento não conhece (espera `sucesso`, `aviso` ou `erro`) e trata como falha. Passam a devolver `sucesso`; "Novidades da legislação" sem fontes diz "Sem fontes ativas… nada a verificar" (sucesso), com algumas fontes em erro dá `aviso` e com todas em erro `erro` |
+| Últimas execuções | Nova subaba (Geral · **Últimas execuções** · Eventos): as 100 mais recentes com módulo, tarefa, origem, estado, duração e resultado. Em Geral fica um resumo das 5 últimas com "Ver todas" |
+| Um módulo por aba | Em Geral as tarefas aparecem numa aba por módulo (Portal, Oracle, SMTP, Clientes, Tarefas, Certificados, Contratos…), com ativas/total e um ponto vermelho quando alguma falhou na última execução; o "▶ Agora" volta à mesma aba |

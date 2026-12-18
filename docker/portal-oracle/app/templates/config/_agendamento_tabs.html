@@ -1,4 +1,6 @@
+{% set aba = request.args.get('aba') %}
 <nav class="subtabs" style="margin-bottom:16px">
-  <a href="{{ url_for('portal.cfg_agendamento') }}" class="{{ 'on' if request.args.get('aba') != 'eventos' }}">Geral</a>
-  <a href="{{ url_for('portal.cfg_agendamento', aba='eventos') }}" class="{{ 'on' if request.args.get('aba') == 'eventos' }}">Eventos</a>
+  <a href="{{ url_for('portal.cfg_agendamento') }}" class="{{ 'on' if aba not in ('eventos', 'execucoes') }}">Geral</a>
+  <a href="{{ url_for('portal.cfg_agendamento', aba='execucoes') }}" class="{{ 'on' if aba == 'execucoes' }}">Últimas execuções</a>
+  <a href="{{ url_for('portal.cfg_agendamento', aba='eventos') }}" class="{{ 'on' if aba == 'eventos' }}">Eventos</a>
 </nav>

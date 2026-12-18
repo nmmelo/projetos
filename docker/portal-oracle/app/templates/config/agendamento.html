@@ -25,7 +25,7 @@
     Se ativar o "Backup do portal" aqui, fica com dois: desligue um deles.</p>{% endif %}
 </section>
 <section class="card">
-  <div class="modulo-head"><h2>Últimas execuções</h2><a class="btn small" href="{{ url_for('portal.cfg_agendamento', aba='eventos') }}">Ver todos os eventos →</a></div>
+  <div class="modulo-head"><h2>Últimas execuções</h2><a class="btn small" href="{{ url_for('portal.cfg_agendamento', aba='execucoes') }}">Ver todas →</a></div>
   {% if historico %}
   <div class="lista">
   {% for h in historico %}{% set c = {'SUCESSO': 'ok', 'AVISO': 'warn', 'A CORRER': 'accent'}.get(h.estado, 'bad') %}
@@ -38,8 +38,12 @@
 </section>
 </div>
 
-{% for modulo, tarefas in grupos.items() %}
-<section class="card full" style="margin-top:16px">
+<nav class="tabs ag-mods" style="margin-top:18px">
+  {% for chave, ts in grupos.items() %}<a href="{{ url_for('portal.cfg_agendamento', m=chave) }}" class="{{ 'on' if chave == m }}">{{ ts[0].modulo }}
+    <small class="muted">{{ ts|selectattr('ativo')|list|length }}/{{ ts|length }}</small>{% if ts|selectattr('ultimo_estado')|rejectattr('ultimo_estado', 'in', ['SUCESSO', 'AVISO', 'A CORRER'])|list %} <span class="dot d-bad" title="Com falhas na última execução"></span>{% endif %}</a>{% endfor %}
+</nav>
+{% for chave, tarefas in grupos.items() if chave == m %}{% set modulo = tarefas[0].modulo %}
+<section class="card full">
   <h2>{{ modulo }}{% if not tarefas[0].modulo_ativo %} <span class="tag">módulo inativo</span>{% endif %}</h2>
   <div class="table-wrap">
   <table class="ag-tab">
@@ -57,7 +61,7 @@
         <td class="nowrap small">{{ (t.proxima|string)[:16] if t.ativo and t.proxima and ativo else '—' }}</td>
         <td class="acoes">
           <form method="post" action="{{ url_for('portal.cfg_tarefa_executar', tid=t.id) }}" class="inline-form">
-            <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="voltar" value="{{ url_for('portal.cfg_agendamento') }}">
+            <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="voltar" value="{{ url_for('portal.cfg_agendamento', m=m) }}">
             <button class="small" {{ 'disabled' if t.a_correr or not t.modulo_ativo }} title="Executar agora">▶ Agora</button></form>
           <a class="btn small" href="{{ url_for('portal.cfg_tarefa', tid=t.id) }}">Editar</a></td>
       </tr>
