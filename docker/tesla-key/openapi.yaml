@@ -479,6 +479,34 @@ paths:
         "401": { $ref: "#/components/responses/NaoAutorizado" }
         "403": { $ref: "#/components/responses/SemPermissao" }
 
+  /api/vehicles/{vin}/activity:
+    get:
+      summary: Sentinela, portas, software e ligação registados pela recolha (permissão estado)
+      parameters:
+        - { $ref: "#/components/parameters/vin" }
+        - { $ref: "#/components/parameters/ano" }
+        - { $ref: "#/components/parameters/mes" }
+        - { $ref: "#/components/parameters/semana" }
+        - { $ref: "#/components/parameters/dias" }
+        - { $ref: "#/components/parameters/de" }
+        - { $ref: "#/components/parameters/ate" }
+        - { name: limite, in: query, schema: { type: integer, default: 200, maximum: 1000 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sentinela: { type: object }
+                  portas: { type: object }
+                  software: { type: object }
+                  ligacao: { type: object }
+                  desde: { type: string, nullable: true }
+        "401": { $ref: "#/components/responses/NaoAutorizado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+
   /api/vehicles/{vin}/idles:
     get:
       summary: Paragens e energia perdida com o carro parado (permissão bateria)

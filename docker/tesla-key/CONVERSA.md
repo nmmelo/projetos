@@ -606,3 +606,27 @@ transação), por isso a viagem da manhã não era encontrada; agora qualquer vi
 do limite diário), por isso o fim ficou às 19:14 e a duração em 4 h. Agora, quando a leitura que encontra o carro
 parado vem mais de 15 min depois da última leitura a conduzir, a chegada é estimada (`hora_chegada`): última leitura a
 conduzir + km que faltavam ÷ velocidade média até aí (entre 20 e 130 km/h), nunca depois da leitura. Fica no log.
+
+---
+
+## 40. Estatísticas: sentinela, portas, software e ligação
+
+**Pergunta:**
+> A parte de estatística com toda a informação, como do software que tem no carro, funcionalidades e também os que
+> ainda vão sair.
+
+**Resposta:**
+A recolha já pedia o `vehicle_state` em cada leitura; agora guarda também, em tabelas próprias:
+
+| Tabela | O que guarda |
+|---|---|
+| `sentinela` | Sessões (início, última leitura com a sentinela ligada, local) |
+| `portas` | Aberturas de cada porta, frunk e bagageira (aberta agora, fechada na leitura anterior) |
+| `software` | Versões instaladas (primeira e última leitura); a atualização pendente fica em `estado_veiculo` |
+| `ligacao` | Períodos online / a dormir / sem resposta |
+
+Novo endpoint `GET /api/vehicles/{vin}/activity` (permissão `estado`). As leituras são de 2 a 30 min, por isso as
+durações são aproximadas e uma porta aberta e fechada entre duas leituras não é contada. Um erro aqui fica no log e não
+trava as viagens nem os carregamentos. O portal mostra-o na aba Estatísticas do Tesla. Para aplicar: Pull and redeploy;
+se o portal não tiver a permissão: `sudo docker exec -it tesla-key tesla-setup cliente perm portal add estado`.
+

@@ -82,7 +82,7 @@ PERMISSOES = {
     "carga":       ("Bateria, autonomia e carregamento (charge_state)", "/data"),
     "clima":       ("Temperaturas e climatização (climate_state)", "/data"),
     "conducao":    ("Mudança, velocidade e potência, sem coordenadas (drive_state)", "/data"),
-    "estado":      ("Odómetro, trancas, sentinela, versão de software (vehicle_state)", "/data"),
+    "estado":      ("Odómetro, trancas, sentinela, versão de software (vehicle_state) e estatísticas da recolha", "/data, /activity"),
     "config":      ("Modelo, cor e jantes (vehicle_config)", "/data"),
     "localizacao": ("Coordenadas GPS (location_data)", "/location, /data"),
     "imagem":      ("Imagem do modelo do carro", "/image"),
@@ -94,6 +94,9 @@ PERMISSOES = {
     "carregamentos": ("Carregamentos registados pelo gateway (casa, AC, Superchargers)", "/charges"),
     "bateria":     ("Saúde da bateria (autonomia máxima e capacidade ao longo do tempo) e perdas com o carro parado", "/battery-health, /idles"),
 }
+# Estatísticas registadas pela recolha (sessões da sentinela, portas, software, ligação): permissão "estado" (/activity).
+PORTAS = {"df": "Condutor", "dr": "Atrás, lado do condutor", "pf": "Passageiro", "pr": "Atrás, lado do passageiro",
+          "ft": "Frunk", "rt": "Bagageira"}
 PRESETS = {
     "tudo": list(PERMISSOES),
     "leitura": [p for p in PERMISSOES if p not in ("acordar", "fleet")],
@@ -268,6 +271,24 @@ def init_db():
             vin TEXT PRIMARY KEY, ts TEXT, estado TEXT, mudanca TEXT,
             lat REAL, lon REAL, odo_km REAL, bateria INTEGER, parado_desde TEXT, proxima_leitura REAL
         );
+        -- Estatísticas (vehicle_state de cada leitura da recolha): sessões da sentinela, aberturas das portas,
+        -- versões de software e períodos online / a dormir / sem resposta.
+        CREATE TABLE IF NOT EXISTS sentinela (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, vin TEXT NOT NULL, inicio TEXT NOT NULL, fim TEXT NOT NULL,
+            lat REAL, lon REAL, leituras INTEGER DEFAULT 1, aberta INTEGER DEFAULT 1
+        );
+        CREATE INDEX IF NOT EXISTS idx_sentinela_vin ON sentinela(vin, inicio);
+        CREATE TABLE IF NOT EXISTS portas (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, vin TEXT NOT NULL, ts TEXT NOT NULL, porta TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_portas_vin ON portas(vin, ts);
+        CREATE TABLE IF NOT EXISTS software (
+            vin TEXT NOT NULL, versao TEXT NOT NULL, primeiro TEXT NOT NULL, ultimo TEXT NOT NULL, PRIMARY KEY (vin, versao)
+        );
+        CREATE TABLE IF NOT EXISTS ligacao (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, vin TEXT NOT NULL, estado TEXT NOT NULL, inicio TEXT NOT NULL, fim TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_ligacao_vin ON ligacao(vin, inicio);
         """)
         if not c.execute("SELECT COUNT(*) FROM utilizadores").fetchone()[0]:
             u = c.execute("SELECT valor FROM definicoes WHERE chave='admin_user'").fetchone()
@@ -286,7 +307,10 @@ def init_db():
                              "velocidade_media_kmh REAL", "temp_exterior REAL", "temp_interior REAL", "autopilot_km REAL",
                              "fechada_por TEXT", "inicio_ref TEXT"],
                  "carregamentos": ["tessie_id INTEGER", "autonomia_km REAL"],
-                 "estado_veiculo": ["autonomia_km REAL", "carga_estado TEXT", "carga_kw REAL"]}
+                 "estado_veiculo": ["autonomia_km REAL", "carga_estado TEXT", "carga_kw REAL",
+                                    # estatísticas: portas abertas na última leitura, sessão da sentinela aberta, software
+                                    "portas TEXT", "sentinela_id INTEGER", "software TEXT", "software_pendente TEXT",
+                                    "software_estado TEXT", "trancado INTEGER"]}
         for tab, defs in novas.items():
             existentes = [r[1] for r in c.execute(f"PRAGMA table_info({tab})")]
             for d in defs:
@@ -1744,6 +1768,9 @@ ENDPOINTS = [
     ("GET", "/api/vehicles/{vin}/idles", "bateria", "Períodos com o carro parado e a energia perdida (clima, sentinela). Importados da Tessie.",
      "ano | mes | semana | dias | de&ate · limite=200",
      '{"paragens": [{"inicio": "...", "fim": "...", "local": "...", "bateria_inicio": 80, "bateria_fim": 77, "energia_kwh": 2.1, "sentinela_pct": 0.9}], "resumo": {"n": 1, "kwh": 2.1}}'),
+    ("GET", "/api/vehicles/{vin}/activity", "estado", "Estatísticas da recolha: sessões da sentinela, aberturas das portas, versões de software e períodos online / a dormir.",
+     "ano | mes | semana | dias | de&ate · limite=200",
+     '{"sentinela": {"n": 4, "horas": 6.5}, "portas": {"contagem": {"df": 31}, "total": 53}, "software": {"atual": "2026.44.25", "pendente": null}, "ligacao": {"horas": {"online": 30.5, "asleep": 120.0}}}'),
     ("GET", "/api/vehicles/stats", "viagens", "Resumo por viatura: odómetro, viagens, km, energia gasta (kWh, Wh/km), carregamentos e custo. Sem pedidos à Tesla.",
      "ano | mes | semana | dias | de&ate (sem filtro: tudo)",
      '[{"vin": "...", "nome": "Tesla", "modelo": "Model 3", "odometro_km": 41120.4, "viagens": 812, "km": 38950.2, "energia_kwh": 6120.5, "consumo_wh_km": 157, "carregamentos": 301, "carregado_kwh": 6890.1}]'),
@@ -1785,4 +1812,58 @@ def resumo():
         "status_api_ativa": get_def("status_api_ativa") == "1",
         "funcionalidades": funcionalidades_ativas(),
         "consumo_mes": {k: consumo_mes()[k] for k in ("mes", "total_usd", "credito_usd", "credito_usado_pct")},
+    }
+
+
+def _horas(inicio, fim):
+    try:
+        return max(0.0, (datetime.fromisoformat(fim) - datetime.fromisoformat(inicio)).total_seconds() / 3600)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def atividade(vin, de="0000", ate="9999", limite=200):
+    """Estatísticas registadas pela recolha num período: sentinela, portas, software e ligação (online/a dormir).
+    As durações contam-se entre leituras (de 2 a 30 min): são aproximadas, e uma porta aberta e fechada entre
+    duas leituras não é vista."""
+    with db() as con:
+        sess = [dict(r) for r in con.execute(
+            "SELECT * FROM sentinela WHERE vin=? AND fim >= ? AND inicio < ? ORDER BY inicio DESC LIMIT ?",
+            (vin, de, ate, int(limite)))]
+        todas = [dict(r) for r in con.execute(
+            "SELECT inicio, fim FROM sentinela WHERE vin=? AND fim >= ? AND inicio < ?", (vin, de, ate))]
+        cont = {r["porta"]: r["n"] for r in con.execute(
+            "SELECT porta, COUNT(*) n FROM portas WHERE vin=? AND ts >= ? AND ts < ? GROUP BY porta", (vin, de, ate))}
+        por_dia_portas = {r["dia"]: r["n"] for r in con.execute(
+            "SELECT substr(ts,1,10) dia, COUNT(*) n FROM portas WHERE vin=? AND ts >= ? AND ts < ? GROUP BY dia",
+            (vin, de, ate))}
+        soft = [dict(r) for r in con.execute("SELECT versao, primeiro, ultimo FROM software WHERE vin=? ORDER BY primeiro DESC",
+                                             (vin,))]
+        lig = [dict(r) for r in con.execute(
+            "SELECT estado, inicio, fim FROM ligacao WHERE vin=? AND fim >= ? AND inicio < ? ORDER BY inicio", (vin, de, ate))]
+        ev = con.execute("SELECT * FROM estado_veiculo WHERE vin=?", (vin,)).fetchone()
+        desde = con.execute("SELECT MIN(inicio) FROM ligacao WHERE vin=?", (vin,)).fetchone()[0]
+    ev = dict(ev) if ev else {}
+    por_dia = {}
+    for s in todas:
+        h = _horas(s["inicio"], s["fim"])
+        dia = s["inicio"][:10]
+        por_dia[dia] = round(por_dia.get(dia, 0) + h, 2)
+    horas = {}
+    for l in lig:
+        horas[l["estado"]] = round(horas.get(l["estado"], 0) + _horas(l["inicio"], l["fim"]), 2)
+    try:
+        abertas = json.loads(ev.get("portas") or "[]")
+    except ValueError:
+        abertas = []
+    return {
+        "sentinela": {"sessoes": sess, "n": len(todas), "horas": round(sum(por_dia.values()), 2), "por_dia": por_dia,
+                      "ativa": bool(ev.get("sentinela_id"))},
+        "portas": {"contagem": {k: cont.get(k, 0) for k in PORTAS}, "nomes": PORTAS, "total": sum(cont.values()),
+                   "por_dia": por_dia_portas, "abertas": abertas},
+        "software": {"atual": ev.get("software"), "pendente": ev.get("software_pendente"),
+                     "estado": ev.get("software_estado"), "historico": soft},
+        "ligacao": {"horas": horas, "atual": ev.get("estado"), "ultima_leitura": ev.get("ts"),
+                    "trancado": None if ev.get("trancado") is None else bool(ev.get("trancado"))},
+        "desde": desde,
     }

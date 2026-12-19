@@ -33,7 +33,7 @@ consultar as suas permissões em `GET /api/me`.
 | `carga` | Bateria, autonomia, carregamento (`charge_state`) | `/data` |
 | `clima` | Temperaturas e climatização (`climate_state`) | `/data` |
 | `conducao` | Mudança, velocidade, potência, sem coordenadas (`drive_state`) | `/data` |
-| `estado` | Odómetro, trancas, sentinela, versão (`vehicle_state`) | `/data` |
+| `estado` | Odómetro, trancas, sentinela, versão (`vehicle_state`) e estatísticas da recolha | `/data`, `/activity` |
 | `config` | Modelo, cor e jantes (`vehicle_config`) | `/data` |
 | `localizacao` | Coordenadas GPS (`location_data`) | `/location`, `/data` |
 | `imagem` | Imagem do modelo | `/image` |
@@ -86,6 +86,7 @@ para forçar um pedido novo à Tesla (conta como pedido pago).
 | GET | `/api/vehicles/{vin}/charges/{id}` | sim | Um carregamento com a curva |
 | GET | `/api/vehicles/{vin}/battery-health` | sim | Saúde da bateria ao longo do tempo |
 | GET | `/api/vehicles/{vin}/idles` | sim | Paragens e energia perdida com o carro parado |
+| GET | `/api/vehicles/{vin}/activity` | sim | Sentinela, portas, software e ligação registados pela recolha |
 | GET | `/api/recolha` | sim | Estado da recolha de viagens |
 | GET | `/api/consumo` | sim | Consumo estimado de créditos no mês (todos os clientes) |
 | GET | `/api/me/consumo` | sim | Consumo estimado só deste cliente |
@@ -421,6 +422,27 @@ Permissão `bateria`. Filtros como `/trips`.
 { "paragens": [ { "inicio": "...", "fim": "...", "local": "...", "bateria_inicio": 80, "bateria_fim": 78,
                   "energia_kwh": 1.3, "clima_pct": 0, "sentinela_pct": 50 } ],
   "resumo": { "n": 1, "kwh": 1.3, "bateria": 2 } }
+```
+
+### Estatísticas da recolha (`/activity`)
+
+Permissão `estado`. Filtros como `/trips` (sem filtro = todo o histórico); `limite` = sessões da sentinela (200, máx. 1000).
+Em cada leitura a recolha guarda, do `vehicle_state`: a sentinela (sessões), as portas e bagageiras abertas (uma abertura
+= aberta agora e fechada na leitura anterior), a versão de software e a atualização pendente; e o resultado da leitura
+(online, a dormir, erro). As leituras são de 2 a 30 min: as durações são aproximadas e uma porta aberta e fechada entre
+duas leituras não é contada.
+
+#### `GET /api/vehicles/{vin}/activity`
+```json
+{ "sentinela": { "n": 4, "horas": 6.5, "ativa": false, "por_dia": { "2026-12-19": 2.5 },
+                 "sessoes": [ { "inicio": "...", "fim": "...", "lat": 38.7, "lon": -9.1, "leituras": 12, "aberta": 0 } ] },
+  "portas": { "contagem": { "df": 31, "dr": 4, "pf": 9, "pr": 2, "ft": 1, "rt": 6 }, "total": 53,
+              "nomes": { "df": "Condutor", "...": "..." }, "por_dia": { "2026-12-19": 3 }, "abertas": [] },
+  "software": { "atual": "2026.44.25", "pendente": "2026.44.25.8", "estado": "available",
+                "historico": [ { "versao": "2026.44.25", "primeiro": "...", "ultimo": "..." } ] },
+  "ligacao": { "horas": { "online": 30.5, "asleep": 120.0, "erro": 0.2 }, "atual": "parado",
+               "ultima_leitura": "...", "trancado": true },
+  "desde": "2026-12-19T10:00:00+00:00", "de": "0000", "ate": "9999" }
 ```
 
 As viagens importadas da Tessie (`origem: "tessie"`) e as completadas têm ainda `local_inicio`, `local_fim`,

@@ -299,6 +299,14 @@ def battery_health(vin):
     return jsonify({**c.saude_bateria(vin, de, ate, origem), "de": de, "ate": ate})
 
 
+@app.get("/api/vehicles/<vin>/activity")
+def activity(vin):
+    """Estatísticas registadas pela recolha: sentinela, portas, software e ligação (online / a dormir)."""
+    requer("estado")
+    de, ate = filtros_periodo()
+    return jsonify({**c.atividade(vin, de, ate, ler_limite(200, 1000)), "de": de, "ate": ate})
+
+
 @app.get("/api/vehicles/<vin>/idles")
 def idles(vin):
     requer("bateria")

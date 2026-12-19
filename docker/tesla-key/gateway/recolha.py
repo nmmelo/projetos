@@ -9,6 +9,7 @@ Em cada leitura pede à Tesla drive_state, location_data, charge_state e vehicle
 Intervalos e limite diário em Definições (recolha_*). Cada leitura conta como um pedido de dados
 (cliente "recolha" na página Consumo). Também faz o backup diário do gateway.db.
 """
+import json
 import signal
 import sys
 import time
@@ -168,6 +169,12 @@ def ler(vin):
         "carga_kw": cs.get("charger_power"),
         "carga_dc": bool(cs.get("fast_charger_present")),
         "carga_dc_tipo": cs.get("fast_charger_type"),
+        # estatísticas (vehicle_state): sentinela, portas e bagageiras abertas, trancas e software
+        "sentinela": vs.get("sentry_mode"),
+        "portas": sorted(k for k in c.PORTAS if vs.get(k)) if any(k in vs for k in c.PORTAS) else None,
+        "trancado": vs.get("locked"),
+        "software": (str(vs.get("car_version") or "").split() or [None])[0],
+        "software_update": vs.get("software_update") or {},
     }
 
 
@@ -195,6 +202,71 @@ def registar_saude_bateria(vin, l):
     with c.db() as con:
         con.execute("INSERT OR IGNORE INTO bateria_saude(vin, ts, odo_km, autonomia_max_km, origem) VALUES (?,?,?,?,'leituras')",
                     (vin, dia, l.get("odo_km"), round(a / b * 100, 1)))
+
+
+def registar_ligacao(vin, estado_lig, ts=None):
+    """Períodos online / asleep / erro: prolonga o último se o estado for o mesmo, senão fecha-o e abre outro."""
+    ts = ts or c.agora_iso()
+    with c.db() as con:
+        r = con.execute("SELECT id, estado FROM ligacao WHERE vin=? ORDER BY id DESC LIMIT 1", (vin,)).fetchone()
+        if r and r["estado"] == estado_lig:
+            con.execute("UPDATE ligacao SET fim=? WHERE id=?", (ts, r["id"]))
+        else:
+            if r:
+                con.execute("UPDATE ligacao SET fim=? WHERE id=?", (ts, r["id"]))
+            con.execute("INSERT INTO ligacao(vin, estado, inicio, fim) VALUES (?,?,?,?)", (vin, estado_lig, ts, ts))
+
+
+ATUALIZACAO_PENDENTE = ("available", "scheduled", "downloading", "downloading_wifi_wait", "installing")
+
+
+def registar_atividade(vin, e, l):
+    """Sentinela (sessões), portas (aberturas: aberta agora e fechada na leitura anterior) e software."""
+    ts, campos = l["ts"], {}
+    with c.db() as con:
+        sid = e.get("sentinela_id")
+        if l.get("sentinela"):
+            if sid and con.execute("UPDATE sentinela SET fim=?, leituras=leituras+1 WHERE id=? AND aberta=1",
+                                   (ts, sid)).rowcount:
+                pass
+            else:
+                sid = con.execute("INSERT INTO sentinela(vin, inicio, fim, lat, lon) VALUES (?,?,?,?,?)",
+                                  (vin, ts, ts, l.get("lat"), l.get("lon"))).lastrowid
+            campos["sentinela_id"] = sid
+        elif l.get("sentinela") is not None and sid:
+            con.execute("UPDATE sentinela SET fim=?, aberta=0 WHERE id=?", (ts, sid))
+            campos["sentinela_id"] = None
+        if l.get("portas") is not None:
+            try:
+                antes = set(json.loads(e.get("portas") or "[]"))
+            except ValueError:
+                antes = set()
+            for porta in sorted(set(l["portas"]) - antes):
+                con.execute("INSERT INTO portas(vin, ts, porta) VALUES (?,?,?)", (vin, ts, porta))
+            campos["portas"] = json.dumps(l["portas"])
+        if l.get("software"):
+            con.execute("""INSERT INTO software(vin, versao, primeiro, ultimo) VALUES (?,?,?,?)
+                           ON CONFLICT(vin, versao) DO UPDATE SET ultimo=excluded.ultimo""", (vin, l["software"], ts, ts))
+            if l["software"] != e.get("software") and e.get("software"):
+                c.log("INFO", "recolha", f"{vin[-6:]}: software {e.get('software')} → {l['software']}")
+            campos["software"] = l["software"]
+        su = l.get("software_update") or {}
+        if l.get("software") is not None:
+            pendente = su.get("status") in ATUALIZACAO_PENDENTE and su.get("version") and su.get("version").strip()
+            campos["software_pendente"] = su["version"].split()[0] if pendente else None
+            campos["software_estado"] = su.get("status") or None
+        if l.get("trancado") is not None:
+            campos["trancado"] = 1 if l["trancado"] else 0
+    if campos:
+        guardar_estado(vin, **campos)
+
+
+def fechar_sentinela(vin, e):
+    """Carro a dormir ou sem resposta: a sessão da sentinela aberta termina na última leitura em que estava ligada."""
+    if e.get("sentinela_id"):
+        with c.db() as con:
+            con.execute("UPDATE sentinela SET aberta=0 WHERE id=?", (e["sentinela_id"],))
+        guardar_estado(vin, sentinela_id=None)
 
 
 def guardar_ponto(vin, viagem_id, l):
@@ -238,6 +310,15 @@ def processar(vin):
                                     f" para fechar a viagem {v['id']}")
 
     l = ler(vin)
+    try:
+        registar_ligacao(vin, "asleep" if l is None else "erro" if "erro" in l else "online")
+        if l is None or "erro" in l:
+            fechar_sentinela(vin, e)
+        else:
+            registar_atividade(vin, e, l)
+            e = estado(vin)
+    except Exception as erro:          # as estatísticas nunca travam as viagens e os carregamentos
+        c.log("WARNING", "recolha", f"{vin[-6:]}: estatísticas: {erro}")
 
     if l is None or "erro" in l:                       # a dormir, offline ou erro
         if v:
