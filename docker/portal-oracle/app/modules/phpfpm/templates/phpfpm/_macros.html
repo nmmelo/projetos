@@ -1,0 +1,17 @@
+{% macro quem_tag(q) %}{% set t = {'ok': ('OK', 'ok'), 'auto': ('Automático', 'info'), 'decisao': ('Decisão', 'warn'), 'humano': ('Intervenção humana', 'bad')}.get(q, (q, '')) %}<span class="tag {{ t[1] }}">{{ t[0] }}</span>{% endmacro %}
+{% macro estado_cmd(r) %}{% if r %}{% set st = {'EM CURSO': 'EM-CURSO'}.get(r.estado, r.estado) %}<span class="status s-{{ st }}">{{ r.estado }}</span>{% endif %}{% endmacro %}
+{% macro totais(rel) %}{% if rel and rel.totais %}<span class="tag info" title="Automático">{{ rel.totais.auto }} auto</span>
+  <span class="tag warn" title="Precisa de decisão">{{ rel.totais.decisao }} decisão</span>
+  <span class="tag {{ 'bad' if rel.totais.humano else 'ok' }}" title="Intervenção humana">{{ rel.totais.humano }} humano</span>{% else %}<span class="muted">sem análise</span>{% endif %}{% endmacro %}
+{% macro botoes(c, acoes, pf, agente_ok, so=None) %}
+<div class="buttons pf-acoes">
+  {% for k, a in acoes.items() if not so or k in so %}
+  {% set pode = user.can('phpfpm.migrar') if a[2] else (user.can('phpfpm.analisar') or user.can('phpfpm.migrar')) %}
+  {% if pode %}
+  <form method="post" action="{{ url_for('phpfpm.acao', cid=c.id) }}" class="inline"
+        {% if a[2] %}onsubmit="return confirm({{ (a[0] ~ ' em ' ~ c.nome ~ '? ' ~ a[1])|tojson|forceescape }})"{% endif %}>
+    <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="acao" value="{{ k }}">
+    <button class="btn {{ 'danger' if k == 'desativar' else ('primary' if k in ('analisar', 'migrar') else '') }}"
+            title="{{ a[1] }}" {{ 'disabled' if not agente_ok or (a[2] and not pf.gerir) }}>{{ a[0] }}</button>
+  </form>{% endif %}{% endfor %}
+</div>{% endmacro %}

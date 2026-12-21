@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Migração PHP-FPM · Execuções{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "phpfpm/_tabs.html" %}
+{% set mostrar_cliente = True %}
+{% include "phpfpm/_lista_cmds.html" %}
+</div>
+{% endblock %}

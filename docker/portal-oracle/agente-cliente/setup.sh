@@ -11,6 +11,8 @@
 #   --ipsets-extra "a b" junta outros ipsets.
 #   --gerir-firewall: o portal pode alterar a firewall (firewalld/ufw) deste servidor na aba Firewall do cliente
 #   (--sem-gerir-firewall desliga). Sem isto o portal so le o estado.
+#   --gerir-phpfpm: o portal pode migrar o Apache deste servidor de mod_php para php-fpm (modulo Migracao PHP-FPM;
+#   --sem-gerir-phpfpm desliga). Sem isto o portal so analisa e simula.
 #   Sem internet no cliente: o python-oracledb e instalado com os wheels guardados no portal
 #   (Clientes > Ferramentas > Servico Oracle sem internet); ou --oracledb-wheel FICHEIRO.whl (dependencias na mesma pasta).
 #   sudo bash setup.sh --oracle [...]          # num agente ja instalado: atualiza e liga o servico Oracle
@@ -25,7 +27,7 @@
 set -euo pipefail
 DIR=/opt/agente-portal; SVC=agente-portal; GRUPO=agente-portal
 PORTAL=""; ID=""; TOKEN=""; UTIL=""; INTERVALO=""; GRUPO_UTIL=""; INSEGURO=0; CA=""; SEM_SSH=0; MODO=instalar
-ORACLE=0; PORTA_RPC=8795; ORIGENS=""; ORACLE_LIB=""; ABRIR_FW=0; WHEEL=""; IPSET=""; GERIR_FW=""; PORTAS_TNS=""; IPSETS_EXTRA=""
+ORACLE=0; PORTA_RPC=8795; ORIGENS=""; ORACLE_LIB=""; ABRIR_FW=0; WHEEL=""; IPSET=""; GERIR_FW=""; GERIR_PHPFPM=""; PORTAS_TNS=""; IPSETS_EXTRA=""
 V=$'\e[32m'; A=$'\e[33m'; E=$'\e[31m'; N=$'\e[0m'
 ok()   { echo "  ${V}OK${N}       $*"; }
 corr() { echo "  ${A}CORRIGIDO${N} $*"; }
@@ -56,6 +58,8 @@ while [[ $# -gt 0 ]]; do
         --abrir-firewall) ABRIR_FW=1 ;;
         --gerir-firewall) GERIR_FW=1 ;;
         --sem-gerir-firewall) GERIR_FW=0 ;;
+        --gerir-phpfpm) GERIR_PHPFPM=1 ;;
+        --sem-gerir-phpfpm) GERIR_PHPFPM=0 ;;
         --verificar) MODO=verificar ;;
         --desinstalar) MODO=desinstalar ;;
         -h|--help) sed -n 2,25p "$0"; exit 0 ;;
@@ -184,8 +188,10 @@ ARGS=(--portal "$PORTAL")
 [[ -n $UTIL ]] && ARGS+=(--utilizador "$UTIL"); [[ -n $CA ]] && ARGS+=(--ca "$CA"); [[ $INSEGURO == 1 ]] && ARGS+=(--inseguro)
 [[ $ORACLE == 1 ]] && ARGS+=(--oracle --porta-rpc "$PORTA_RPC" --origens "$ORIGENS" --oracle-lib "$ORACLE_LIB")
 [[ $GERIR_FW == 1 ]] && ARGS+=(--gerir-firewall); [[ $GERIR_FW == 0 ]] && ARGS+=(--sem-gerir-firewall)
+[[ $GERIR_PHPFPM == 1 ]] && ARGS+=(--gerir-phpfpm); [[ $GERIR_PHPFPM == 0 ]] && ARGS+=(--sem-gerir-phpfpm)
 "$DIR/agente-portal.py" configurar "${ARGS[@]}" >/dev/null
 [[ $GERIR_FW == 1 ]] && ok "o portal pode alterar a firewall deste servidor (aba Firewall do cliente)"
+[[ $GERIR_PHPFPM == 1 ]] && ok "o portal pode migrar o Apache deste servidor de mod_php para php-fpm"
 chmod 600 "$DIR/.env"; ok ".env 600 com o token cifrado (chave $DIR/.chave 400, ligada a /etc/machine-id)"
 
 getent group $GRUPO >/dev/null || { groupadd -r $GRUPO; corr "grupo $GRUPO criado"; }

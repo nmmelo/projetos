@@ -82,3 +82,24 @@ Extras: `.htaccess` com `php_value` convertidos para `.user.ini`, comparação `
 | Reutilizar | Se o env existir pergunta `usar / criar novo / apagar / ignorar`; com usar, os valores são o defeito no modo um a um e as decisões no AUTO |
 | Apagar ou criar novo | `--apagar-env`, `--novo-env` (o anterior fica em `.bak-<data>`), `--usar-env`, `--sem-env` e menu 8 (ver / usar / novo / apagar) |
 
+---
+
+## 3. Validação do php-fpm, análise pré-migração e portal
+
+**Pergunta:**
+> É validado se o php-fpm está instalado? Se não, instalar a versão de acordo com a versão
+> de PHP instalada. Gostava também, antes de fazer a migração, de fazer uma simulação ou algo do género para depois
+> emitir um resumo daquilo que precisamos de fazer, o que o script vai fazer e o que não pode fazer (precisa de
+> intervenção humana). Este script pode ser feito através do portal oracle, com outro módulo migrate mod_php to
+> php-fpm, com as mesmas funcionalidades, tudo feito via portal através do agente do portal, onde depois podemos ver
+> as dependências e tudo.
+
+**Resposta:**
+
+| Pedido | Implementação |
+|---|---|
+| Validar o php-fpm | Já existia; reforçado: versão do PHP = a do mod_php (aviso se a da linha de comando for outra), `php-fpmX.Y -v`, estado do serviço; se faltar confirma no `apt-cache policy` que o `phpX.Y-fpm` existe e instala-o, senão indica que falta o repositório |
+| Simulação com resumo | `-m analisar` (opção A): tabelas de dependências e virtualhosts e três listas — o script faz sozinho / precisa de decisão / **intervenção humana** — com veredicto e relatório `.md`/`.json`; o `--verbose` termina com a mesma análise |
+| Pelo portal | Módulo **Migração PHP-FPM** no portal-oracle (agente cliente 1.10.0, `--gerir-phpfpm` para alterar): servidores, resumo com dependências, virtualhosts, decisões (env), ficheiro env, ações (analisar, simular, validar, migrar, reload, php.ini, `.delete`, desativar) com output em direto e execuções |
+| Sem perguntas | `-y` / `--nao-interativo` com as respostas `AUTO_*` e `--json` para o portal |
+

@@ -1,0 +1,7 @@
+<p>Código de saída <b>{{ res.rc }}</b>{% if res.dry_run %} · <span class="tag ok">simulação: nada foi alterado</span>{% endif %}
+  {% if res.log %}· log no servidor <code translate="no">{{ res.log }}</code>{% endif %}</p>
+{% if res.resumo %}<table class="table"><thead><tr><th>Ficheiro</th><th>Site</th><th>Pool</th><th>Estado</th><th>Nota</th></tr></thead><tbody>
+{% for x in res.resumo %}<tr><td translate="no">{{ x.ficheiro }}</td><td translate="no">{{ x.site }}</td><td translate="no">{{ x.pool }}</td>
+  <td><span class="tag {{ 'ok' if x.estado in ('migrado', 'simulado', 'já migrado', 'mod_php desativado') else ('bad' if 'ERRO' in x.estado else '') }}">{{ x.estado }}</span></td>
+  <td><small translate="no">{{ x.nota }}</small></td></tr>{% endfor %}</tbody></table>{% endif %}
+{% if res.tem_relatorio %}<p><a class="btn" href="{{ url_for('phpfpm.servidor', cid=r.cliente_id) }}">Ver a análise (Resumo)</a></p>{% endif %}

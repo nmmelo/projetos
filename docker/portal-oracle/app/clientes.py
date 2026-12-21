@@ -556,6 +556,9 @@ def comando_estado(cmd_id: int, estado: str) -> None:
             r = t.one("SELECT cliente_id, tipo FROM cliente_comandos WHERE id = ?", (cmd_id,))
         if r and r["tipo"] == "atualizar":
             store.save_settings({f"cliente_atualizar:{r['cliente_id']}": ""})
+        if r and r["tipo"] == "phpfpm":
+            from . import phpfpm
+            phpfpm.terminou(cmd_id, estado)
         if r and r["tipo"] == "upgrade":
             try:
                 from flask import url_for
@@ -616,7 +619,7 @@ def comando_ativo(cid: int) -> dict | None:
 
 
 TIPOS_COMANDO = {"atualizar": "Atualizar o agente", "dados": "Pedir dados", "ler": "Abrir ficheiro / pasta", "firewall": "Firewall",
-                 "upgrade": "Upgrade do sistema (pacotes)", "reiniciar": "Reiniciar o agente"}
+                 "upgrade": "Upgrade do sistema (pacotes)", "reiniciar": "Reiniciar o agente", "phpfpm": "Migração PHP-FPM"}
 
 
 def pedir_reinicio(cid: int, por: str = "") -> int:
@@ -1000,6 +1003,9 @@ def descrever(r: dict) -> str:
         return "Firewall: " + ("; ".join(fw_descrever(o) for o in ops) if ops else "ler o estado")
     if r["tipo"] == "reiniciar":
         return "Reiniciar o agente"
+    if r["tipo"] == "phpfpm":
+        from . import phpfpm
+        return "PHP-FPM: " + phpfpm.ACOES.get(a.get("acao"), (str(a.get("acao")),))[0]
     if r["tipo"] == "upgrade":
         n = len(a.get("pacotes") or [])
         alvo = {"todos": "todos os pacotes", "seguranca": f"só segurança ({n})" if n else "só segurança",
@@ -1035,6 +1041,9 @@ def repetir_comando(cmd_id: int, por: str = "", opcoes: dict | None = None) -> i
         novo = pedir_firewall(cid, a.get("ops") or [], por)
     elif r["tipo"] == "reiniciar":
         novo = pedir_reinicio(cid, por)
+    elif r["tipo"] == "phpfpm":
+        from . import phpfpm
+        novo = phpfpm.pedir(cid, a.get("acao") or "", por)
     elif r["tipo"] == "upgrade":
         if opcoes is None:
             opcoes = {k: a[k] for k in ("limpar_cache", "kernels", "cache_dir") if a.get(k)}
@@ -1464,7 +1473,7 @@ def testar(c: dict) -> list[dict]:
 
 
 def ficheiro_agente(nome: str) -> str | None:
-    if nome not in ("setup.sh", "agente-portal.py"):
+    if nome not in ("setup.sh", "agente-portal.py", "migrate-php-fpm.sh"):
         return None
     p = os.path.join(AGENTE_DIR, nome)
     return p if os.path.exists(p) else None

@@ -20,6 +20,8 @@ sudo ./migrate-php-fpm.sh                 # menu
 sudo ./migrate-php-fpm.sh --dry-run       # simulação: mostra tudo, não altera nada
 sudo ./migrate-php-fpm.sh -m auto         # migração AUTO sem passar pelo menu
 sudo ./migrate-php-fpm.sh -v              # verbose: simula e grava as decisões no env
+sudo ./migrate-php-fpm.sh -m analisar     # análise pré-migração: o que é automático, decisão ou intervenção humana
+sudo ./migrate-php-fpm.sh -m auto -y --usar-env   # sem perguntas (respostas do env e AUTO_*), ex. pelo portal
 ```
 
 Sem `sudo`/root o script pára e indica o comando correto.
@@ -31,17 +33,20 @@ Sem `sudo`/root o script pára e indica o comando correto.
 | `-p, --php X.Y` | Versão do PHP | A do mod_php ativo (`mods-enabled/phpX.Y.load`), senão `php -v` |
 | `-d, --pool-dir DIR` | Pasta dos pools | `/etc/php/X.Y/fpm/pool.d` |
 | `-l, --log FICHEIRO` | Ficheiro de log | `logs/migrate-php-fpm_<data>.log` |
-| `-m, --modo MODO` | Sem menu: `validar`, `delete`, `migrar`, `auto`, `ini`, `testar`, `desativar` | menu |
+| `-m, --modo MODO` | Sem menu: `analisar`, `validar`, `delete`, `migrar`, `auto`, `ini`, `testar`, `reload`, `desativar` | menu |
 | `--manter-tipo` | `php_value` fica `php_value[...]` | passa a `php_admin_value[...]` |
 | `--dry-run` | Simulação | — |
 | `-v, --verbose` | Simulação detalhada (não altera nada) e grava todos os parâmetros e decisões no ficheiro env | — |
 | `--env FICHEIRO` | Ficheiro env | `migrate-php-fpm.env` na pasta do script |
 | `--usar-env` / `--novo-env` / `--apagar-env` / `--sem-env` | O que fazer ao env existente sem perguntar | pergunta |
+| `-y, --nao-interativo` | Sem perguntas: usa o env e as respostas `AUTO_*`; exige `-m` e `migrar` passa a AUTO | — |
+| `--json FICHEIRO` | Resultado em JSON (resumo das operações e relatório da análise) | — |
 
 ## Menu
 
 | Opção | O que faz |
 |---|---|
+| A. Análise pré-migração | Percorre o servidor e os virtualhosts ativos **sem alterar nada** e diz o que o script faz sozinho, o que precisa de decisão e o que precisa de intervenção humana (ver abaixo) |
 | 1. Validar virtualhosts | Tabela com todos os ficheiros do sites-available: se está no sites-enabled, ServerName, portas, DocumentRoot (e se existe), n.º de diretivas `php_*` e estado (`mod_php`, `php-fpm`, `sem DocumentRoot`). Avisa links quebrados no sites-enabled |
 | 2. Marcar não usados | Lista os que estão no sites-available e não no sites-enabled e renomeia-os para `<ficheiro>.delete` (todos, um a um ou nenhum). Mostra também os já marcados |
 | 3. Migrar (um a um) | Para cada site do sites-enabled pergunta se quer migrar, mostra cada parâmetro e o novo nome do pool, pré-visualiza as alterações e só aplica com confirmação |
@@ -96,10 +101,72 @@ sudo ./migrate-php-fpm.sh -m auto --usar-env   # 3. migra a sério com essas dec
 O ficheiro fica com `chmod 600`; pode apagá-lo a qualquer momento (`rm`, `--apagar-env` ou menu 8) ou pedir um novo
 (`--novo-env`).
 
+## Análise pré-migração
+
+`-m analisar` (ou a opção **A** do menu, ou no fim do `--verbose`) não altera nada. Classifica cada ponto:
+
+| Estado | Significado |
+|---|---|
+| **OK** | Está em ordem |
+| **Automático** | O script faz sozinho |
+| **Decisão** | Tem valor por defeito, mas convém decidir (pergunta, env ou `AUTO_*`) |
+| **Intervenção humana** | O script **não faz**: tem de ser resolvido à mão (antes ou depois) |
+
+| Verificação | Estado possível |
+|---|---|
+| Sistema Ubuntu/Debian, Apache instalado | OK / humano |
+| mod_php ativo, versão do PHP; PHP da linha de comando diferente do do Apache | OK / decisão |
+| **php-fpm da mesma versão do PHP do Apache**: instalado e serviço; se faltar, se o pacote `phpX.Y-fpm` existe nos repositórios (`apt-cache policy`) | OK / automático (instala) / humano (repositório em falta, ex. `ppa:ondrej/php`) |
+| Módulos `proxy`, `proxy_fcgi`, `setenvif`; MPM (`prefork` → `event`) | OK / automático |
+| Pasta `pool.d` e `include=` do `php-fpm.conf` | OK / automático / humano |
+| `php.ini` apache2 vs fpm (diretivas diferentes) e extensões em falta no fpm | decisão / automático |
+| Variáveis do `/etc/apache2/envvars` (Oracle); `LD_LIBRARY_PATH` do oci8 | automático / humano (`ldconfig` ou override systemd) |
+| Diretivas `php_*` globais (`apache2.conf`, `conf-enabled/`) e `AddType`/`AddHandler application/x-httpd-php` (PHP noutras extensões) | humano |
+| Sites não usados (sites-available sem sites-enabled) | decisão (`.delete`) |
+| Por virtualhost: pool, nome repetido, diretivas, `include_path`, `.htaccess` → `.user.ini`, `.htaccess` com `php_admin_*`, `Include` no vhost, DocumentRoot inexistente, link quebrado | automático / decisão / humano |
+| Código do site: `ini_set()` de valores que passam a `php_admin_*`, funções que só existem no mod_php (`apache_setenv`, `apache_note`, `virtual`, ...), `PHP_AUTH_USER` sem `CGIPassAuth On` | decisão / humano |
+| Memória: soma de `pm.max_children × memory_limit` dos pools comparada com a RAM | OK / decisão |
+
+Mostra as tabelas (servidor e dependências, virtualhosts, e as três listas: automático, decisão, intervenção humana),
+um veredicto e grava `logs/relatorio_<data>.md` e `.json`.
+
+## Sem perguntas (`-y`) e respostas `AUTO_*`
+
+Com `-y` / `--nao-interativo` o script não pergunta nada (é assim que o portal o corre): as decisões por virtualhost
+vêm do env e as perguntas gerais das variáveis `AUTO_*` (que também são o valor por defeito no modo interativo e podem
+estar no env ou no `migrate-php-fpm.conf`):
+
+| Variável | Pergunta | Defeito |
+|---|---|---|
+| `AUTO_INSTALAR_FPM` | Instalar o `phpX.Y-fpm` se faltar | `s` |
+| `AUTO_ATIVAR_MODULOS` | `a2enmod proxy proxy_fcgi setenvif` | `s` |
+| `AUTO_CRIAR_POOLDIR` | Criar a pasta `pool.d` | `s` |
+| `AUTO_EXTENSOES` | Ativar no fpm as extensões do apache2 | `s` |
+| `AUTO_COPIAR_INI` | Copiar `apache2/php.ini` para `fpm/php.ini` | `n` |
+| `AUTO_REVERTER` | Reverter o vhost se a validação falhar | `s` |
+| `AUTO_RELOAD_FINAL` | Reload do Apache e do php-fpm no fim | `s` |
+| `AUTO_DESATIVAR_MODPHP` | Desativar o mod_php logo a seguir | `n` |
+| `AUTO_CONF_FALLBACK` | Ativar a conf `phpX.Y-fpm` para os sites não migrados | `n` |
+| `AUTO_MPM_EVENT` | `mpm_prefork` → `mpm_event` ao desativar | `s` |
+| `AUTO_RESTART_APACHE` | Restart do Apache depois de desativar | `s` |
+| `AUTO_MARCAR_DELETE` | Marcar como `.delete` os não usados (`-m delete`) | `n` |
+
+`--json FICHEIRO` grava no fim `{"modo", "dry_run", "resumo": [...], "relatorio": {...}}`.
+
+## Pelo portal
+
+O mesmo script corre pelo **portal-oracle** (módulo **Migração PHP-FPM**, em `docker/portal-oracle`), através do
+agente cliente instalado no servidor: análise, simulação, decisões por virtualhost editadas no portal (o ficheiro env),
+migração com output em direto, validação, reload e desativação do mod_php. O portal distribui uma cópia deste script
+(`docker/portal-oracle/agente-cliente/migrate-php-fpm.sh`).
+
 ## O que acontece em cada virtualhost
 
-1. **Pré-requisitos** (uma vez): Apache, php-fpm da mesma versão do PHP (se não existir pergunta se instala `phpX.Y-fpm`),
-   módulos `proxy`, `proxy_fcgi` e `setenvif`, pasta `pool.d` e o `include=` do `php-fpm.conf`.
+1. **Pré-requisitos** (uma vez): Apache; a versão do PHP é a do mod_php ativo (`mods-enabled/phpX.Y.load`) e avisa se a
+   da linha de comando for outra; **php-fpm da mesma versão** (`php-fpmX.Y` e `phpX.Y-fpm -v`): se faltar, confirma no
+   `apt-cache policy` que o pacote `phpX.Y-fpm` existe e pergunta se o instala (`AUTO_INSTALAR_FPM`); se não existir nos
+   repositórios pára e diz que é preciso o repositório de onde veio o PHP. Depois os módulos `proxy`, `proxy_fcgi` e
+   `setenvif`, a pasta `pool.d` e o `include=` do `php-fpm.conf`.
 2. Só são migrados os sites que estão no **sites-enabled**; as alterações são feitas no ficheiro do **sites-available**.
 3. Os blocos `<VirtualHost>` do mesmo ServerName (80 e 443) dão **um pool**.
 4. **Backup** do ficheiro: `sites-available/<ficheiro>.bak-<data>`.
@@ -211,4 +278,7 @@ vhost 80+443 com `php_value` dentro de `<Directory>`, `.htaccess` → `.user.ini
 erro de sintaxe com indicação da linha e reversão, simulação (`--dry-run`), marcação `.delete`, comparação de `php.ini`,
 desativação do mod_php bloqueada com diretivas pendentes e execução sem root. Verbose: gravação do env um a um e AUTO,
 migração AUTO real com `--usar-env` (pool, valor editado, parâmetro removido, site ignorado e `env[...]` aplicados como
-gravados), `--novo-env` com backup do anterior e apagar pelo menu 8.
+gravados), `--novo-env` com backup do anterior e apagar pelo menu 8. Análise pré-migração (`.md`/`.json`) com php-fpm
+instalado, em falta com pacote disponível (instala) e sem pacote nos repositórios (intervenção humana), diretiva PHP
+global, `AddType` noutras extensões, `ini_set()`, `apache_setenv()` e `PHP_AUTH_USER` no código; modo `-y` completo
+(simular, migrar, desativar) e ponta a ponta pelo portal (agente cliente 1.10.0).

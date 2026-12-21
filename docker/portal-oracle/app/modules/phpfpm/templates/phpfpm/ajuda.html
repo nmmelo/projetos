@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Migração PHP-FPM · Como funciona{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "phpfpm/_tabs.html" %}
+<section class="card wide">
+<h2>Como funciona</h2>
+<p>O portal não liga ao servidor: pede ao <b>agente cliente</b> ({{ versao_min }}+) que corra o script <code>migrate-php-fpm.sh</code>
+  ({{ script.versao or '?' }}, distribuído pelo portal) sem perguntas (<code>-y</code>), com o <b>ficheiro env</b> desse servidor.
+  O output aparece em direto e o resultado (resumo e análise) fica guardado no portal.</p>
+<table class="table"><thead><tr><th>Passo</th><th>Ação</th><th>O que faz</th><th>Altera?</th></tr></thead><tbody>
+  <tr><td>1</td><td><b>Analisar</b></td><td>{{ acoes.analisar[1] }}</td><td>não</td></tr>
+  <tr><td>2</td><td><b>Decisões</b> (aba)</td><td>Por virtualhost: migrar ou não, nome do pool, o que fazer a cada diretiva php_* (manter, outro valor, não passar, include_path padrão),
+    variáveis de ambiente e .htaccess; predefinições do pool e respostas AUTO_*. Fica no ficheiro env.</td><td>não</td></tr>
+  <tr><td>3</td><td><b>Simular</b></td><td>{{ acoes.simular[1] }}</td><td>não</td></tr>
+  {% for k in ('migrar', 'validar', 'reload', 'ini', 'delete', 'desativar') %}
+  <tr><td>{{ loop.index + 3 }}</td><td><b>{{ acoes[k][0] }}</b></td><td>{{ acoes[k][1] }}</td><td>{{ 'sim' if acoes[k][2] else 'não' }}</td></tr>{% endfor %}
+</tbody></table>
+
+<h2>Estados da análise</h2>
+<table class="table"><thead><tr><th>Estado</th><th>Significado</th></tr></thead><tbody>
+  <tr><td><span class="tag ok">OK</span></td><td>Em ordem.</td></tr>
+  <tr><td><span class="tag info">Automático</span></td><td>O script faz sozinho (ex. instalar o phpX.Y-fpm da mesma versão do PHP, a2enmod, pool, SetHandler, .htaccess → .user.ini).</td></tr>
+  <tr><td><span class="tag warn">Decisão</span></td><td>Tem um valor por defeito mas convém decidir (php.ini diferente, include_path, ini_set() no código, memória dos pools, sites não usados).</td></tr>
+  <tr><td><span class="tag bad">Intervenção humana</span></td><td>O script não faz (pacote php-fpm inexistente nos repositórios, LD_LIBRARY_PATH do oci8, diretivas PHP globais,
+    PHP noutras extensões, funções só do mod_php, PHP_AUTH_USER sem CGIPassAuth, DocumentRoot inexistente, Include no vhost).</td></tr>
+</tbody></table>
+
+<h2>No servidor</h2>
+<p>Ler, analisar e simular funcionam com qualquer agente {{ versao_min }}+. Para o portal poder <b>alterar</b> (migrar, reload, desativar):</p>
+<pre class="cmd">sudo agente-portal configurar --gerir-phpfpm</pre>
+<p class="hint">Ou na instalação: <code>setup.sh ... --gerir-phpfpm</code>. Desligar: <code>--sem-gerir-phpfpm</code>. O agente lê a alteração no ciclo seguinte e o portal vê-a na sincronização seguinte.
+  O agente guarda o script, o env e os logs em <code>/opt/agente-portal/phpfpm/</code> (só root).
+  Precisa do módulo <b>Clientes</b> ativo (é por ele que o agente comunica).</p>
+
+<h2>Respostas AUTO_* (valores por defeito)</h2>
+<table class="table"><thead><tr><th>Chave</th><th>Pergunta</th><th>Defeito</th></tr></thead><tbody>
+{% for k, r, d in autos %}<tr><td><code>{{ k }}</code></td><td>{{ r }}</td><td>{{ d }}</td></tr>{% endfor %}</tbody></table>
+</section>
+</div>
+{% endblock %}

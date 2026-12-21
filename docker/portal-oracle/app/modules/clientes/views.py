@@ -481,6 +481,19 @@ def agente_comandos():
     return jsonify(clientes.entregar_comandos(c))
 
 
+@bp.route("/agente/api/phpfpm/<int:cmd_id>", methods=["POST"])
+def agente_phpfpm(cmd_id):
+    """Agente 1.10.0+: script migrate-php-fpm.sh e o env deste cliente (modulo Migracao PHP-FPM)."""
+    c = _agente()
+    if not c:
+        return _negado()
+    from ... import phpfpm
+    try:
+        return jsonify(phpfpm.entregar(c, cmd_id))
+    except LookupError:
+        abort(404)
+
+
 @bp.route("/agente/api/comando/<int:cmd_id>", methods=["POST"])
 def agente_comando(cmd_id):
     c = _agente()
@@ -490,12 +503,15 @@ def agente_comando(cmd_id):
     if not r or r["cliente_id"] != c["id"]:
         abort(404)
     d = request.get_json(silent=True) or {}
-    for l in (d.get("linhas") or ([d["linha"]] if d.get("linha") else []))[:50]:
+    for l in (d.get("linhas") or ([d["linha"]] if d.get("linha") else []))[:200]:
         clientes.comando_linha(cmd_id, str(l)[:1000])
     if r["tipo"] == "ler" and isinstance(d.get("dados"), dict):
         clientes.guardar_leitura(c["id"], cmd_id, d["dados"])
     if r["tipo"] == "firewall" and isinstance(d.get("dados"), dict):
         clientes.guardar_dados(c["id"], {"firewall": d["dados"]})
+    if r["tipo"] == "phpfpm" and isinstance(d.get("dados"), dict):
+        from ... import phpfpm
+        phpfpm.guardar_resultado(c["id"], cmd_id, d["dados"])
     if d.get("estado") in ("OK", "ERRO"):
         clientes.comando_estado(cmd_id, d["estado"])
     return jsonify(ok=True)

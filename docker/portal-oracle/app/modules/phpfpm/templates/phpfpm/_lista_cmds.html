@@ -1,0 +1,9 @@
+{% from "phpfpm/_macros.html" import estado_cmd with context %}
+{% if not cmds %}<p class="muted">Sem operações.</p>{% else %}
+<table class="table jx"><thead><tr><th>#</th>{% if mostrar_cliente %}<th>Servidor</th>{% endif %}<th>Operação</th><th>Estado</th><th>Pedido</th><th>Duração</th><th>Por</th></tr></thead><tbody>
+{% for r in cmds %}<tr onclick="location='{{ url_for('phpfpm.execucao', cmd_id=r.id) }}'">
+  <td>{{ r.id }}</td>{% if mostrar_cliente %}<td>{{ r.cliente }}</td>{% endif %}
+  <td>{{ acoes.get(r.acao, (r.acao,))[0] }}{% if r.altera %} <span class="tag warn">altera</span>{% endif %}</td>
+  <td>{{ estado_cmd(r) }}</td><td><small>{{ r.criado }}</small></td>
+  <td>{% if r.duracao is not none %}{{ (r.duracao // 60) ~ ' min ' if r.duracao >= 60 }}{{ r.duracao % 60 }} s{% else %}—{% endif %}</td><td>{{ r.pedido_por }}</td></tr>{% endfor %}
+</tbody></table>{% endif %}

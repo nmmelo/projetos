@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "phpfpm/_macros.html" import estado_cmd with context %}
+{% block title %}Migração PHP-FPM · #{{ r.id }}{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "phpfpm/_tabs.html" %}
+{% set running = r.estado in ('EM CURSO', 'PENDENTE') %}
+<div class="head">
+  <div class="job-titulo"><a class="btn voltar" href="{{ url_for('phpfpm.servidor', cid=r.cliente_id) }}">← {{ c.nome or 'Servidor' }}</a>
+    <h2>#{{ r.id }} — {{ rot[0] }} <small class="muted">{{ c.nome }}</small></h2></div>
+  <div class="buttons">
+    <form method="post" action="{{ url_for('phpfpm.repetir', cmd_id=r.id) }}" class="inline" id="fRep" {{ 'hidden' if running }}>
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn">↻ Repetir</button></form>
+    <form method="post" action="{{ url_for('phpfpm.cancelar', cmd_id=r.id) }}" class="inline" id="fCan" {{ 'hidden' if r.estado != 'PENDENTE' }}>
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn danger">Cancelar</button></form>
+  </div>
+</div>
+<table class="kv">
+  <tr><th>Operação</th><td>{{ rot[0] }} — <small>{{ rot[1] }}</small>{% if rot[2] %} <span class="tag warn">altera o servidor</span>{% else %} <span class="tag ok">não altera</span>{% endif %}</td></tr>
+  <tr><th>Estado</th><td><span id="st">{{ estado_cmd(r) }}</span></td></tr>
+  <tr><th>Pedido / início / fim</th><td id="tempos">{{ r.criado }} · {{ r.iniciado or '—' }} · {{ r.terminado or '…' }}</td></tr>
+  <tr><th>Pedido por</th><td>{{ r.pedido_por }}</td></tr>
+</table>
+
+<section class="card full" id="resBox" {{ 'hidden' if not res }} style="margin-top:14px">
+  <h2>Resultado</h2>
+  <div id="res">{% if res %}{% include "phpfpm/_resultado.html" %}{% endif %}</div>
+</section>
+
+<div class="out-head"><h2>Output</h2>{% if running %}<span class="tag live" id="live">em direto</span>{% endif %}</div>
+<pre class="out-live" id="out" translate="no">{{ r.output }}</pre>
+</div>
+<script>
+(function () {
+  const API = "{{ url_for('phpfpm.api_execucao', cmd_id=r.id) }}", out = document.getElementById('out');
+  const cor = t => t.replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c])).split('\n').map(l =>
+      /(✖|ERRO|erro:|Syntax error|ERROR)/.test(l) ? '<span class="l-err">' + l + '</span>' :
+      /(⚠|AVISO|HUMANO)/.test(l) ? '<span class="l-warn">' + l + '</span>' :
+      /^(\[[0-9:]+\] )?== /.test(l) ? '<span class="l-head">' + l + '</span>' :
+      /^(\[[0-9:]+\] )?\$ /.test(l) ? '<span class="l-cmd">' + l + '</span>' :
+      /✔/.test(l) ? '<span class="l-ok">' + l + '</span>' : l).join('\n');
+  out.innerHTML = cor(out.textContent); out.scrollTop = out.scrollHeight;
+  {% if running %}
+  const ST = {'EM CURSO': 'EM-CURSO'};
+  async function ciclo() {
+    try {
+      const d = await (await fetch(API, {headers: {'Accept': 'application/json'}})).json();
+      const fundo = out.scrollTop + out.clientHeight >= out.scrollHeight - 30;
+      out.innerHTML = cor(d.output || ''); if (fundo) out.scrollTop = out.scrollHeight;
+      document.getElementById('st').innerHTML = '<span class="status s-' + (ST[d.estado] || d.estado) + '">' + d.estado + '</span>';
+      document.getElementById('tempos').textContent = [d.criado, d.iniciado || '—', d.terminado || '…'].join(' · ');
+      document.getElementById('fCan').hidden = d.estado !== 'PENDENTE';
+      if (d.estado === 'OK' || d.estado === 'ERRO') { setTimeout(() => location.reload(), 800); return; }
+    } catch (e) { /* tenta de novo */ }
+    setTimeout(ciclo, 2000);
+  }
+  setTimeout(ciclo, 1500);
+  {% endif %}
+})();
+</script>
+{% endblock %}

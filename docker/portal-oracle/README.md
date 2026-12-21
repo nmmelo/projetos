@@ -586,6 +586,7 @@ O `setup.sh` (em `agente-cliente/` no repositório):
 | Serviço | `agente-portal.service` (systemd, reinício automático) e teste final |
 
 Outras opções: `--intervalo 60`, `--inseguro` (certificado autoassinado), `--ca /caminho/ca.pem`, `--sem-ssh`, `--desinstalar`.
+`--gerir-phpfpm` (agente 1.10.0+): o portal pode migrar o Apache deste servidor de mod_php para php-fpm (módulo Migração PHP-FPM).
 
 **No cliente:**
 
@@ -840,6 +841,56 @@ journalctl -u agente-portal -f   # "servico Oracle a escutar...", "job ... inici
 | Base de dados → Agente cliente | Clientes → Serviço Oracle |
 |---|---|
 | ![Editar base de dados](docs/oracle-bd-agente.png) | ![Serviço Oracle](docs/clientes-oracle.png) |
+
+---
+
+## Migração PHP-FPM
+
+Módulo para migrar o Apache dos servidores (clientes com o agente) de **mod_php** para **php-fpm**, com o script
+`migrate-php-fpm.sh` (o mesmo de `linux/geral/migrate-php-fpm` no repositório; o portal distribui a cópia em
+`agente-cliente/migrate-php-fpm.sh`). O portal não liga ao servidor: cria um pedido ao **agente cliente 1.10.0+**, que
+descarrega o script e o ficheiro env desse servidor, corre-o sem perguntas (`-y`) e devolve o output em direto e o
+resultado (resumo e análise). Ative-o em **Configuração → Módulos** (precisa do módulo **Clientes** ativo); ações nos
+perfis: `phpfpm.analisar` (analisar, simular, validar) e `phpfpm.migrar` (migrar, reload, desativar, editar as decisões).
+
+| Onde | Conteúdo |
+|---|---|
+| Migração PHP-FPM → Servidores | Clientes com Apache (o agente 1.10.0 indica-o): versão do PHP, mod_php ativo, php-fpm instalado, totais da última análise (automático / decisão / humano), veredicto, env e última operação. Agentes antigos aparecem em "Outros clientes" |
+| Servidor → **Resumo** | Veredicto, totais e as listas **O que o script NÃO faz: intervenção humana**, **O que precisa de decisão**, **O que o script faz sozinho** e **Servidor e dependências** (sistema, Apache, mod_php, php-fpm da mesma versão e se o pacote existe nos repositórios, módulos, MPM, pool.d, php.ini, extensões, envvars/Oracle, diretivas globais, memória dos pools). ⇩ JSON |
+| Servidor → **VirtualHosts** | Cada vhost ativo: ficheiro, DocumentRoot (e se existe), portas, estado, pool proposto, diretivas `php_*` (Apache → php-fpm) e os itens da análise |
+| Servidor → **Decisões** | Por vhost: migrar ou não, nome do pool, ação de cada diretiva (manter, outro valor, não passar para o pool, `include_path` padrão), variáveis `env[...]` e conversão dos `.htaccess`; predefinições do pool (pm.*, user, `php_value` → `php_admin_value`, `include_path`) e respostas `AUTO_*`. Grava o **ficheiro env** |
+| Servidor → **Ficheiro env** | O env em texto (editar, criar novo, apagar, descarregar) |
+| Servidor → **Execuções** / Migração PHP-FPM → **Execuções** | Operações com estado, duração e quem pediu; cada uma com o resultado (tabela por site) e o output em direto, **↻ Repetir** e **Cancelar** (pendente) |
+| Como funciona | Passos, estados da análise, comandos no servidor e as respostas `AUTO_*` |
+
+| Ação | O que o agente corre | Altera? |
+|---|---|---|
+| **Analisar** | `migrate-php-fpm.sh -m analisar -y` | não |
+| **Simular** | `-m auto -v -y` (verbose): mostra cada vhost e pool, não altera nada e termina com a análise. As decisões por defeito voltam para o env do portal (sem apagar as que o utilizador editou) | não |
+| **Validar** | `-m testar`: `apache2ctl configtest` e `php-fpmX.Y -t` com a linha do erro | não |
+| **Migrar** | `-m auto -y` com o env: instala o `phpX.Y-fpm` se faltar, backup, diretivas para o pool, SetHandler em 80/443, `.htaccess` → `.user.ini`, valida (reverte o vhost se falhar) e reload | sim |
+| **Reload** | `-m reload`: valida e faz reload do php-fpm e do Apache | sim |
+| **php.ini / extensões** | `-m ini` (copia o php.ini só com `AUTO_COPIAR_INI=s`) | sim |
+| **Marcar não usados** | `-m delete` (só com `AUTO_MARCAR_DELETE=s`) | sim |
+| **Desativar mod_php** | `-m desativar`: recusa com diretivas pendentes; `a2dismod`, `mpm_event`, restart e o que falta para desinstalar | sim |
+
+Fluxo: **Analisar** → resolver o que é *intervenção humana* → **Decisões** → **Simular** → **Migrar** → testar os sites →
+**Desativar mod_php**. Uma operação de cada vez por servidor; o evento **Migração PHP-FPM terminada** (concluída/falhou)
+serve para as regras de notificação e email.
+
+**No servidor** (agente 1.10.0+): analisar, simular e validar funcionam sempre; para o portal poder alterar,
+`sudo agente-portal configurar --gerir-phpfpm` (ou `setup.sh ... --gerir-phpfpm`; `--sem-gerir-phpfpm` desliga). O
+agente guarda o script, o env e os logs em `/opt/agente-portal/phpfpm/` (só root). API do agente:
+`POST /clientes/agente/api/phpfpm/<pedido>` (script, SHA-256 e env).
+
+Dados no portal (tabela `cliente_dados`): `phpfpm_rel` (última análise), `phpfpm_env` (ficheiro env) e `phpfpm:<id>`
+(resultado de cada operação, últimos 50).
+
+| Resumo | Decisões |
+|---|---|
+| ![Migração PHP-FPM - Resumo](docs/phpfpm-resumo.png) | ![Migração PHP-FPM - Decisões](docs/phpfpm-decisoes.png) |
+
+![Migração PHP-FPM - Execução](docs/phpfpm-execucao.png)
 
 ---
 

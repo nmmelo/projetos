@@ -1,0 +1,8 @@
+<div class="modulo-head"><h1>Migração PHP-FPM</h1></div>
+<nav class="tabs">
+  {% set ep = request.endpoint %}
+  {% for e, r, extra in [('phpfpm.index', 'Servidores', ('phpfpm.servidor',)),
+                         ('phpfpm.execucoes', 'Execuções', ('phpfpm.execucao',)),
+                         ('phpfpm.ajuda', 'Como funciona', ())] %}
+  <a href="{{ url_for(e) }}" class="{{ 'on' if ep == e or ep in extra }}">{{ r }}</a>{% endfor %}
+</nav>

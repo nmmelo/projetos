@@ -48,7 +48,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSAO = "1.9.2"
+VERSAO = "1.10.0"
 BASE = os.environ.get("AGENTE_DIR", "/opt/agente-portal")
 ENV = os.path.join(BASE, ".env")
 CHAVE = os.path.join(BASE, ".chave")
@@ -126,7 +126,7 @@ def ler_env(decifrado: bool = True) -> dict:
 def gravar_env(cfg: dict) -> None:
     linhas = ["# Agente do portal. Gerado por 'agente-portal configurar'. Valores sensiveis cifrados (enc:).",
               "# Mudar o intervalo: agente-portal intervalo <segundos>"]
-    for k in ("PORTAL_URL", "CLIENTE_ID", "TOKEN", "INTERVALO", "VERIFICAR_TLS", "CA_FICHEIRO", "UTILIZADOR_SSH", "EXTRAS", "LOGS_PASTAS", "COMANDOS_CADA", "FIREWALL_GERIR",
+    for k in ("PORTAL_URL", "CLIENTE_ID", "TOKEN", "INTERVALO", "VERIFICAR_TLS", "CA_FICHEIRO", "UTILIZADOR_SSH", "EXTRAS", "LOGS_PASTAS", "COMANDOS_CADA", "FIREWALL_GERIR", "PHPFPM_GERIR",
               "ORACLE_RPC", "RPC_PORTA", "RPC_ESCUTA", "RPC_ORIGENS", "ORACLE_LIB"):
         if k in cfg:
             v = cfg[k]
@@ -243,6 +243,8 @@ def recolher(cfg: dict) -> dict:
         "rpc": rpc_info(cfg),
         "atualizacao": _ler_json(ATUALIZACAO),
         "servicos": estado_servicos(),
+        "phpfpm": {"apache": os.path.isdir(APACHE_DIR), "gerir": cfg.get("PHPFPM_GERIR") == "1",
+                   "php": sorted(x for x in (os.listdir("/etc/php") if os.path.isdir("/etc/php") else []) if re.match(r"^\d+\.\d+$", x))},
     }
 
 
@@ -979,7 +981,7 @@ def _corre_stream(cfg: dict, cmd_id, cmd: list, env: dict, timeout: int = 4 * 36
         lote.append(linha.rstrip("\n")[:2000])
         if guardar is not None and len(guardar) < 20000:
             guardar.append(lote[-1])
-        if len(lote) >= 80 or time.time() - ultimo > 2:
+        if len(lote) >= 50 or time.time() - ultimo > 2:     # o portal aceita 50 linhas por envio (ate a 1.9)
             _cmd_post(cfg, cmd_id, lote)
             lote, ultimo = [], time.time()
         if time.time() - t0 > timeout:
@@ -1145,6 +1147,78 @@ def upgrade_comando(cfg: dict, cmd_id, args: dict) -> None:
         pass
 
 
+# ============================================================ migracao mod_php -> php-fpm (modulo Migracao PHP-FPM)
+# O portal envia a acao; o agente descarrega do portal o migrate-php-fpm.sh e o ficheiro env (decisoes por virtualhost),
+# corre o script sem perguntas (-y) e devolve o output em direto e o resultado em JSON (resumo + relatorio).
+# Ler/simular e sempre permitido; alterar (migrar, reload, desativar, ini, delete) so com PHPFPM_GERIR=1 no .env
+# (sudo agente-portal configurar --gerir-phpfpm, ou setup.sh --gerir-phpfpm).
+APACHE_DIR = os.environ.get("AGENTE_APACHE_DIR", "/etc/apache2")
+PHPFPM_DIR = os.path.join(BASE, "phpfpm")
+PHPFPM_ACOES = {
+    "analisar": ["-m", "analisar"],
+    "simular": ["-m", "auto", "-v"],
+    "validar": ["-m", "testar"],
+    "migrar": ["-m", "auto"],
+    "reload": ["-m", "reload"],
+    "ini": ["-m", "ini"],
+    "delete": ["-m", "delete"],
+    "desativar": ["-m", "desativar"],
+}
+PHPFPM_ALTERAM = ("migrar", "reload", "ini", "delete", "desativar")
+_phpfpm = {"a_correr": None}
+
+
+def phpfpm_comando(cfg: dict, cmd_id, args: dict) -> None:
+    acao = str(args.get("acao") or "")
+    try:
+        if acao not in PHPFPM_ACOES:
+            raise ValueError("acao desconhecida: " + acao)
+        if acao in PHPFPM_ALTERAM and cfg.get("PHPFPM_GERIR") != "1":
+            raise PermissionError("este agente nao permite alterar o Apache/PHP pelo portal: no servidor, "
+                                  "sudo agente-portal configurar --gerir-phpfpm (ou setup.sh --gerir-phpfpm)")
+        if not os.path.isdir(APACHE_DIR):
+            raise RuntimeError(APACHE_DIR + " nao existe: este servidor nao tem Apache")
+        r = pedido(cfg, "phpfpm/%s" % cmd_id, {}, timeout=60)
+        script = r.get("script") or ""
+        if not script.startswith("#!") or hashlib.sha256(script.encode()).hexdigest() != r.get("sha256"):
+            raise RuntimeError("o portal nao enviou o migrate-php-fpm.sh (ou o SHA-256 nao confere)")
+        os.makedirs(PHPFPM_DIR, mode=0o700, exist_ok=True)
+        os.chmod(PHPFPM_DIR, 0o700)
+        sp = os.path.join(PHPFPM_DIR, "migrate-php-fpm.sh")
+        ep = os.path.join(PHPFPM_DIR, "migrate-php-fpm.env")
+        jp = os.path.join(PHPFPM_DIR, "resultado-%s.json" % cmd_id)
+        lp = os.path.join(PHPFPM_DIR, "logs", "migrate-php-fpm_%s.log" % cmd_id)
+        os.makedirs(os.path.dirname(lp), mode=0o700, exist_ok=True)
+        fd = os.open(sp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o700)
+        with os.fdopen(fd, "w") as f:
+            f.write(script)
+        env_txt = r.get("env") or ""
+        if env_txt.strip():
+            fd = os.open(ep, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w") as f:
+                f.write(env_txt)
+        elif os.path.exists(ep):
+            os.remove(ep)
+        cmd = ["bash", sp] + PHPFPM_ACOES[acao] + ["-y", "--env", ep, "--json", jp, "-l", lp]
+        cmd += ["--usar-env"] if env_txt.strip() else ["--sem-env"]
+        env = dict(os.environ, LC_ALL="C.UTF-8", TERM="dumb")
+        _cmd_post(cfg, cmd_id, ["migrate-php-fpm %s (env: %s)" % (acao, "do portal" if env_txt.strip() else "sem env")])
+        rc = _corre_stream(cfg, cmd_id, cmd, env, timeout=2 * 3600)
+        res = _ler_json(jp) or {}
+        dados = {"acao": acao, "rc": rc, "resultado": res,
+                 "env": _ler(ep) if os.path.exists(ep) else "", "log": lp}
+        try:
+            os.remove(jp)
+        except OSError:
+            pass
+        pedido(cfg, "comando/%s" % cmd_id, {"linhas": ["fim: codigo %s" % rc], "estado": "OK" if rc == 0 else "ERRO",
+                                            "dados": dados}, timeout=120)
+    except Exception as e:  # noqa: BLE001
+        _cmd_post(cfg, cmd_id, ["erro: %s" % e], "ERRO")
+    finally:
+        _phpfpm["a_correr"] = None
+
+
 def reiniciar_agente(cfg: dict, cmd_id) -> None:
     """Reinicio pedido no portal: o mesmo processo volta a arrancar (os.execv, mantem o PID e o systemd nao ve nada);
     o processo novo fecha o pedido. Se houver um upgrade do sistema a correr, recusa."""
@@ -1170,6 +1244,14 @@ def executar_comando(cfg: dict, c: dict) -> None:
             return
         threading.Thread(target=upgrade_comando, args=(cfg, c.get("id"), c.get("args") or {}), daemon=True,
                          name=f"upgrade-{c.get('id')}").start()
+        return
+    if c.get("tipo") == "phpfpm":             # migracao mod_php -> php-fpm: tambem a parte, um de cada vez
+        if _phpfpm["a_correr"]:
+            _cmd_post(cfg, c.get("id"), ["ja ha uma operacao php-fpm a correr (pedido #%s)" % _phpfpm["a_correr"]], "ERRO")
+            return
+        _phpfpm["a_correr"] = c.get("id")
+        threading.Thread(target=phpfpm_comando, args=(cfg, c.get("id"), c.get("args") or {}), daemon=True,
+                         name="phpfpm-%s" % c.get("id")).start()
         return
     if c.get("tipo") == "atualizar":
         atualizar_agente(cfg, c.get("args") or {}, c.get("id"))
@@ -2512,6 +2594,10 @@ def cmd_configurar(a):
         cfg["FIREWALL_GERIR"] = "1"
     if a.sem_gerir_firewall:
         cfg["FIREWALL_GERIR"] = "0"
+    if getattr(a, "gerir_phpfpm", False):
+        cfg["PHPFPM_GERIR"] = "1"
+    if getattr(a, "sem_gerir_phpfpm", False):
+        cfg["PHPFPM_GERIR"] = "0"
     for k, v in (("RPC_PORTA", a.porta_rpc), ("RPC_ORIGENS", a.origens), ("ORACLE_LIB", a.oracle_lib)):
         if v is not None:
             cfg[k] = str(v)
@@ -2751,6 +2837,8 @@ def main():
     c.add_argument("--sem-oracle", action="store_true"), c.add_argument("--porta-rpc", type=int)
     c.add_argument("--gerir-firewall", action="store_true", help="permite alterar a firewall (firewalld/ufw) pelo portal")
     c.add_argument("--sem-gerir-firewall", action="store_true")
+    c.add_argument("--gerir-phpfpm", action="store_true", help="permite migrar o Apache de mod_php para php-fpm pelo portal")
+    c.add_argument("--sem-gerir-phpfpm", action="store_true")
     c.add_argument("--origens", help="IPs ou redes (CIDR) do portal autorizados (vazio = qualquer, com assinatura)")
     c.add_argument("--oracle-lib", help="modo thick: pasta das bibliotecas do cliente Oracle, ou auto (ORACLE_HOME do servidor; bases 11g e verificador de password 10G)")
     c.set_defaults(f=cmd_configurar)

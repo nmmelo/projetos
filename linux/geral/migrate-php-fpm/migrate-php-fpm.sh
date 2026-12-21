@@ -16,7 +16,7 @@
 
 set -o pipefail
 
-VERSION="1.1.0"
+VERSION="1.2.0"
 SCRIPT_NAME="$(basename "$0")"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TS="$(date +%Y%m%d_%H%M%S)"
@@ -50,7 +50,23 @@ DRY_RUN=0
 VERBOSE=0                     # 1: simulação detalhada + grava todas as decisões no ficheiro env
 ENV_FILE=""                   # vazio = <pasta do script>/migrate-php-fpm.env
 ENV_ACAO=""                   # usar | novo | apagar | ignorar (vazio = pergunta se o ficheiro existir)
+NAO_INTERATIVO=0              # 1: não faz perguntas (usa as respostas AUTO_* abaixo); usado pelo portal
+JSON_FILE=""                  # resultado em JSON (resumo + relatório), para o portal
 MODO=""
+
+# Respostas às perguntas gerais (valor por defeito também no modo interativo; s/n)
+AUTO_INSTALAR_FPM=s           # instalar o phpX.Y-fpm se faltar
+AUTO_ATIVAR_MODULOS=s         # a2enmod proxy proxy_fcgi setenvif
+AUTO_CRIAR_POOLDIR=s          # criar a pasta pool.d se não existir
+AUTO_COPIAR_INI=n             # copiar apache2/php.ini para fpm/php.ini
+AUTO_EXTENSOES=s              # ativar no fpm as extensões que estão no apache2
+AUTO_REVERTER=s               # reverter o virtualhost se a validação falhar
+AUTO_RELOAD_FINAL=s           # reload do Apache e do php-fpm no fim da migração
+AUTO_DESATIVAR_MODPHP=n       # desativar o mod_php logo a seguir à migração
+AUTO_CONF_FALLBACK=n          # ativar a conf phpX.Y-fpm para os sites não migrados
+AUTO_MPM_EVENT=s              # trocar mpm_prefork por mpm_event ao desativar o mod_php
+AUTO_RESTART_APACHE=s         # restart do Apache depois de desativar o mod_php
+AUTO_MARCAR_DELETE=n          # marcar como .delete os não usados (modo delete sem perguntas)
 
 # Comandos (substituíveis por variáveis de ambiente, útil para testes)
 APACHECTL="${APACHECTL:-apache2ctl}"
@@ -92,7 +108,7 @@ tbl_add()  { TBL_ROWS+=("$1"); }
 _pad()     { local s=$1 n=$2; printf '%s%*s' "$s" $(( n - ${#s} )) ''; }
 _tbl_print() {
     local -a w=() c=()
-    local i r s max=70
+    local i r s max=${TBL_MAX:-70}
     for i in "${!TBL_HDR[@]}"; do w[i]=${#TBL_HDR[i]}; done
     for r in "${TBL_ROWS[@]}"; do
         IFS='|' read -r -a c <<<"$r"
@@ -115,10 +131,17 @@ _tbl_print() {
 }
 tbl_show() { local out; out=$(_tbl_print); echo "$out"; [[ -n $LOG_FILE ]] && echo "$out" >>"$LOG_FILE"; return 0; }
 
-# perguntar_sn "Pergunta" s|n  -> 0 = sim
+# perguntar_sn "Pergunta" s|n [VARIAVEL_AUTO]  -> 0 = sim
+# Com VARIAVEL_AUTO (ex. AUTO_INSTALAR_FPM) o defeito vem dessa variável; sem perguntas (--nao-interativo) é a resposta.
 perguntar_sn() {
     local def=${2:-n} a hint="[s/N]"
+    [[ -n ${3:-} && -n ${!3:-} ]] && def=${!3}
     [[ $def == s ]] && hint="[S/n]"
+    if (( NAO_INTERATIVO )); then
+        printf '%s %s %s[auto: %s]%s\n' "$1" "$hint" "$D" "$def" "$N"
+        log "PERGUNTA $1 -> $def (auto${3:+ $3})"
+        [[ $def == s ]]; return
+    fi
     while true; do
         if ! read -r -p "$1 $hint " a; then a=$def; echo; fi
         a=${a:-$def}
@@ -132,7 +155,8 @@ perguntar_sn() {
 # perguntar "Texto" "valor por defeito"  -> $RESPOSTA
 perguntar() {
     local a
-    if ! read -r -p "$1 [${2}]: " a; then a=""; echo; fi
+    if (( NAO_INTERATIVO )); then printf '%s [%s] %s[auto]%s\n' "$1" "$2" "$D" "$N"; a=""
+    elif ! read -r -p "$1 [${2}]: " a; then a=""; echo; fi
     RESPOSTA=${a:-$2}
     log "PERGUNTA $1 -> $RESPOSTA"
 }
@@ -179,7 +203,7 @@ Opções:
   -p, --php X.Y         versão do PHP           (defeito: a do mod_php ativo)
   -d, --pool-dir DIR    pasta dos pools         (defeito: $PHP_ETC/X.Y/fpm/pool.d)
   -l, --log FICHEIRO    ficheiro de log         (defeito: <pasta do script>/logs/)
-  -m, --modo MODO       sem menu: validar | delete | migrar | auto | ini | testar | desativar
+  -m, --modo MODO       sem menu: analisar | validar | delete | migrar | auto | ini | testar | reload | desativar
       --manter-tipo     php_value fica php_value (por defeito passa a php_admin_value)
       --dry-run         simulação: mostra tudo e não altera nada
   -v, --verbose         simulação detalhada (não altera nada) e grava todos os
@@ -189,6 +213,8 @@ Opções:
       --novo-env        cria um env novo (o anterior fica em .bak-<data>)
       --apagar-env      apaga o env existente
       --sem-env         ignora o env existente
+  -y, --nao-interativo  sem perguntas: usa o env e as respostas AUTO_* (exige -m; migrar = AUTO)
+      --json FICHEIRO   grava o resultado (resumo e relatório) em JSON
   -h, --help            esta ajuda
 
 As predefinições (pm, user, include_path, ...) podem ser alteradas em:
@@ -214,6 +240,8 @@ while [[ $# -gt 0 ]]; do
         --novo-env)     ENV_ACAO=novo; shift ;;
         --apagar-env)   ENV_ACAO=apagar; shift ;;
         --sem-env)      ENV_ACAO=ignorar; shift ;;
+        -y|--nao-interativo) NAO_INTERATIVO=1; shift ;;
+        --json)         JSON_FILE=$2; shift 2 ;;
         -h|--help)      uso; exit 0 ;;
         *) echo "Opção desconhecida: $1"; uso; exit 1 ;;
     esac
@@ -230,7 +258,9 @@ fi
 # sem ser executado. Globais: as predefinições abaixo. Por virtualhost: VH_<servername>_*.
 ENV_GLOBAIS=(SITES_AVAILABLE SITES_ENABLED PHP_VER POOL_DIR RUN_DIR PHP_LOG_DIR FPM_USER FPM_GROUP
              PM PM_MAX_CHILDREN PM_START_SERVERS PM_MIN_SPARE_SERVERS PM_MAX_SPARE_SERVERS PM_MAX_REQUESTS
-             REQUEST_TERMINATE_TIMEOUT CONVERTER_PARA_ADMIN INCLUDE_PATH_PADRAO INCLUDE_PATH_TEMPLATE BASE_PADRAO)
+             REQUEST_TERMINATE_TIMEOUT CONVERTER_PARA_ADMIN INCLUDE_PATH_PADRAO INCLUDE_PATH_TEMPLATE BASE_PADRAO
+             AUTO_INSTALAR_FPM AUTO_ATIVAR_MODULOS AUTO_CRIAR_POOLDIR AUTO_COPIAR_INI AUTO_EXTENSOES AUTO_REVERTER
+             AUTO_RELOAD_FINAL AUTO_DESATIVAR_MODPHP AUTO_CONF_FALLBACK AUTO_MPM_EVENT AUTO_RESTART_APACHE AUTO_MARCAR_DELETE)
 declare -A ENV_VAL=()
 ENV_USAR=0      # 1: os valores do env são os valores por defeito (e as decisões no modo AUTO)
 ENV_GRAVAR=0    # 1: grava o env no fim (verbose ou env novo)
@@ -293,6 +323,7 @@ env_inicio() {
         return 0
     fi
     local op=$ENV_ACAO
+    if [[ -z $op ]] && (( NAO_INTERATIVO )); then op=usar; fi
     if [[ -z $op ]]; then
         echo "Existe o ficheiro env $ENV_FILE ($(env_info))."
         read -r -p "u=usar | n=criar novo | a=apagar | i=ignorar [u]: " op || op=u
@@ -357,6 +388,12 @@ detetar_php() {
 
 mod_php_ativo()   { [[ -e $APACHE_DIR/mods-enabled/$MOD_PHP.load ]]; }
 fpm_instalado()   { command -v "$FPM_BIN" >/dev/null 2>&1; }
+versao_cli()      { command -v php >/dev/null 2>&1 && php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;' 2>/dev/null; }
+pacote_instalado() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q 'install ok installed'; }
+pacote_candidato() {   # versão candidata no apt ("(none)" = não existe; "?" = sem apt-cache)
+    command -v apt-cache >/dev/null 2>&1 || { echo "?"; return; }
+    LC_ALL=C apt-cache policy "$1" 2>/dev/null | awk '/Candidate:/ {print $2; f=1} END {if (!f) print "(none)"}'
+}
 modulo_ativo()    { [[ -e $APACHE_DIR/mods-enabled/$1.load ]]; }
 
 # ------------------------------------------------------------- validações
@@ -413,16 +450,29 @@ verificar_requisitos() {
     ok "Apache encontrado"
     if mod_php_ativo; then ok "mod_php ativo: $MOD_PHP"; else warn "mod_php ($MOD_PHP) não está ativo no Apache"; fi
 
+    local cli; cli=$(versao_cli)
+    [[ -n $cli && $cli != "$PHP_VER" ]] && warn "O PHP da linha de comando é $cli e o do Apache (mod_php) é $PHP_VER: o php-fpm usado é o $PHP_VER"
     if fpm_instalado; then
-        ok "php-fpm $PHP_VER instalado ($FPM_BIN)"
+        local fv; fv=$("$FPM_BIN" -v 2>/dev/null | head -1)
+        [[ $fv == PHP* ]] || fv=""
+        ok "php-fpm $PHP_VER instalado ($FPM_BIN${fv:+ — ${fv%% (*}})"
+        [[ -n $fv && $fv != *"PHP $PHP_VER."* ]] && warn "O $FPM_BIN não é da versão $PHP_VER: $fv"
+        if servico is-active "$FPM_SERVICE" 2>/dev/null; then ok "Serviço $FPM_SERVICE ativo"
+        else info "Serviço $FPM_SERVICE parado: arranca no primeiro reload (depois de criar o pool)"; fi
     else
-        warn "php-fpm $PHP_VER NÃO está instalado."
-        if perguntar_sn "Instalar php$PHP_VER-fpm (mesma versão do PHP)?" s; then
-            run "$APT_GET" install -y "php$PHP_VER-fpm" || { err "Falhou a instalação"; return 1; }
+        warn "php-fpm $PHP_VER NÃO está instalado (pacote php$PHP_VER-fpm, a mesma versão do PHP do Apache)."
+        local cand; cand=$(pacote_candidato "php$PHP_VER-fpm")
+        if [[ $cand == "(none)" || -z $cand ]]; then
+            err "O pacote php$PHP_VER-fpm não está disponível nos repositórios configurados (apt-cache policy)."
+            err "  Intervenção humana: acrescentar o repositório de onde veio o PHP $PHP_VER (ex. ppa:ondrej/php) e apt-get update."
+            (( DRY_RUN )) || return 1
+        elif perguntar_sn "Instalar php$PHP_VER-fpm${cand:+ ($cand)} (mesma versão do PHP do Apache)?" s AUTO_INSTALAR_FPM; then
+            run "$APT_GET" install -y "php$PHP_VER-fpm" || { err "Falhou a instalação do php$PHP_VER-fpm"; return 1; }
             hash -r
-            fpm_instalado && ok "php-fpm $PHP_VER instalado" || { (( DRY_RUN )) || { err "php-fpm continua sem estar disponível"; return 1; }; }
+            if fpm_instalado; then ok "php-fpm $PHP_VER instalado"
+            elif (( ! DRY_RUN )); then err "php-fpm continua sem estar disponível"; return 1; fi
         else
-            (( DRY_RUN )) || { err "Sem php-fpm não é possível migrar."; return 1; }
+            (( DRY_RUN )) || { err "Sem php-fpm $PHP_VER não é possível migrar."; return 1; }
         fi
     fi
 
@@ -430,7 +480,7 @@ verificar_requisitos() {
     for m in proxy proxy_fcgi setenvif; do modulo_ativo "$m" || falta+=("$m"); done
     if (( ${#falta[@]} )); then
         warn "Módulos do Apache necessários e não ativos: ${falta[*]}"
-        if perguntar_sn "Ativar com a2enmod ${falta[*]}?" s; then
+        if perguntar_sn "Ativar com a2enmod ${falta[*]}?" s AUTO_ATIVAR_MODULOS; then
             run "$A2ENMOD" "${falta[@]}" || warn "a2enmod devolveu erro"
         fi
     else
@@ -443,7 +493,8 @@ verificar_requisitos() {
 
     if [[ ! -d $POOL_DIR ]]; then
         warn "A pasta dos pools não existe: $POOL_DIR"
-        if perguntar_sn "Criar $POOL_DIR?" s; then run mkdir -p "$POOL_DIR"; else return 1; fi
+        if (( DRY_RUN )) && ! fpm_instalado; then info "(é criada pela instalação do php$PHP_VER-fpm)"
+        elif perguntar_sn "Criar $POOL_DIR?" s AUTO_CRIAR_POOLDIR; then run mkdir -p "$POOL_DIR"; else return 1; fi
     fi
     local fpmconf="$PHP_ETC/$PHP_VER/fpm/php-fpm.conf"
     if [[ -r $fpmconf ]] && ! grep -Eq "^[[:space:]]*include[[:space:]]*=[[:space:]]*${POOL_DIR//./\\.}/" "$fpmconf"; then
@@ -501,7 +552,7 @@ comparar_ini() {
     if (( dif )); then
         warn "Diferenças entre os php.ini (com o php-fpm passa a valer o fpm/php.ini):"
         tbl_show
-        if perguntar_sn "Copiar o apache2/php.ini para o fpm/php.ini (com backup)?" n; then
+        if perguntar_sn "Copiar o apache2/php.ini para o fpm/php.ini (com backup)?" n AUTO_COPIAR_INI; then
             run cp -p "$if_" "$if_.bak-$TS" && run cp "$ia" "$if_" && ok "fpm/php.ini substituído (backup $if_.bak-$TS)"
         fi
     else
@@ -516,7 +567,7 @@ comparar_ini() {
         done
         if (( ${#falta[@]} )); then
             warn "Extensões ativas no apache2 e não no fpm: ${falta[*]}"
-            if perguntar_sn "Ativar estas extensões no fpm (mesmo link do apache2)?" s; then
+            if perguntar_sn "Ativar estas extensões no fpm (mesmo link do apache2)?" s AUTO_EXTENSOES; then
                 for e in "${falta[@]}"; do
                     if [[ -L $da/$e ]]; then run ln -s "$(readlink "$da/$e")" "$df/$e"; else run cp -p "$da/$e" "$df/$e"; fi
                 done
@@ -666,7 +717,12 @@ marcar_delete() {
     done
     tbl_show
     local op
-    read -r -p "Marcar como .delete: t=todos | u=um a um | n=nenhum [n]: " op || op=n
+    if (( NAO_INTERATIVO )); then
+        op=n; [[ $AUTO_MARCAR_DELETE == s ]] && op=t
+        info "Marcar como .delete: $([[ $op == t ]] && echo todos || echo nenhum) (auto)"
+    else
+        read -r -p "Marcar como .delete: t=todos | u=um a um | n=nenhum [n]: " op || op=n
+    fi
     case "${op,,}" in
         t) for f in "${lista[@]}"; do _marcar "$f"; done ;;
         u) for f in "${lista[@]}"; do perguntar_sn "Marcar $f como $f.delete?" n && _marcar "$f"; done ;;
@@ -704,6 +760,27 @@ nome_em_uso() {   # nome
     [[ -e $POOL_DIR/$1.conf ]] && return 0
     grep -qsF -- "$sock" "$POOL_DIR"/*.conf && return 0
     return 1
+}
+
+# Nome do pool proposto: o do env (se livre), senão do ServerName; se já existir, acrescenta o domínio ou um número.
+NOME_PROPOSTO=""; NOME_AVISO=""
+propor_nome() {   # rotulo prefixo_env
+    local rotulo=$1 vh=$2 nome k=2 base dom
+    NOME_AVISO=""
+    nome=$(nome_curto "$rotulo")
+    if [[ -n $vh ]] && env_get "${vh}POOL" && [[ $ENV_RES =~ ^[A-Za-z0-9._-]+$ ]]; then
+        if nome_em_uso "$ENV_RES"; then NOME_AVISO="O nome '$ENV_RES' do env já está em uso — proposto outro"; else nome=$ENV_RES; fi
+    fi
+    if nome_em_uso "$nome"; then
+        NOME_AVISO="O nome '$nome' já está em uso (pool.d ou socket)"
+        base=$nome
+        dom=$(cut -d. -f2 <<<"${rotulo,,}"); [[ ${rotulo,,} == www.* ]] && dom=$(cut -d. -f3 <<<"${rotulo,,}")
+        dom=${dom//[^a-z0-9_-]/-}
+        nome="$base-$dom"; [[ -z $dom || $dom == "$base" ]] && nome="$base-2"
+        while nome_em_uso "$nome"; do nome="$base-$k"; ((k++)); done
+        NOME_AVISO+=": proposto '$nome'"
+    fi
+    NOME_PROPOSTO=$nome
 }
 
 base_de_docroot() {
@@ -844,19 +921,9 @@ migrar_grupo() {   # ficheiro entrada_enabled chave primeiro(1/0)
     fi
 
     # ---- nome do pool (único)
-    local nome sec=$rotulo k=2
-    nome=$(nome_curto "$rotulo")
-    if env_get "${vh}POOL" && [[ $ENV_RES =~ ^[A-Za-z0-9._-]+$ ]]; then
-        if nome_em_uso "$ENV_RES"; then warn "O nome '$ENV_RES' do env já está em uso — a propor outro"; else nome=$ENV_RES; fi
-    fi
-    if nome_em_uso "$nome"; then
-        warn "O nome '$nome' já está em uso (pool.d ou socket)."
-        local base=$nome dom
-        dom=$(cut -d. -f2 <<<"${rotulo,,}"); [[ ${rotulo,,} == www.* ]] && dom=$(cut -d. -f3 <<<"${rotulo,,}")
-        dom=${dom//[^a-z0-9_-]/-}
-        nome="$base-$dom"; [[ -z $dom || $dom == "$base" ]] && nome="$base-2"
-        while nome_em_uso "$nome"; do nome="$base-$k"; ((k++)); done
-    fi
+    local nome sec=$rotulo
+    propor_nome "$rotulo" "$vh"; nome=$NOME_PROPOSTO
+    [[ -n $NOME_AVISO ]] && warn "$NOME_AVISO"
     if (( ! AUTO )); then
         while true; do
             perguntar "Nome do pool (ficheiro $POOL_DIR/<nome>.conf)" "$nome"
@@ -1071,7 +1138,7 @@ migrar_grupo() {   # ficheiro entrada_enabled chave primeiro(1/0)
     validar_apache || valido=0
     validar_fpm || valido=0
     if (( ! valido )); then
-        if perguntar_sn "Há erros. Reverter as alterações deste virtualhost?" s; then
+        if perguntar_sn "Há erros. Reverter as alterações deste virtualhost?" s AUTO_REVERTER; then
             cp -p "$bak" "$f"; rm -f "$pool_file"
             for ht in "${ht_feitos[@]}"; do
                 cp -p "$ht.bak-$TS" "$ht"
@@ -1106,6 +1173,7 @@ migrar_grupo() {   # ficheiro entrada_enabled chave primeiro(1/0)
 }
 
 _continuar() {
+    (( NAO_INTERATIVO )) && return 0
     local op
     read -r -p "Enter = próximo virtualhost | a = abortar: " op || op=""
     [[ ${op,,} == a ]] && return 1
@@ -1114,6 +1182,7 @@ _continuar() {
 
 migrar() {
     AUTO=$1
+    (( NAO_INTERATIVO )) && AUTO=1
     titulo "Migração mod_php → php-fpm ($( ((AUTO)) && echo AUTO || echo um a um ))$( ((VERBOSE)) && echo ' — VERBOSE (simulação + env)' || { ((DRY_RUN)) && echo ' — SIMULAÇÃO'; } )"
     verificar_requisitos || return 1
     carregar_sites
@@ -1144,15 +1213,20 @@ migrar() {
     done
     (( rc == 2 )) && warn "Migração abortada pelo utilizador"
     env_gravar
+    if (( VERBOSE )); then
+        mostrar_resumo
+        analisar_migracao
+        return 0
+    fi
 
     mostrar_resumo
     validar_tudo
     if (( ! DRY_RUN )) && [[ " ${RES_ESTADO[*]} " == *" migrado "* ]]; then
-        if perguntar_sn "Fazer reload do Apache e do php-fpm agora?" s; then
+        if perguntar_sn "Fazer reload do Apache e do php-fpm agora?" s AUTO_RELOAD_FINAL; then
             recarregar "$FPM_SERVICE"
             if validar_apache >/dev/null; then recarregar apache2; else err "Apache com erros — reload não feito"; fi
         fi
-        if mod_php_ativo && perguntar_sn "Desativar já o mod_php ($MOD_PHP)?" n; then
+        if mod_php_ativo && perguntar_sn "Desativar já o mod_php ($MOD_PHP)?" n AUTO_DESATIVAR_MODPHP; then
             desativar_mod_php
         fi
     fi
@@ -1168,6 +1242,387 @@ mostrar_resumo() {
     for i in "${!RES_FICH[@]}"; do tbl_add "${RES_FICH[i]}|${RES_SITE[i]}|${RES_POOL[i]}|${RES_ESTADO[i]}|${RES_NOTA[i]}"; done
     tbl_show
     info "Log: $LOG_FILE"
+}
+
+# ---------------------------------------------------------- análise pré-migração
+# Percorre tudo sem alterar nada e diz, para o servidor e para cada virtualhost ativo:
+#   ok      — está em ordem
+#   auto    — o script faz sozinho
+#   decisao — o script pergunta (ou usa o env / AUTO_*): convém decidir antes
+#   humano  — o script não faz: precisa de intervenção humana
+A_AREA=(); A_SITE=(); A_QUEM=(); A_ITEM=(); A_DET=(); A_VH=()
+ANALISE_JSON=""
+a_add() { A_AREA+=("$1"); A_SITE+=("$2"); A_QUEM+=("$3"); A_ITEM+=("$4"); A_DET+=("$5"); log "ANALISE [$3] ${2:--} $4: $5"; }
+
+js() {   # string JSON
+    local s=$1
+    s=${s//\\/\\\\}; s=${s//\"/\\\"}; s=${s//$'\n'/\\n}; s=${s//$'\t'/\\t}; s=${s//$'\r'/}
+    printf '"%s"' "$s"
+}
+js_bool() { if [[ $1 == 1 || $1 == s || $1 == true ]]; then printf true; else printf false; fi; }
+
+mem_mb() {   # 256M / 1G / 524288K / bytes / -1 -> MB
+    local v=${1//[\"\' ]/}; v=${v^^}
+    if [[ $v == -1 ]]; then echo -1
+    elif [[ $v =~ ^([0-9]+)([KMG]?)$ ]]; then
+        case ${BASH_REMATCH[2]} in
+            G) echo $(( BASH_REMATCH[1] * 1024 )) ;; M) echo "${BASH_REMATCH[1]}" ;;
+            K) echo $(( BASH_REMATCH[1] / 1024 )) ;; *) echo $(( BASH_REMATCH[1] / 1048576 )) ;;
+        esac
+    else echo 128; fi
+}
+ini_valor() {   # ficheiro chave
+    [[ -r $1 ]] || return 0
+    grep -E "^[[:space:]]*$2[[:space:]]*=" "$1" | tail -1 | sed -E 's/^[^=]*=[[:space:]]*//; s/[[:space:]]+$//; s/^"(.*)"$/\1/'
+}
+_grep_codigo() {   # padrao docroot -> ficheiros (máx. 60 s)
+    local t=(); command -v timeout >/dev/null 2>&1 && t=(timeout 60)
+    "${t[@]}" grep -rlE --include='*.php' --include='*.inc' --include='*.phtml' -- "$1" "$2" 2>/dev/null | head -20
+}
+
+analisar_migracao() {
+    titulo "Análise pré-migração (nada é alterado)"
+    A_AREA=(); A_SITE=(); A_QUEM=(); A_ITEM=(); A_DET=(); A_VH=()
+    local -A usados_antes=(); local k
+    for k in "${!NOMES_USADOS[@]}"; do usados_antes[$k]=1; done
+    NOMES_USADOS=()          # só contam os pools que existem (não os reservados por uma simulação anterior)
+
+    # ---------------- sistema e dependências
+    local osid="" osnome=""
+    if [[ -r /etc/os-release ]]; then osid=$(. /etc/os-release; echo "${ID:-}"); osnome=$(. /etc/os-release; echo "${PRETTY_NAME:-}"); fi
+    if [[ $osid == ubuntu || $osid == debian ]]; then a_add sistema "" ok "Sistema" "$osnome"
+    else a_add sistema "" humano "Sistema" "${osnome:-desconhecido}: o script foi feito para Ubuntu/Debian (apt, a2enmod, /etc/apache2)"; fi
+
+    local apache_ok=0
+    if command -v "$APACHECTL" >/dev/null 2>&1; then apache_ok=1; a_add sistema "" ok "Apache" "$($APACHECTL -v 2>/dev/null | head -1 | sed 's/^Server version: //')"
+    else a_add sistema "" humano "Apache" "$APACHECTL não encontrado: não há nada a migrar neste servidor"; fi
+
+    local mpm=""
+    for k in prefork worker event; do modulo_ativo "mpm_$k" && mpm=$k; done
+    if mod_php_ativo; then a_add php "" ok "mod_php" "$MOD_PHP ativo (PHP $PHP_VER)$(pacote_instalado "libapache2-mod-php$PHP_VER" && echo ", pacote libapache2-mod-php$PHP_VER")"
+    else a_add php "" ok "mod_php" "não está ativo (nada a desativar)"; fi
+
+    local cli; cli=$(versao_cli)
+    if [[ -n $cli && $cli != "$PHP_VER" ]]; then
+        a_add php "" decisao "PHP da linha de comando" "é o $cli e o do Apache é o $PHP_VER: o php-fpm instalado/usado é o $PHP_VER (os scripts do cron continuam no $cli)"
+    elif [[ -n $cli ]]; then a_add php "" ok "PHP da linha de comando" "$cli"; fi
+    local outras; outras=$(ls -d "$PHP_ETC"/*/ 2>/dev/null | xargs -rn1 basename | grep -vx "$PHP_VER" | xargs)
+    [[ -n $outras ]] && a_add php "" ok "Outras versões em $PHP_ETC" "$outras (não são alteradas)"
+
+    local fpm_inst=0 cand=""
+    if fpm_instalado; then
+        fpm_inst=1
+        local fv; fv=$("$FPM_BIN" -v 2>/dev/null | head -1)
+        [[ $fv == PHP* ]] || fv=""
+        a_add php "" ok "php-fpm $PHP_VER" "instalado${fv:+ (${fv%% (*})}; serviço $FPM_SERVICE $(servico is-active "$FPM_SERVICE" 2>/dev/null && echo ativo || echo 'parado (arranca no primeiro reload)')"
+        [[ -n $fv && $fv != *"PHP $PHP_VER."* ]] && a_add php "" humano "Versão do php-fpm" "$FPM_BIN reporta \"$fv\" e o mod_php é $PHP_VER"
+    else
+        cand=$(pacote_candidato "php$PHP_VER-fpm")
+        if [[ $cand == "(none)" || -z $cand ]]; then
+            a_add php "" humano "php-fpm $PHP_VER" "não instalado e o pacote php$PHP_VER-fpm não existe nos repositórios: acrescentar o repositório de onde veio o PHP $PHP_VER (ex. ppa:ondrej/php) e apt-get update"
+        else
+            a_add php "" auto "php-fpm $PHP_VER" "não instalado: apt-get install -y php$PHP_VER-fpm${cand:+ (versão $cand)} — a mesma versão do PHP do Apache"
+        fi
+    fi
+
+    local falta=()
+    for k in proxy proxy_fcgi setenvif; do modulo_ativo "$k" || falta+=("$k"); done
+    if (( ${#falta[@]} )); then a_add apache "" auto "Módulos do Apache" "a2enmod ${falta[*]}"
+    else a_add apache "" ok "Módulos do Apache" "proxy, proxy_fcgi e setenvif ativos"; fi
+    if [[ $mpm == prefork ]]; then a_add apache "" auto "MPM" "mpm_prefork (exigido pelo mod_php): passa a mpm_event ao desativar o mod_php (opção 7)"
+    else a_add apache "" ok "MPM" "mpm_${mpm:-?}"; fi
+
+    local fpmconf="$PHP_ETC/$PHP_VER/fpm/php-fpm.conf"
+    if [[ ! -d $POOL_DIR ]]; then
+        a_add php "" auto "Pasta dos pools" "$POOL_DIR não existe: $( ((fpm_inst)) && echo 'é criada' || echo 'é criada pela instalação do php-fpm')"
+    elif [[ -r $fpmconf ]] && ! grep -Eq "^[[:space:]]*include[[:space:]]*=[[:space:]]*${POOL_DIR//./\\.}/" "$fpmconf"; then
+        a_add php "" humano "Pasta dos pools" "$fpmconf não inclui $POOL_DIR: os pools não seriam carregados (corrigir o include= ou usar -d)"
+    else a_add php "" ok "Pasta dos pools" "$POOL_DIR"; fi
+
+    # php.ini e extensões
+    local ia="$PHP_ETC/$PHP_VER/apache2/php.ini" if_="$PHP_ETC/$PHP_VER/fpm/php.ini"
+    if [[ -r $ia && -r $if_ ]]; then
+        local dif
+        dif=$(diff <(grep -Ev '^[[:space:]]*(;|\[|$)' "$ia" | sed -E 's/[[:space:]]*=[[:space:]]*/=/' | sort -u) \
+                   <(grep -Ev '^[[:space:]]*(;|\[|$)' "$if_" | sed -E 's/[[:space:]]*=[[:space:]]*/=/' | sort -u) \
+              | grep -E '^<' | sed 's/^< //' | cut -d= -f1 | sort -u | xargs)
+        if [[ -n $dif ]]; then
+            local ex="" n2=0
+            for k in $dif; do ((n2++ < 3)) && ex+="$k: $(ini_valor "$ia" "$k") → $(ini_valor "$if_" "$k"); "; done
+            a_add php "" decisao "php.ini" "$(wc -w <<<"$dif") diretiva(s) diferentes entre apache2/php.ini e fpm/php.ini (${ex%; }): o php-fpm usa o fpm/php.ini — copiar (opção 5) ou ajustar"
+        else a_add php "" ok "php.ini" "apache2 e fpm iguais"; fi
+    elif [[ -r $ia ]]; then
+        a_add php "" decisao "php.ini" "o fpm/php.ini só existe depois de instalar o php-fpm: comparar a seguir (opção 5)"
+    fi
+    local da="$PHP_ETC/$PHP_VER/apache2/conf.d" df="$PHP_ETC/$PHP_VER/fpm/conf.d" ext=()
+    if [[ -d $da ]]; then
+        for k in "$da"/*.ini; do [[ -e $k ]] || continue; [[ -e $df/$(basename "$k") ]] || ext+=("$(basename "$k" .ini)"); done
+        if (( ${#ext[@]} )); then a_add php "" auto "Extensões" "ativas no apache2 e não no fpm: ${ext[*]} (ativadas no fpm — opção 5)"
+        else a_add php "" ok "Extensões" "as mesmas no apache2 e no fpm"; fi
+    fi
+
+    carregar_envvars >/dev/null
+    if (( ${#ENVVARS_NOME[@]} )); then
+        a_add php "" auto "Variáveis do envvars" "${ENVVARS_NOME[*]}: passam para env[...] nos pools"
+        if [[ " ${ENVVARS_NOME[*]} " == *" LD_LIBRARY_PATH "* ]]; then
+            a_add php "" humano "LD_LIBRARY_PATH (Oracle/oci8)" "o env[] do pool não chega para o php-fpm carregar o oci8: criar /etc/ld.so.conf.d/oracle.conf + ldconfig, ou Environment= num override systemd do $FPM_SERVICE"
+        fi
+    fi
+
+    # diretivas globais (fora dos vhosts) e PHP noutras extensões
+    local f l
+    for f in "$APACHE_DIR/apache2.conf" "$APACHE_DIR"/conf-enabled/*.conf; do
+        [[ -f $f ]] || continue
+        while IFS=: read -r l _; do
+            a_add apache "" humano "Diretiva PHP global" "$f linha $l: $(sed -n "${l}p" "$f" | xargs) — o script só trata os vhosts; passar para os pools/php.ini e comentar"
+        done < <(grep -nEi '^[[:space:]]*php_(admin_)?(value|flag)[[:space:]]' "$f")
+        while IFS=: read -r l _; do
+            [[ $(basename "$f") == "$MOD_PHP.conf" || $(basename "$f") == php*-fpm.conf ]] && continue
+            a_add apache "" humano "PHP noutras extensões" "$f linha $l: $(sed -n "${l}p" "$f" | xargs) — acrescentar a extensão ao <FilesMatch> do php-fpm"
+        done < <(grep -nEi '^[[:space:]]*(AddType|AddHandler|SetHandler)[[:space:]].*application/x-httpd-php' "$f")
+    done
+    if [[ -e $APACHE_DIR/conf-enabled/php$PHP_VER-fpm.conf ]]; then
+        a_add apache "" ok "conf php$PHP_VER-fpm" "ativa: os sites sem pool próprio usam o pool www"
+    fi
+
+    # ---------------- virtualhosts
+    carregar_sites
+    local i alvo en avr key g
+    avr=$(readlink -f "$SITES_AVAILABLE")
+    local nao_usados=()
+    for f in "${AV_LIST[@]}"; do [[ -z ${EN_MAP[$f]} ]] && nao_usados+=("$f"); done
+    (( ${#nao_usados[@]} )) && a_add sites "" decisao "Não usados" "${#nao_usados[@]} no sites-available sem sites-enabled (${nao_usados[*]}): marcar como .delete (opção 2)"
+
+    local total_mb=0 mem_def mem_ini
+    mem_ini=$(ini_valor "$if_" memory_limit); [[ -z $mem_ini ]] && mem_ini=$(ini_valor "$ia" memory_limit)
+    mem_def=$(mem_mb "${mem_ini:-128M}")
+    local sem_limite=0
+
+    for i in "${!EN_LIST[@]}"; do
+        en=${EN_LIST[i]}; alvo=${EN_ALVO[i]}
+        if [[ ! -f $alvo ]]; then a_add vhost "$en" humano "Link quebrado" "sites-enabled/$en → $alvo: corrigir ou a2dissite"; continue; fi
+        local fora=0
+        if [[ $(dirname "$alvo") != "$avr" ]]; then
+            fora=1; a_add vhost "$en" decisao "Fora do sites-available" "sites-enabled/$en aponta para $alvo: as alterações seriam feitas nesse ficheiro"
+        fi
+        analisar_vhost "$alvo"; agrupar
+        if (( ${#GRUPOS[@]} == 0 )); then a_add vhost "$en" ok "Sem <VirtualHost>" "ignorado"; continue; fi
+        local inc
+        inc=$(grep -nEi '^[[:space:]]*Include(Optional)?[[:space:]]' "$alvo" | head -3 | sed -E 's/^([0-9]+):[[:space:]]*/linha \1: /' | paste -sd ';' -)
+        local primeiro=1
+        for key in "${GRUPOS[@]}"; do
+            local blocos=${G_BLOCOS[$key]} b sn="" dr="" fpm=0 portas="" sas=""
+            for b in $blocos; do
+                [[ -z $sn ]] && sn=${B_SN[b]}; [[ -z $dr ]] && dr=${B_DR[b]}
+                portas+="${B_ADDR[b]##*:} "; [[ ${B_FPM[b]} == 1 ]] && fpm=1
+                [[ -n ${B_SA[b]} ]] && sas+="${B_SA[b]} "
+            done
+            local site=${sn:-$key} vh="VH_$(env_id "${sn:-$key}")__"
+            local pidx=() eidx=()
+            for g in "${!P_LINE[@]}"; do
+                if [[ " $blocos " == *" ${P_BLOCK[g]} "* ]] || { [[ ${P_BLOCK[g]} == 0 ]] && (( primeiro )); }; then pidx+=("$g"); fi
+            done
+            for g in "${!E_LINE[@]}"; do [[ " $blocos " == *" ${E_BLOCK[g]} "* ]] && eidx+=("$g"); done
+            primeiro=0
+            local estado="mod_php" pool="" sock="" dr_existe=0 envmig=""
+            [[ -n $dr && -d $dr ]] && dr_existe=1
+            env_get "${vh}MIGRAR" >/dev/null && envmig=$ENV_RES
+            local jd="" je="" jh="" jx=""
+
+            if (( fpm )); then
+                estado="php-fpm"; a_add vhost "$site" ok "Já migrado" "tem SetHandler para o php-fpm"
+            elif [[ -z $dr ]] && (( ${#pidx[@]} == 0 )); then
+                estado="sem DocumentRoot"; a_add vhost "$site" ok "Não precisa" "sem DocumentRoot nem diretivas PHP (redirect/proxy)"
+            elif [[ $envmig == n ]]; then
+                estado="não migrar (env)"; a_add vhost "$site" decisao "Não migrar" "o env tem ${vh}MIGRAR=n: fica no mod_php (e deixa de funcionar quando o mod_php for desativado)"
+            else
+                propor_nome "$site" "$vh"; pool=$NOME_PROPOSTO; NOMES_USADOS[$pool]=1
+                sock="$RUN_DIR/php$PHP_VER-fpm-$pool.sock"
+                a_add vhost "$site" auto "Pool" "$POOL_DIR/$pool.conf (socket $sock); SetHandler em ${portas% }; backup do ficheiro"
+                [[ -n $NOME_AVISO ]] && a_add vhost "$site" decisao "Nome do pool" "$NOME_AVISO"
+                if [[ -n $dr && $dr_existe == 0 ]]; then
+                    a_add vhost "$site" humano "DocumentRoot" "$dr não existe neste servidor: confirmar o vhost (include_path e .htaccess não podem ser verificados)"
+                fi
+                (( ${#pidx[@]} )) && a_add vhost "$site" auto "Diretivas php_*" "${#pidx[@]} comentada(s) no vhost e passadas para o pool: $(for g in "${pidx[@]}"; do printf '%s ' "${P_NAME[g]}"; done)"
+                # include_path
+                local std="" inc_vh=""
+                if (( INCLUDE_PATH_PADRAO )); then std=${INCLUDE_PATH_TEMPLATE//\{BASE\}/$(base_de_docroot "$dr")}; fi
+                for g in "${pidx[@]}"; do [[ ${P_NAME[g]} == include_path ]] && inc_vh=${P_VAL[g]//\"/}; done
+                if [[ -n $inc_vh && -n $std && $inc_vh != "$std" ]]; then
+                    a_add vhost "$site" decisao "include_path" "o do vhost ($inc_vh) é diferente do padrão ($std): por defeito fica o do vhost"
+                elif [[ -z $inc_vh && -n $std ]]; then
+                    a_add vhost "$site" auto "include_path" "padrão: $std"
+                fi
+                # código: ini_set sobre valores que passam a php_admin_*, funções só do mod_php, PHP_AUTH_USER
+                if (( dr_existe )); then
+                    local nomes_admin=() fs
+                    if (( CONVERTER_PARA_ADMIN )); then
+                        for g in "${pidx[@]}"; do [[ ${P_DIR[g]} == php_value || ${P_DIR[g]} == php_flag ]] && nomes_admin+=("${P_NAME[g]}"); done
+                    fi
+                    for g in "${nomes_admin[@]}"; do
+                        fs=$(_grep_codigo "ini_set[[:space:]]*\\([[:space:]]*['\"]${g//./\\.}['\"]" "$dr")
+                        [[ -n $fs ]] && a_add vhost "$site" decisao "ini_set('$g')" "o código altera $g ($(head -2 <<<"$fs" | xargs)): com php_admin_value deixa de ter efeito — usar --manter-tipo ou editar o parâmetro"
+                    done
+                    fs=$(_grep_codigo '(^|[^>:$A-Za-z0-9_])(apache_note|apache_setenv|apache_getenv|apache_get_modules|apache_get_version|apache_lookup_uri|apache_reset_timeout|virtual)[[:space:]]*\(' "$dr")
+                    [[ -n $fs ]] && a_add vhost "$site" humano "Funções do mod_php" "o código usa funções que não existem no php-fpm (apache_setenv, apache_note, virtual, ...): $(head -3 <<<"$fs" | xargs)"
+                    fs=$(_grep_codigo 'PHP_AUTH_(USER|PW)' "$dr")
+                    [[ -n $fs ]] && a_add vhost "$site" humano "Autenticação HTTP" "o código lê PHP_AUTH_USER/PW ($(head -2 <<<"$fs" | xargs)): no php-fpm só chega com \"CGIPassAuth On\" no <Directory $dr>"
+                fi
+                # .htaccess
+                procurar_htaccess "$dr"
+                if (( ${#HT_LISTA[@]} )); then
+                    a_add vhost "$site" auto ".htaccess" "${#HT_LISTA[@]} com php_value/php_flag → .user.ini na mesma pasta (com backup): $(printf '%s ' "${HT_LISTA[@]:0:3}")"
+                    local hta; hta=$(grep -lEi '^[[:space:]]*php_admin_(value|flag)' "${HT_LISTA[@]}" 2>/dev/null | xargs)
+                    [[ -n $hta ]] && a_add vhost "$site" humano ".htaccess com php_admin_*" "$hta: não é permitido em .htaccess nem em .user.ini — passar para o pool"
+                    for g in "${HT_LISTA[@]}"; do jh+="$(js "$g"),"; done
+                fi
+                # Include, AddType/AddHandler
+                [[ -n $inc ]] && a_add vhost "$site" humano "Include no vhost" "$alvo ($inc): verificar se o ficheiro incluído tem diretivas php_*"
+                local ad
+                ad=$(grep -nEi '^[[:space:]]*(AddType|AddHandler)[[:space:]].*application/x-httpd-php' "$alvo" | head -2 | sed -E 's/^([0-9]+):[[:space:]]*/linha \1: /' | paste -sd ';' -)
+                [[ -n $ad ]] && a_add vhost "$site" humano "PHP noutras extensões" "$ad — acrescentar a extensão ao <FilesMatch> do php-fpm e comentar a linha"
+                # env
+                for g in "${eidx[@]}"; do
+                    local def=n; [[ ${E_NAME[g]} =~ $ENV_REGEX ]] && def=s
+                    env_get "${vh}ENV_$(env_id "${E_NAME[g]}")" >/dev/null && def=$ENV_RES
+                    je+="{\"nome\":$(js "${E_NAME[g]}"),\"valor\":$(js "${E_VAL[g]//\"/}"),\"origem\":$(js "SetEnv linha ${E_LINE[g]}"),\"defeito\":$(js "$def"),\"chave\":$(js "${vh}ENV_$(env_id "${E_NAME[g]}")")},"
+                done
+                for g in "${!ENVVARS_NOME[@]}"; do
+                    [[ $je == *"\"nome\":$(js "${ENVVARS_NOME[g]}"),"* ]] && continue
+                    local def=s; env_get "${vh}ENV_$(env_id "${ENVVARS_NOME[g]}")" >/dev/null && def=$ENV_RES
+                    je+="{\"nome\":$(js "${ENVVARS_NOME[g]}"),\"valor\":$(js "${ENVVARS_VALOR[g]}"),\"origem\":$(js "$APACHE_DIR/envvars"),\"defeito\":$(js "$def"),\"chave\":$(js "${vh}ENV_$(env_id "${ENVVARS_NOME[g]}")")},"
+                done
+                # memória (pior caso: pm.max_children x memory_limit)
+                local ml=$mem_def
+                for g in "${pidx[@]}"; do [[ ${P_NAME[g]} == memory_limit ]] && ml=$(mem_mb "${P_VAL[g]}"); done
+                if (( ml < 0 )); then sem_limite=1; else total_mb=$(( total_mb + PM_MAX_CHILDREN * ml )); fi
+            fi
+            for g in "${pidx[@]}"; do
+                local acao=manter; env_get "${vh}P_$(env_id "${P_NAME[g]}")" >/dev/null && acao=$ENV_RES
+                jd+="{\"linha\":${P_LINE[g]},\"diretiva\":$(js "${P_DIR[g]}"),\"nome\":$(js "${P_NAME[g]}"),\"valor\":$(js "${P_VAL[g]}"),\"fpm\":$(js "$(linha_fpm "${P_DIR[g]}" "${P_NAME[g]}" "${P_VAL[g]}")"),\"acao\":$(js "$acao"),\"chave\":$(js "${vh}P_$(env_id "${P_NAME[g]}")")},"
+            done
+            jx="{\"site\":$(js "$site"),\"chave\":$(js "$vh"),\"ficheiro\":$(js "$alvo"),\"enabled\":$(js "$en"),\"fora_available\":$(js_bool $fora),"
+            jx+="\"aliases\":$(js "$(xargs <<<"$sas")"),\"portas\":$(js "${portas% }"),\"docroot\":$(js "$dr"),\"docroot_existe\":$(js_bool $dr_existe),"
+            jx+="\"estado\":$(js "$estado"),\"migrar\":$(js "${envmig:-$([[ $estado == mod_php ]] && echo s || echo n)}"),\"pool\":$(js "$pool"),\"socket\":$(js "$sock"),"
+            jx+="\"diretivas\":[${jd%,}],\"env\":[${je%,}],\"htaccess\":[${jh%,}]}"
+            A_VH+=("$jx")
+        done
+    done
+
+    local ram_mb=0
+    ram_mb=$(awk '/^MemTotal:/ {print int($2/1024)}' /proc/meminfo 2>/dev/null)
+    if (( total_mb > 0 && ram_mb > 0 )); then
+        if (( total_mb > ram_mb * 8 / 10 )); then
+            a_add php "" decisao "Memória dos pools" "pior caso ${total_mb} MB (pm.max_children=$PM_MAX_CHILDREN × memory_limit, somado) para ${ram_mb} MB de RAM: baixar PM_MAX_CHILDREN no env/conf"
+        else a_add php "" ok "Memória dos pools" "pior caso ${total_mb} MB para ${ram_mb} MB de RAM"; fi
+    fi
+    (( sem_limite )) && a_add php "" decisao "memory_limit -1" "há sites sem limite de memória: o pior caso dos pools não é calculável — rever pm.max_children"
+
+    # repõe os nomes usados (a análise não reserva nomes)
+    NOMES_USADOS=(); for k in "${!usados_antes[@]}"; do NOMES_USADOS[$k]=1; done
+
+    _relatorio_mostrar
+}
+
+_relatorio_mostrar() {
+    local i n_ok=0 n_auto=0 n_dec=0 n_hum=0 q
+    for q in "${A_QUEM[@]}"; do case $q in ok) ((n_ok++)) ;; auto) ((n_auto++)) ;; decisao) ((n_dec++)) ;; humano) ((n_hum++)) ;; esac; done
+    local -A rot=([ok]="OK" [auto]="Automático" [decisao]="Decisão" [humano]="HUMANO")
+
+    echo
+    info "Servidor e dependências:"
+    tbl_init "Item|Estado|Detalhe"
+    for i in "${!A_QUEM[@]}"; do [[ ${A_AREA[i]} == vhost ]] && continue; tbl_add "${A_ITEM[i]}|${rot[${A_QUEM[i]}]}|${A_DET[i]}"; done
+    tbl_show
+
+    echo
+    info "VirtualHosts ativos:"
+    tbl_init "Site|Automático|Decisão|Humano|Estado"
+    local s vistos=() a d h e
+    for i in "${!A_SITE[@]}"; do [[ ${A_AREA[i]} == vhost ]] && [[ " ${vistos[*]} " != *" ${A_SITE[i]} "* ]] && vistos+=("${A_SITE[i]}"); done
+    for s in "${vistos[@]}"; do
+        a=0; d=0; h=0; e="migrar"
+        for i in "${!A_SITE[@]}"; do
+            [[ ${A_AREA[i]} == vhost && ${A_SITE[i]} == "$s" ]] || continue
+            case ${A_QUEM[i]} in auto) ((a++)) ;; decisao) ((d++)) ;; humano) ((h++)) ;; ok) e=${A_ITEM[i],,} ;; esac
+        done
+        (( h )) && e="migrar + intervenção"
+        tbl_add "$s|$a|$d|$h|$e"
+    done
+    tbl_show
+
+    local titulo_q
+    for q in auto decisao humano; do
+        case $q in
+            auto) titulo_q="O que o script faz sozinho" ;;
+            decisao) titulo_q="O que precisa de decisão (pergunta, env ou AUTO_*)" ;;
+            humano) titulo_q="O que o script NÃO faz: intervenção humana" ;;
+        esac
+        echo
+        if [[ $q == humano ]]; then warn "$titulo_q:"; else info "$titulo_q:"; fi
+        tbl_init "Site|Item|Detalhe"
+        local tem=0 TBL_MAX=220
+        for i in "${!A_QUEM[@]}"; do [[ ${A_QUEM[i]} == "$q" ]] && { tbl_add "${A_SITE[i]:-servidor}|${A_ITEM[i]}|${A_DET[i]}"; tem=1; }; done
+        if (( tem )); then tbl_show; else echo "  (nada)"; fi
+    done
+
+    local veredicto
+    if (( n_hum )); then veredicto="Há $n_hum ponto(s) que precisam de intervenção humana antes (ou depois) da migração; o script faz $n_auto e pede decisão em $n_dec."
+    elif (( n_dec )); then veredicto="Pode migrar: o script faz $n_auto ponto(s) sozinho e há $n_dec decisão(ões) a tomar (perguntas ou env)."
+    else veredicto="Pode migrar: o script faz tudo sozinho ($n_auto ponto(s))."; fi
+    echo
+    if (( n_hum )); then warn "$veredicto"; else ok "$veredicto"; fi
+
+    # ficheiros: Markdown e JSON
+    local base_f="$SCRIPT_DIR/logs/relatorio_$TS"
+    mkdir -p "$SCRIPT_DIR/logs" 2>/dev/null
+    {
+        echo "# Análise pré-migração mod_php → php-fpm"
+        echo
+        echo "Servidor \`$(hostname)\`, $(date '+%F %T'), PHP $PHP_VER, script $VERSION."
+        echo
+        echo "**$veredicto**"
+        echo
+        echo "| Estado | N.º |"; echo "|---|---|"
+        echo "| OK | $n_ok |"; echo "| Automático | $n_auto |"; echo "| Decisão | $n_dec |"; echo "| Intervenção humana | $n_hum |"
+        for q in humano decisao auto ok; do
+            echo
+            case $q in humano) echo "## Intervenção humana" ;; decisao) echo "## Decisões" ;; auto) echo "## Automático (o script faz)" ;; ok) echo "## Em ordem" ;; esac
+            echo; echo "| Site | Item | Detalhe |"; echo "|---|---|---|"
+            for i in "${!A_QUEM[@]}"; do
+                [[ ${A_QUEM[i]} == "$q" ]] && echo "| ${A_SITE[i]:-servidor} | ${A_ITEM[i]} | ${A_DET[i]//|/\\|} |"
+            done
+        done
+    } >"$base_f.md" 2>/dev/null
+
+    local itens="" vh=""
+    for i in "${!A_QUEM[@]}"; do
+        itens+="{\"area\":$(js "${A_AREA[i]}"),\"site\":$(js "${A_SITE[i]}"),\"quem\":$(js "${A_QUEM[i]}"),\"item\":$(js "${A_ITEM[i]}"),\"detalhe\":$(js "${A_DET[i]}")},"
+    done
+    for i in "${A_VH[@]}"; do vh+="$i,"; done
+    local nus=""
+    for i in "${AV_LIST[@]}"; do [[ -z ${EN_MAP[$i]} ]] && nus+="$(js "$i"),"; done
+    ANALISE_JSON="{\"gerado\":$(js "$(date '+%F %T')"),\"servidor\":$(js "$(hostname)"),\"versao_script\":$(js "$VERSION"),"
+    ANALISE_JSON+="\"php\":{\"versao\":$(js "$PHP_VER"),\"mod_php_ativo\":$(mod_php_ativo && echo true || echo false),\"fpm_instalado\":$(fpm_instalado && echo true || echo false),"
+    ANALISE_JSON+="\"cli\":$(js "$(versao_cli)"),\"pool_dir\":$(js "$POOL_DIR"),\"servico\":$(js "$FPM_SERVICE")},"
+    ANALISE_JSON+="\"apache\":{\"sites_available\":$(js "$SITES_AVAILABLE"),\"sites_enabled\":$(js "$SITES_ENABLED")},"
+    ANALISE_JSON+="\"totais\":{\"ok\":$n_ok,\"auto\":$n_auto,\"decisao\":$n_dec,\"humano\":$n_hum},\"veredicto\":$(js "$veredicto"),"
+    ANALISE_JSON+="\"itens\":[${itens%,}],\"vhosts\":[${vh%,}],\"nao_usados\":[${nus%,}]}"
+    printf '%s\n' "$ANALISE_JSON" >"$base_f.json" 2>/dev/null
+    info "Relatório: $base_f.md (e .json)"
+    log "RELATORIO $base_f.md"
+}
+
+# JSON do resultado (portal): modo, resumo das operações e relatório da análise (se houve)
+gravar_json() {
+    [[ -n $JSON_FILE ]] || return 0
+    local i res=""
+    for i in "${!RES_FICH[@]}"; do
+        res+="{\"ficheiro\":$(js "${RES_FICH[i]}"),\"site\":$(js "${RES_SITE[i]}"),\"pool\":$(js "${RES_POOL[i]}"),\"estado\":$(js "${RES_ESTADO[i]}"),\"nota\":$(js "${RES_NOTA[i]}")},"
+    done
+    printf '{"modo":%s,"dry_run":%s,"versao_script":%s,"log":%s,"env":%s,"resumo":[%s],"relatorio":%s}\n' \
+        "$(js "$MODO")" "$( ((DRY_RUN)) && echo true || echo false)" "$(js "$VERSION")" "$(js "$LOG_FILE")" \
+        "$(js "$( [[ -f $ENV_FILE ]] && echo "$ENV_FILE")")" "${res%,}" "${ANALISE_JSON:-null}" >"$JSON_FILE"
 }
 
 # ---------------------------------------------------------- 7) desativar
@@ -1196,7 +1651,7 @@ desativar_mod_php() {
     if (( ${#semfpm[@]} )); then
         warn "VirtualHosts ativos ainda sem php-fpm: ${semfpm[*]}"
         warn "Sem mod_php, os .php destes sites seriam servidos como texto (código-fonte visível)!"
-        if [[ -e $APACHE_DIR/conf-available/php$PHP_VER-fpm.conf ]] && perguntar_sn "Ativar a conf php$PHP_VER-fpm (envia-os para o pool www por defeito)?" s; then
+        if [[ -e $APACHE_DIR/conf-available/php$PHP_VER-fpm.conf ]] && perguntar_sn "Ativar a conf php$PHP_VER-fpm (envia-os para o pool www por defeito)?" n AUTO_CONF_FALLBACK; then
             run "$A2ENCONF" "php$PHP_VER-fpm"
         elif ! perguntar_sn "Continuar mesmo assim?" n; then
             return 1
@@ -1215,7 +1670,7 @@ desativar_mod_php() {
 
     run "$A2DISMOD" "$MOD_PHP" || { err "Falhou o a2dismod $MOD_PHP"; return 1; }
     local mpm=0
-    if modulo_ativo mpm_prefork && perguntar_sn "Trocar mpm_prefork por mpm_event (recomendado com php-fpm)?" s; then
+    if modulo_ativo mpm_prefork && perguntar_sn "Trocar mpm_prefork por mpm_event (recomendado com php-fpm)?" s AUTO_MPM_EVENT; then
         run "$A2DISMOD" mpm_prefork && run "$A2ENMOD" mpm_event && mpm=1
     fi
     modulo_ativo proxy_fcgi || run "$A2ENMOD" proxy_fcgi setenvif
@@ -1225,7 +1680,7 @@ desativar_mod_php() {
         run "$A2ENMOD" "$MOD_PHP"
         return 1
     fi
-    if perguntar_sn "Fazer restart do Apache agora (necessário para a troca de módulos)?" s; then
+    if perguntar_sn "Fazer restart do Apache agora (necessário para a troca de módulos)?" s AUTO_RESTART_APACHE; then
         if (( DRY_RUN )); then info "[simulação] restart apache2"
         elif run servico restart apache2; then ok "Apache reiniciado"; else err "Falhou o restart do Apache"; fi
     fi
@@ -1294,6 +1749,7 @@ menu() {
         cabecalho
         cat <<EOF
 
+  A) Análise pré-migração: o que o script faz, o que precisa de decisão e de intervenção humana
   1) Validar virtualhosts (sites-available vs sites-enabled)
   2) Mostrar não usados e marcar como .delete
   3) Migrar mod_php → php-fpm (um a um, com confirmação)
@@ -1307,6 +1763,7 @@ EOF
         read -r -p "Opção: " op || op=0
         log "MENU opção $op"
         case $op in
+            a|A) analisar_migracao ;;
             1) validar_vhosts ;;
             2) marcar_delete ;;
             3) migrar 0 ;;
@@ -1324,20 +1781,24 @@ EOF
 
 fim() {
     (( ENV_SUJO )) && env_gravar
+    gravar_json
     if (( ${#RES_FICH[@]} > RES_IMPRESSO )); then mostrar_resumo; elif (( RES_IMPRESSO == 0 )); then info "Log: $LOG_FILE"; fi
     log "===== fim ====="
 }
 trap 'echo; warn "Interrompido"; fim; exit 130' INT
 
 detetar_php
+if (( NAO_INTERATIVO )) && [[ -z $MODO ]]; then err "--nao-interativo exige -m <modo>"; exit 1; fi
 case $MODO in
     "")        menu ;;
+    analisar)  analisar_migracao ;;
     validar)   validar_vhosts ;;
     delete)    marcar_delete ;;
     migrar)    migrar 0 ;;
     auto)      migrar 1 ;;
     ini)       comparar_ini ;;
     testar)    validar_tudo ;;
+    reload)    if validar_tudo; then recarregar "$FPM_SERVICE"; recarregar apache2; else err "Configuração com erros: reload não feito"; false; fi ;;
     desativar) desativar_mod_php ;;
     *) err "Modo desconhecido: $MODO"; uso; exit 1 ;;
 esac

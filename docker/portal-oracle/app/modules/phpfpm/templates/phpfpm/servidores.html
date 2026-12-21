@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "phpfpm/_macros.html" import totais, estado_cmd with context %}
+{% block title %}Migração PHP-FPM{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "phpfpm/_tabs.html" %}
+{% if not script.existe %}<p class="tag bad">Falta o script agente-cliente/migrate-php-fpm.sh no portal.</p>{% endif %}
+{% if not servidores %}
+<p class="muted">Nenhum cliente com Apache. O agente cliente {{ versao_min }}+ indica se o servidor tem Apache;
+  os clientes com agentes antigos aparecem em baixo (pode analisá-los depois de atualizar o agente em Clientes → Agentes).</p>
+{% else %}
+<table class="table jx">
+  <thead><tr><th>Servidor</th><th>PHP</th><th>mod_php / php-fpm</th><th>Análise</th><th>Veredicto</th><th>Env</th><th>Última operação</th><th>Agente</th></tr></thead>
+  <tbody>{% for s in servidores %}{% set rel = s.rel %}
+  <tr onclick="location='{{ url_for('phpfpm.servidor', cid=s.c.id) }}'">
+    <td><b>{{ s.c.nome }}</b><br><small class="muted" translate="no">{{ s.c.endereco }}</small></td>
+    <td translate="no">{{ rel.php.versao if rel and rel.php else (s.pf.php|join(', ') if s.pf.php else '—') }}</td>
+    <td>{% if rel and rel.php %}
+      <span class="tag {{ 'warn' if rel.php.mod_php_ativo else 'ok' }}">mod_php {{ 'ativo' if rel.php.mod_php_ativo else 'inativo' }}</span>
+      <span class="tag {{ 'ok' if rel.php.fpm_instalado else 'bad' }}">php-fpm {{ 'instalado' if rel.php.fpm_instalado else 'em falta' }}</span>
+      {% else %}<span class="muted">—</span>{% endif %}</td>
+    <td>{{ totais(rel) }}{% if rel %}<br><small class="muted">{{ rel.gerado }}</small>{% endif %}</td>
+    <td><small>{{ rel.veredicto if rel else '' }}</small></td>
+    <td>{{ '✓' if s.env else '—' }}</td>
+    <td>{% if s.ult %}{{ estado_cmd(s.ult) }} <small>{{ acoes.get(s.ult.acao, (s.ult.acao,))[0] }} · {{ s.ult.criado }}</small>{% else %}<span class="muted">—</span>{% endif %}</td>
+    <td><small translate="no">{{ s.c.versao or '—' }}</small>{% if not s.agente_ok %} <span class="tag bad">precisa da {{ versao_min }}</span>
+      {% elif not s.pf.gerir %} <span class="tag warn" title="sudo agente-portal configurar --gerir-phpfpm">só leitura</span>{% endif %}</td>
+  </tr>{% endfor %}</tbody>
+</table>
+{% endif %}
+{% if candidatos %}
+<details class="card full" style="margin-top:18px"><summary><h2>Outros clientes ({{ candidatos|length }})</h2></summary>
+  <p class="hint">Sem informação de Apache (agente anterior à {{ versao_min }} ou sem /etc/apache2). Abrir para analisar mesmo assim.</p>
+  <ul>{% for c in candidatos %}<li><a href="{{ url_for('phpfpm.servidor', cid=c.id) }}">{{ c.nome }}</a> <small class="muted">{{ c.versao or 'sem versão' }}</small></li>{% endfor %}</ul>
+</details>{% endif %}
+<p class="hint">Script distribuído pelo portal: migrate-php-fpm.sh {{ script.versao }}{% if script.sha256 %} (SHA-256 {{ script.sha256[:12] }}…){% endif %}.</p>
+</div>
+{% endblock %}

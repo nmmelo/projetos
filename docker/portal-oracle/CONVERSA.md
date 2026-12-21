@@ -1113,3 +1113,25 @@ Os limiares iniciais vêm do DL 177/2026 e devem ser confirmados no Diário da R
 | Centro de custos | Nova subaba **Contratos → Custos**: custo por ano de todos os processos, sem e com IVA, diferença e variação face ao ano anterior, por centro de custo (campo novo no contrato), por unidade e por contrato; % de aumento estimado (padrão 3 %, alterável) |
 | Histórico de custo e estimativa | Na ficha do contrato e na página da renovação: custo por ano, diferença, variação, variação média e estimativa do ano seguinte com a % escrita (cálculo imediato) |
 
+---
+
+## 114. Módulo Migração PHP-FPM
+
+**Pergunta:**
+> Este script (migrate-php-fpm) pode ser feito através do portal oracle, onde temos outro módulo migrate mod_php to
+> php-fpm, com as mesmas funcionalidades que o script tem, mas tudo feito via portal através do agente do portal, onde
+> depois podemos ver as dependências e tudo.
+
+**Resposta:** novo módulo **Migração PHP-FPM** (`app/phpfpm.py`, `app/modules/phpfpm/`), desligado por omissão, e o
+agente cliente **1.10.0** com o comando `phpfpm`.
+
+| Pedido | Implementação |
+|---|---|
+| Mesmas funcionalidades do script | O agente corre o próprio `migrate-php-fpm.sh` (cópia em `agente-cliente/`) sem perguntas (`-y`): analisar, simular, validar, migrar, reload, php.ini/extensões, marcar não usados e desativar o mod_php |
+| Via portal, pelo agente | Pedido ao agente (Clientes → pedidos), que descarrega o script e o env (`POST /clientes/agente/api/phpfpm/<id>`, com SHA-256), envia o output em direto e o resultado em JSON |
+| Ver as dependências e tudo | Servidor → Resumo: dependências (php-fpm da mesma versão do PHP, pacote nos repositórios, módulos, MPM, php.ini, extensões, Oracle/envvars…) e as listas automático / decisão / intervenção humana; VirtualHosts com as diretivas |
+| Decisões | Aba Decisões (por vhost e predefinições) e aba Ficheiro env (texto) — é o env que o agente usa |
+| Segurança | Ler/analisar/simular sempre; alterar só com `--gerir-phpfpm` no agente e a permissão `phpfpm.migrar` |
+
+Outros: o portal aceita até 200 linhas de output por envio do agente (antes 50; o agente envia lotes de 50).
+

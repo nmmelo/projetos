@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% from "phpfpm/_macros.html" import quem_tag, estado_cmd, totais, botoes with context %}
+{% block title %}Migração PHP-FPM · {{ c.nome }}{% endblock %}
+{% block content %}
+<div class="ct">
+{% include "phpfpm/_tabs.html" %}
+<div class="head">
+  <div class="job-titulo"><a class="btn voltar" href="{{ url_for('phpfpm.index') }}">← Servidores</a>
+    <h2>{{ c.nome }} <small class="muted" translate="no">{{ c.endereco }}</small></h2></div>
+  {% if ult %}<div><small class="muted">Última operação:</small> <a href="{{ url_for('phpfpm.execucao', cmd_id=ult.id) }}">#{{ ult.id }}
+    {{ acoes.get(ult.acao, (ult.acao,))[0] }}</a> {{ estado_cmd(ult) }}</div>{% endif %}
+</div>
+{% if not agente_ok %}<p class="tag bad">O agente deste cliente ({{ c.versao or 'sem versão' }}) não faz a migração PHP-FPM: precisa da {{ versao_min }}+ (Clientes → Agentes → Atualizar).</p>
+{% elif not pf.gerir %}<p class="hint">⚠ Este agente só permite <b>analisar, simular e validar</b>. Para migrar pelo portal, no servidor:
+  <code>sudo agente-portal configurar --gerir-phpfpm</code></p>{% endif %}
+{{ botoes(c, acoes, pf, agente_ok) }}
+
+<nav class="tabs pf-sub">
+  {% for k, r in [('resumo', 'Resumo'), ('vhosts', 'VirtualHosts'), ('decisoes', 'Decisões'), ('env', 'Ficheiro env'), ('execucoes', 'Execuções')] %}
+  <a href="{{ url_for('phpfpm.servidor', cid=c.id, aba=k) }}" class="{{ 'on' if aba == k }}">{{ r }}</a>{% endfor %}
+</nav>
+
+{% if aba == 'resumo' %}
+  {% if not rel %}
+  <p class="muted">Ainda sem análise. <b>Analisar</b> corre a análise pré-migração no servidor (não altera nada) e mostra aqui as dependências,
+    o que o script faz sozinho, o que precisa de decisão e o que precisa de intervenção humana.</p>
+  {% else %}
+  <div class="eq-kpis">
+    <div class="eq-kpi info"><b>{{ rel.totais.auto }}</b><span>O script faz sozinho</span></div>
+    <div class="eq-kpi warn"><b>{{ rel.totais.decisao }}</b><span>Precisa de decisão</span></div>
+    <div class="eq-kpi {{ 'bad' if rel.totais.humano else '' }}"><b>{{ rel.totais.humano }}</b><span>Intervenção humana</span></div>
+    <div class="eq-kpi"><b>{{ rel.vhosts|length }}</b><span>VirtualHosts ativos</span></div>
+  </div>
+  <p class="{{ 'tag bad' if rel.totais.humano else 'tag ok' }} pf-veredicto">{{ rel.veredicto }}</p>
+  <p class="hint">Análise de {{ rel.gerado }} (servidor {{ rel.servidor }}, script {{ rel.versao_script }}, PHP {{ rel.php.versao }}).
+    <a href="{{ url_for('phpfpm.relatorio_json', cid=c.id) }}">⇩ JSON</a></p>
+
+  {% for q, titulo, hint in [('humano', 'O que o script NÃO faz: intervenção humana', 'Resolver no servidor (ou no código do site) antes ou depois da migração.'),
+                             ('decisao', 'O que precisa de decisão', 'Decide-se em Decisões (env) ou nas perguntas AUTO_*; sem decisão, o script usa os valores por defeito.'),
+                             ('auto', 'O que o script faz sozinho', '')] %}
+  {% if grp[q] %}
+  <section class="card full pf-sec pf-{{ q }}"><h2>{{ titulo }} <small class="muted">{{ grp[q]|length }}</small></h2>
+    {% if hint %}<p class="hint">{{ hint }}</p>{% endif %}
+    <table class="table"><thead><tr><th>Onde</th><th>Item</th><th>Detalhe</th></tr></thead><tbody>
+    {% for i in grp[q] %}<tr><td translate="no">{{ i.site or 'servidor' }}</td><td><b>{{ i.item }}</b></td><td class="pf-det">{{ i.detalhe }}</td></tr>{% endfor %}
+    </tbody></table></section>{% endif %}{% endfor %}
+
+  <section class="card full pf-sec"><h2>Servidor e dependências</h2>
+    <table class="table"><thead><tr><th>Item</th><th>Estado</th><th>Detalhe</th></tr></thead><tbody>
+    {% for i in grp.servidor %}<tr><td><b>{{ i.item }}</b></td><td>{{ quem_tag(i.quem) }}</td><td class="pf-det">{{ i.detalhe }}</td></tr>{% endfor %}
+    </tbody></table></section>
+  {% endif %}
+
+{% elif aba == 'vhosts' %}
+  {% if not rel %}<p class="muted">Sem análise: use <b>Analisar</b>.</p>{% else %}
+  <table class="table"><thead><tr><th>Site</th><th>Ficheiro</th><th>DocumentRoot</th><th>Portas</th><th>Estado</th><th>Pool</th><th>Itens</th></tr></thead><tbody>
+  {% for v in rel.vhosts %}{% set its = grp.por_site.get(v.site, []) %}
+  <tr><td><b translate="no">{{ v.site }}</b>{% if v.aliases %}<br><small class="muted" translate="no">{{ v.aliases }}</small>{% endif %}</td>
+    <td><small translate="no">{{ v.ficheiro }}</small>{% if v.fora_available %} <span class="tag warn">fora do sites-available</span>{% endif %}</td>
+    <td><small translate="no">{{ v.docroot or '—' }}</small>{% if v.docroot and not v.docroot_existe %} <span class="tag bad">não existe</span>{% endif %}</td>
+    <td>{{ v.portas }}</td><td>{{ v.estado }}</td><td translate="no">{{ v.pool or '—' }}</td>
+    <td>{% for q in ('auto', 'decisao', 'humano') %}{% set n = its|selectattr('quem', 'equalto', q)|list|length %}{% if n %}{{ quem_tag(q) }}×{{ n }} {% endif %}{% endfor %}</td></tr>
+  {% if v.diretivas or its %}<tr class="pf-sub-linha"><td colspan="7">
+    {% if v.diretivas %}<table class="table pf-mini"><thead><tr><th>Linha</th><th>Apache (mod_php)</th><th>php-fpm (pool)</th><th>Decisão</th></tr></thead><tbody>
+      {% for d in v.diretivas %}<tr><td>{{ d.linha }}</td><td><code>{{ d.diretiva }} {{ d.nome }} {{ d.valor }}</code></td><td><code>{{ d.fpm }}</code></td><td>{{ d.acao }}</td></tr>{% endfor %}
+    </tbody></table>{% endif %}
+    {% for i in its if i.quem != 'ok' %}<div class="pf-item">{{ quem_tag(i.quem) }} <b>{{ i.item }}</b> — {{ i.detalhe }}</div>{% endfor %}
+  </td></tr>{% endif %}
+  {% endfor %}</tbody></table>
+  {% if rel.nao_usados %}<p class="hint">No sites-available sem estar ativos: {{ rel.nao_usados|join(', ') }} (ação <b>Marcar não usados</b> com AUTO_MARCAR_DELETE=s).</p>{% endif %}
+  {% endif %}
+
+{% elif aba == 'decisoes' %}
+  {% if not rel %}<p class="muted">Sem análise: use <b>Analisar</b> (ou <b>Simular</b>) para listar os virtualhosts e as diretivas.</p>{% else %}
+  <p class="hint">As decisões ficam no <b>ficheiro env</b> deste servidor, que o agente usa em Simular e Migrar (modo AUTO, sem perguntas).
+    Depois de guardar, use <b>Simular</b> para ver o resultado antes de <b>Migrar</b>.{% if env._atualizado %} Env de {{ env._atualizado }}{% if env.por %} por {{ env.por }}{% endif %}.{% endif %}</p>
+  <form method="post" action="{{ url_for('phpfpm.decisoes', cid=c.id) }}" class="pf-dec">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    {% set ro = not user.can('phpfpm.migrar') %}
+    {% for v in dec.vhosts %}
+    <section class="card full pf-sec">
+      <h2 translate="no">{{ v.site }} <small class="muted">{{ v.ficheiro }}</small></h2>
+      <div class="pf-linha">
+        <label class="inline"><input type="checkbox" name="{{ v.chave }}MIGRAR" value="s" {{ 'checked' if v.migrar_sel == 's' }} {{ 'disabled' if ro }}> Migrar este virtualhost</label>
+        <label>Nome do pool <input name="{{ v.chave }}POOL" value="{{ v.pool_sel }}" placeholder="{{ v.pool or 'automático' }}" pattern="[A-Za-z0-9._-]+" translate="no" {{ 'disabled' if ro }}>
+          <span class="hint">ficheiro pool.d/&lt;nome&gt;.conf, socket e error_log; vazio = proposto pelo script</span></label>
+        {% if v.htaccess %}<label class="inline"><input type="checkbox" name="{{ v.chave }}HTACCESS" value="s" {{ 'checked' if v.ht_sel == 's' }} {{ 'disabled' if ro }}>
+          Converter {{ v.htaccess|length }} .htaccess para .user.ini</label>{% endif %}
+      </div>
+      {% if v.dirs %}<table class="table pf-mini"><thead><tr><th>Linha</th><th>Apache</th><th>php-fpm</th><th>Ação</th><th>Novo valor</th></tr></thead><tbody>
+      {% for d in v.dirs %}<tr><td>{{ d.linha }}</td><td><code>{{ d.diretiva }} {{ d.nome }} {{ d.valor }}</code></td><td><code>{{ d.fpm }}</code></td>
+        <td><select name="{{ d.chave }}" {{ 'disabled' if ro }}>{% for k, r in [('manter', 'Manter igual'), ('valor', 'Outro valor'), ('remover', 'Não passar para o pool')] + ([('padrao', 'Usar o include_path padrão')] if d.nome == 'include_path' else []) %}
+          <option value="{{ k }}" {{ 'selected' if d.acao_sel == k }}>{{ r }}</option>{% endfor %}</select></td>
+        <td><input name="{{ d.chave }}__valor" value="{{ d.novo }}" placeholder="{{ d.valor }}" translate="no" {{ 'disabled' if ro }}></td></tr>{% endfor %}
+      </tbody></table>{% endif %}
+      {% if v.envs %}<p class="pf-envs"><b>Variáveis de ambiente (env[...] no pool):</b>
+        {% for e in v.envs %}<label class="inline" title="{{ e.origem }}"><input type="checkbox" name="{{ e.chave }}" value="s" {{ 'checked' if e.sel == 's' }} {{ 'disabled' if ro }}>
+          <code>{{ e.nome }}</code> <small class="muted">{{ e.valor[:60] }}</small></label>{% endfor %}</p>{% endif %}
+    </section>{% endfor %}
+
+    <details class="card full pf-sec"><summary><h2>Predefinições do pool</h2></summary>
+      <div class="pf-grid">{% for x in dec.globais %}
+        <label>{{ x.rotulo }} <small class="muted" translate="no">{{ x.chave }}</small>
+          {% if x.tipo == 'sn01' %}<select name="{{ x.chave }}" {{ 'disabled' if ro }}><option value="1" {{ 'selected' if x.valor == '1' }}>Sim</option><option value="0" {{ 'selected' if x.valor == '0' }}>Não</option></select>
+          {% else %}<input name="{{ x.chave }}" value="{{ x.valor }}" placeholder="{{ x.defeito }}" translate="no" {{ 'disabled' if ro }}>{% endif %}</label>{% endfor %}
+      </div></details>
+    <details class="card full pf-sec"><summary><h2>Respostas às perguntas gerais (AUTO_*)</h2></summary>
+      <div class="pf-grid">{% for x in dec.autos %}
+        <label class="inline"><input type="checkbox" name="{{ x.chave }}" value="s" {{ 'checked' if x.valor == 's' }} {{ 'disabled' if ro }}> {{ x.rotulo }} <small class="muted" translate="no">{{ x.chave }}</small></label>{% endfor %}
+      </div></details>
+    {% if not ro %}<div class="buttons"><button class="btn primary">Guardar decisões no env</button></div>{% endif %}
+  </form>
+  {% endif %}
+
+{% elif aba == 'env' %}
+  <p class="hint">Ficheiro <code>migrate-php-fpm.env</code> deste servidor: o agente recebe-o em cada operação. Formato <code>CHAVE="valor"</code>;
+    por virtualhost <code>VH_&lt;servername&gt;__MIGRAR / POOL / P_&lt;parâmetro&gt; / ENV_&lt;variável&gt; / HTACCESS</code>.
+    {% if env._atualizado %}Gravado em {{ env._atualizado }}{% if env.por %} por {{ env.por }}{% endif %}.{% else %}<b>Não existe</b>: o script usa os valores por defeito.{% endif %}</p>
+  <form method="post" action="{{ url_for('phpfpm.env', cid=c.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <textarea name="texto" rows="24" class="mono pf-env" spellcheck="false" translate="no" {{ 'readonly' if not user.can('phpfpm.migrar') }}>{{ env.texto }}</textarea>
+    <div class="buttons">
+      {% if user.can('phpfpm.migrar') %}<button class="btn primary" name="op" value="guardar">Guardar</button>
+      <button class="btn" name="op" value="novo" onclick="return confirm('Criar um env novo só com as predefinições (perde as decisões por virtualhost)?')">Criar novo</button>
+      <button class="btn danger" name="op" value="apagar" onclick="return confirm('Apagar o ficheiro env deste servidor?')">Apagar</button>{% endif %}
+      {% if env.texto %}<a class="btn" href="{{ url_for('phpfpm.env_txt', cid=c.id) }}">⇩ Descarregar</a>{% endif %}
+    </div>
+  </form>
+
+{% elif aba == 'execucoes' %}
+  {% include "phpfpm/_lista_cmds.html" %}
+{% endif %}
+</div>
+<style>
+.pf-acoes { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px; } .pf-acoes form { display: inline; }
+.pf-sub { margin-top: 6px; } .pf-sec { margin-bottom: 14px; } .pf-sec h2 { font-size: 16px; }
+.pf-det { overflow-wrap: anywhere; font-size: 13px; } .pf-veredicto { display: inline-block; padding: 6px 12px; font-size: 13px; }
+.pf-mini { margin: 6px 0; font-size: 12px; } .pf-mini code, .pf-det code { overflow-wrap: anywhere; }
+.pf-item { font-size: 12px; margin: 3px 0; } tr.pf-sub-linha td { background: var(--bg, transparent); }
+.pf-linha { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: end; margin-bottom: 8px; }
+.pf-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px 18px; margin-top: 10px; }
+.pf-envs label { margin-right: 14px; } .pf-env { width: 100%; font: 12px/1.45 var(--mono); }
+</style>
+{% endblock %}
