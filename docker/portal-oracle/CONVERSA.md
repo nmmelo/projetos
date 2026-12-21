@@ -1157,3 +1157,10 @@ Outros: o portal aceita até 200 linhas de output por envio do agente (antes 50;
 
 A base legal do ajuste direto técnico deve ser confirmada pelo jurista (o n.º 5 do art. 24.º exige que não haja alternativa razoável).
 
+
+## 116. Contratos: Definições em subabas
+
+**Pergunta:**
+> podes nos contratos, definições, colocar cada um numa subaba, Regras de negócio (parâmetros), Procedimentos e Alertas.
+
+**Resposta:** Contratos → Definições passa a ter as subabas **Regras de negócio (parâmetros)** · **Procedimentos** · **Alertas** · Fluxos de renovação · Organização (`?aba=parametros|procedimentos|alertas`); ao guardar volta à mesma subaba. Os marcos dos avisos (180, 90, 60, 30 dias antes do fim da validade) ficam na subaba Alertas.

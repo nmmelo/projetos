@@ -11,7 +11,9 @@
 </nav>
 {% if request.endpoint in ('contratos.definicoes', 'contratos.fluxos', 'contratos.fluxo', 'contratos.organizacao') %}
 <nav class="subtabs">
-  <a href="{{ url_for('contratos.definicoes') }}" class="{{ 'on' if request.endpoint == 'contratos.definicoes' }}">Regras de negócio e alertas</a>
+  {% set aba_def = request.args.get('aba') or 'parametros' %}
+  {% for a, r in [('parametros', 'Regras de negócio (parâmetros)'), ('procedimentos', 'Procedimentos'), ('alertas', 'Alertas')] %}
+  <a href="{{ url_for('contratos.definicoes', aba=a) }}" class="{{ 'on' if request.endpoint == 'contratos.definicoes' and aba_def == a }}">{{ r }}</a>{% endfor %}
   <a href="{{ url_for('contratos.fluxos') }}" class="{{ 'on' if request.endpoint in ('contratos.fluxos', 'contratos.fluxo') }}">Fluxos de renovação</a>
   <a href="{{ url_for('contratos.organizacao') }}" class="{{ 'on' if request.endpoint == 'contratos.organizacao' }}">Organização</a>
 </nav>

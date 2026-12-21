@@ -4,6 +4,7 @@
 {% block content %}
 <div class="ct">
 {% include "contratos/_tabs.html" %}
+{% if aba == 'parametros' %}
 <section class="card ct-full" id="parametros">
   <h2>Regras de negócio (parâmetros)</h2>
   <p class="hint">Limiares e valores usados nas sugestões de procedimento, no IVA e nas condições dos fluxos (pela <b>chave</b>). Quando a lei muda (ex. parecer prévio da ARTE de 20 000 € para 75 000 €), altere aqui o valor, a base legal e a data de início: a alteração fica no histórico e as renovações em curso são reavaliadas na próxima gravação (os passos já feitos não mudam).</p>
@@ -34,6 +35,7 @@
       <td><small>{{ h.base_legal or '' }}</small></td><td>{{ data(h.vigente_desde) if h.vigente_desde else '—' }}</td><td><small>{{ h.por }}</small></td></tr>{% endfor %}</tbody></table></details>
 </section>
 
+{% elif aba == 'procedimentos' %}
 <section class="card ct-full" id="procedimentos">
   <h2>Procedimentos</h2>
   <p class="hint">A sugestão pelo valor escolhe, pela ordem, o primeiro procedimento com "sugerir" cujo limite (parâmetro) admite o valor sem IVA; sem limite = qualquer valor. Nas empreitadas usam-se <code>limiar_ad_empreitada</code> e <code>limiar_cp_empreitada</code>. "Convidados" é o mínimo de entidades a convidar.</p>
@@ -64,6 +66,7 @@
     </tbody></table>
 </section>
 
+{% else %}
 <section class="card" id="alertas">
   <h2>Alertas</h2>
   {% if not smtp %}<div class="flash warn">O envio de email está desligado (módulo SMTP inativo ou envio desligado): só as notificações no portal.</div>{% endif %}
@@ -85,5 +88,6 @@
     {% if user.can_config %}· <a href="{{ url_for('portal.cfg_tarefa', tid='contratos.alertas') }}">Agendamento</a>{% endif %}.
     Também gera o evento "Contrato a expirar, expirado ou passo atrasado" para as regras de SMTP → Regras / Notificações.</p>
 </section>
+{% endif %}
 </div>
 {% endblock %}

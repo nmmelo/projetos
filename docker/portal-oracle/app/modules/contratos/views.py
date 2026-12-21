@@ -387,9 +387,10 @@ def definicoes():
             flash("Guardado.", "ok")
         except (ct.ErroContratos, ValueError) as exc:
             flash(str(exc), "error")
-        return redirect(url_for("contratos.definicoes", _anchor=ancora))
+        return redirect(url_for("contratos.definicoes", aba=ancora))
     from ... import agendamento, equipa
-    return render_template("contratos/definicoes.html", parametros=ct.parametros(), hist=ct.historico_parametros(),
+    aba = request.args.get("aba") if request.args.get("aba") in ("parametros", "procedimentos", "alertas") else "parametros"
+    return render_template("contratos/definicoes.html", aba=aba, parametros=ct.parametros(), hist=ct.historico_parametros(),
                            procedimentos=ct.procedimentos(), alertas=ct.config_alertas(), smtp=equipa.smtp_ativo(),
                            agenda=agendamento.obter("contratos.alertas"))
 
