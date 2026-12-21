@@ -13,8 +13,11 @@
     {% for k, v in ESTADOS.items() %}<option value="{{ k }}" {{ 'selected' if f.estado == k }}>{{ v }}</option>{% endfor %}</select>
   <select name="procedimento" aria-label="Procedimento"><option value="">Todos os procedimentos</option>
     {% for p in procedimentos %}<option value="{{ p.chave }}" {{ 'selected' if f.procedimento == p.chave }}>{{ p.nome }}</option>{% endfor %}</select>
+  {% if f.atrasados %}<input type="hidden" name="atrasados" value="1">{% endif %}
   <button class="btn">Filtrar</button>
 </form>
+{% if f.atrasados %}<div class="flash warn">A mostrar só as renovações com <b>passos atrasados</b> (prazo ultrapassado): {{ rs|length }}.
+  <a href="{{ url_for('contratos.renovacoes', u=f.unidade) }}">Ver todas</a></div>{% endif %}
 {% if not rs %}<p class="muted">Sem renovações com estes filtros. As renovações criam-se na página de cada contrato.</p>{% else %}
 <table class="table eq-tab">
   <thead><tr><th>Contrato</th><th>Ano</th><th>Período</th><th>NPD</th><th>Procedimento</th><th class="num">Sem IVA</th><th class="num">Com IVA</th><th>Estado</th><th>Progresso</th><th>Passo atual</th></tr></thead>
@@ -24,7 +27,8 @@
     <td>{{ r.ano }}</td><td><small>{{ data(r.data_inicio) }} a {{ data(r.data_fim) }}</small></td><td translate="no">{{ r.npd or '—' }}</td>
     <td><small>{{ r.procedimento_txt }}</small></td><td class="num">{{ r.valor_sem_iva|eur }}</td><td class="num">{{ r.valor_com_iva|eur }}</td>
     <td>{{ estado(r.estado) }}</td><td>{{ barra(r.progresso, r.estado == 'concluida') }}</td>
-    <td><small>{{ r.passo_atual or '—' }}{% if r.passo_prazo %}<br><span class="{{ 'c-bad' if r.atrasado else 'muted' }}">prazo {{ data(r.passo_prazo) }}</span>{% endif %}</small></td></tr>{% endfor %}
+    <td><small>{{ r.passo_atual or '—' }}{% if r.passo_prazo %}<br><span class="{{ 'c-bad' if r.atrasado else 'muted' }}">prazo {{ data(r.passo_prazo) }}</span>{% endif %}
+      {% if r.atrasados %}<br><span class="c-bad">⚠ atrasado: {{ r.atrasados|join(', ') }}</span>{% endif %}</small></td></tr>{% endfor %}
   </tbody>
   <tfoot><tr><th colspan="5">{{ rs|length }} renovação(ões)</th><th class="num">{{ (rs|rejectattr('estado', 'eq', 'cancelada')|map(attribute='valor_sem_iva')|select|sum)|eur }}</th>
     <th class="num">{{ (rs|rejectattr('estado', 'eq', 'cancelada')|map(attribute='valor_com_iva')|select|sum)|eur }}</th><th colspan="3"></th></tr></tfoot>

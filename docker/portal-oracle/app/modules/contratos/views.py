@@ -57,7 +57,14 @@ def lista():
          "q": (request.args.get("q") or "").strip()}
     if f["estado"] == "todos":
         f["estado"] = None
-    return render_template("contratos/lista.html", cs=ct.contratos(g.user, f), f=f, u=f["unidade"],
+    cs = ct.contratos(g.user, f)
+    f["aviso"] = request.args.get("aviso") == "expirar"
+    if f["aviso"]:                                   # Home -> "A expirar / expirados"
+        av = {a["contrato"]["id"]: a for a in ct.avisos(cs) if a["tipo"] in ("a_expirar", "expirado")}
+        cs = sorted((c for c in cs if c["id"] in av), key=lambda c: c["dias"] if c["dias"] is not None else 9999)
+        for c in cs:
+            c["aviso_txt"] = av[c["id"]]["texto"]
+    return render_template("contratos/lista.html", cs=cs, f=f, u=f["unidade"],
                            empresas=ct.entidades(), **_comum())
 
 
@@ -138,7 +145,11 @@ def renovacoes():
          "estado": request.args.get("estado") or None, "procedimento": request.args.get("procedimento") or None}
     if f["ano"] == "todos":
         f["ano"] = None
-    return render_template("contratos/renovacoes.html", rs=ct.renovacoes(g.user, f), f=f, u=f["unidade"],
+    rs = ct.renovacoes(g.user, f)
+    f["atrasados"] = request.args.get("atrasados") == "1"
+    if f["atrasados"]:                               # Home -> "Passos atrasados"
+        rs = [r for r in rs if r["atrasados"]]
+    return render_template("contratos/renovacoes.html", rs=rs, f=f, u=f["unidade"],
                            procedimentos=ct.procedimentos(), ESTADOS=ct.ESTADOS_RENOV, ano_atual=dt.date.today().year,
                            **_comum())
 

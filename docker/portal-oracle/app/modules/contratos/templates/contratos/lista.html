@@ -12,8 +12,11 @@
     {% for e in empresas %}<option value="{{ e.id }}" {{ 'selected' if f.empresa == e.id }}>{{ e.nome }}</option>{% endfor %}</select>
   <select name="estado" aria-label="Estado"><option value="ativo" {{ 'selected' if f.estado == 'ativo' }}>Ativos</option>
     <option value="terminado" {{ 'selected' if f.estado == 'terminado' }}>Terminados</option><option value="todos" {{ 'selected' if not f.estado }}>Todos</option></select>
+  {% if f.aviso %}<input type="hidden" name="aviso" value="expirar">{% endif %}
   <button class="btn">Filtrar</button>
 </form>
+{% if f.aviso %}<div class="flash warn">A mostrar só os contratos <b>a expirar ou expirados</b> (dentro dos prazos de aviso, sem renovação seguinte concluída): {{ cs|length }}.
+  <a href="{{ url_for('contratos.lista', u=f.unidade) }}">Ver todos</a></div>{% endif %}
 {% if not cs %}<p class="muted">Sem contratos{% if pode_gerir %} — <a href="{{ url_for('contratos.contrato_form') }}">criar o primeiro</a>{% endif %}.</p>{% else %}
 <table class="table eq-tab">
   <thead><tr><th>Contrato</th><th>Empresa / parceiro</th><th>Unidade</th><th>Validade</th><th>Âmbito</th><th>Responsável · gestor</th><th>Renovação em curso</th><th>Fim da validade</th></tr></thead>
@@ -26,7 +29,7 @@
     <td><small>{{ c.ambito_txt }}</small></td>
     <td><small>{{ c.responsavel_nome or '—' }}<br>{{ c.gestor_nome or '—' }}</small></td>
     <td>{% if c.em_curso %}{{ c.em_curso.ano }} {{ estado(c.em_curso.estado) }}{% else %}<span class="muted">—</span>{% endif %}</td>
-    <td>{{ dias(c.dias, c.fim) }}</td></tr>{% endfor %}
+    <td>{{ dias(c.dias, c.fim) }}{% if c.aviso_txt %}<br><small class="c-bad">{{ c.aviso_txt }}</small>{% endif %}</td></tr>{% endfor %}
   </tbody></table>
 <p class="hint">{{ cs|length }} contrato(s).</p>{% endif %}
 </div>

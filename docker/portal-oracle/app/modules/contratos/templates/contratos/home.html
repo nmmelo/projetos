@@ -15,8 +15,8 @@
   <a class="eq-kpi" href="{{ url_for('contratos.renovacoes', u=u, ano=d.ano, estado='por_iniciar') }}"><b>{{ d.kpi.por_iniciar }}</b><span>Renovações {{ d.ano }} por iniciar</span></a>
   <a class="eq-kpi info" href="{{ url_for('contratos.renovacoes', u=u, ano=d.ano, estado='em_curso') }}"><b>{{ d.kpi.em_curso }}</b><span>Iniciadas (em curso)</span></a>
   <a class="eq-kpi ok" href="{{ url_for('contratos.renovacoes', u=u, ano=d.ano, estado='concluida') }}"><b>{{ d.kpi.concluidas }}</b><span>Concluídas</span></a>
-  <a class="eq-kpi bad" href="#avisos"><b>{{ d.kpi.a_expirar }}</b><span>A expirar / expirados</span></a>
-  <a class="eq-kpi warn" href="#avisos"><b>{{ d.kpi.atrasados }}</b><span>Passos atrasados</span></a>
+  <a class="eq-kpi bad" href="{{ url_for('contratos.lista', u=u, aviso='expirar') }}"><b>{{ d.kpi.a_expirar }}</b><span>A expirar / expirados</span></a>
+  <a class="eq-kpi warn" href="{{ url_for('contratos.renovacoes', u=u, ano='todos', atrasados=1) }}"><b>{{ d.kpi.atrasados }}</b><span>Passos atrasados</span></a>
   <div class="eq-kpi"><b class="ct-valor">{{ d.kpi.valor|eur(0) }}</b><span>Valor {{ d.ano }} sem IVA · {{ d.kpi.valor_iva|eur(0) }} com IVA</span></div>
 </div>
 

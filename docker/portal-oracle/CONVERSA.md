@@ -1164,3 +1164,10 @@ A base legal do ajuste direto técnico deve ser confirmada pelo jurista (o n.º 
 > podes nos contratos, definições, colocar cada um numa subaba, Regras de negócio (parâmetros), Procedimentos e Alertas.
 
 **Resposta:** Contratos → Definições passa a ter as subabas **Regras de negócio (parâmetros)** · **Procedimentos** · **Alertas** · Fluxos de renovação · Organização (`?aba=parametros|procedimentos|alertas`); ao guardar volta à mesma subaba. Os marcos dos avisos (180, 90, 60, 30 dias antes do fim da validade) ficam na subaba Alertas.
+
+## 117. Contratos: contadores da Home abrem listas filtradas
+
+**Pergunta:**
+> quando tem nos contraos a expirar, eu clico e o url muda para contratos/home#avisos, mas não aparece nada
+
+**Resposta:** Na Home do Contratos, o contador **A expirar / expirados** abre a lista de contratos filtrada (`/contratos/contratos?aviso=expirar`), ordenada pelos dias que faltam e com o aviso em cada linha; **Passos atrasados** abre as renovações de todos os anos só com passos fora de prazo (`?ano=todos&atrasados=1`), indicando o passo atrasado. Uma faixa no topo indica o filtro, com ligação "Ver todos". A Home passa a contar sempre os passos atrasados, mesmo com o email desses avisos desligado em Definições → Alertas.

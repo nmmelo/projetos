@@ -1218,6 +1218,8 @@ def renovacoes(user, filtros: dict | None = None) -> list[dict]:
                  progresso=round(100 * feitos / len(aplic)) if aplic else 0, n_passos=len(aplic), n_feitos=feitos,
                  passo_atual=atual["nome"] if atual else None, passo_prazo=atual["prazo"] if atual else None,
                  atrasado=bool(atual and atual["prazo"] and atual["prazo"] < h),
+                 atrasados=[p["nome"] for p in aplic if p["estado"] in ("pendente", "em_curso") and p["prazo"] and p["prazo"] < h]
+                 if r["estado"] in ("por_iniciar", "em_curso") else [],
                  prazos=[{"nome": p["nome"], "prazo": p["prazo"], "estado": p["estado"]} for p in aplic if p["prazo"]],
                  procedimento_txt=nome_procedimento(r["procedimento"]))
         out.append(r)
@@ -1422,7 +1424,7 @@ def dados_dashboard(user, unidade: int | None = None, ano: int | None = None) ->
     cs = contratos(user, {"unidade": unidade})
     rs = renovacoes(user, {"unidade": unidade, "ano": ano})
     rs_ano = [r for r in rs if r["ano"] == ano and r["estado"] != "cancelada"]
-    av = avisos(cs)
+    av = avisos(cs, {**config_alertas(), "atrasados": True})    # na Home mostram-se sempre (a opcao e para o envio)
     por_proc, por_unid = {}, {}
     for r in rs_ano:
         k = r["procedimento_txt"] if r["procedimento"] else "—"
