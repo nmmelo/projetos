@@ -28,7 +28,7 @@
     {% for a in d.avisos[:40] %}
       <li><a href="{{ url_for('contratos.renovacao', rid=a.renovacao.id) if a.renovacao and a.renovacao.id else url_for('contratos.contrato', cid=a.contrato.id) }}">
         <span class="eq-l1"><span class="ct-nivel {{ a.nivel }}">{{ '⛔' if a.nivel == 'erro' else ('⚠' if a.nivel == 'aviso' else 'ℹ') }}</span><b>{{ a.contrato.titulo }}</b></span>
-        <span class="eq-l2"><span>{{ a.texto }}</span><span class="eq-esp"></span><span class="muted">{{ a.contrato.empresa or '' }}{% if a.contrato.responsavel_nome %} · {{ a.contrato.responsavel_nome }}{% endif %}</span></span></a></li>
+        <span class="eq-l2"><span>{{ a.texto }}</span><span class="eq-esp"></span><span class="muted">{{ a.contrato.entidade or '' }}{% if a.contrato.responsavel_nome %} · {{ a.contrato.responsavel_nome }}{% endif %}</span></span></a></li>
     {% endfor %}
     </ul>
   </section>

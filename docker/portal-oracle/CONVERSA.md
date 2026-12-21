@@ -1171,3 +1171,10 @@ A base legal do ajuste direto técnico deve ser confirmada pelo jurista (o n.º 
 > quando tem nos contraos a expirar, eu clico e o url muda para contratos/home#avisos, mas não aparece nada
 
 **Resposta:** Na Home do Contratos, o contador **A expirar / expirados** abre a lista de contratos filtrada (`/contratos/contratos?aviso=expirar`), ordenada pelos dias que faltam e com o aviso em cada linha; **Passos atrasados** abre as renovações de todos os anos só com passos fora de prazo (`?ano=todos&atrasados=1`), indicando o passo atrasado. Uma faixa no topo indica o filtro, com ligação "Ver todos". A Home passa a contar sempre os passos atrasados, mesmo com o email desses avisos desligado em Definições → Alertas.
+
+## 118. Contratos: mostrar o parceiro quando o contrato não tem empresa
+
+**Pergunta:**
+> nos avisos apenas mostra a empresa e reponsavel, contudo se o contrato for pelo parceiro não parece, deve verificar, se o campo empresa tiver sem nada ou sem referencia devia mostrar o parceiro.
+
+**Resposta:** Quando o contrato não tem empresa (campo vazio ou empresa que já não existe), os avisos da Home, o email dos alertas, a lista de renovações, o calendário e os custos mostram o parceiro, com a indicação "(parceiro)". Nas renovações vale o parceiro da própria renovação, se tiver um; senão, o do contrato.

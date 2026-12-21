@@ -676,6 +676,11 @@ def pode_editar(user, c: dict | None) -> bool:
 
 
 # ============================================================================ entidades (empresas e parceiros)
+def _entidade_txt(empresa: str | None, parceiro: str | None) -> str | None:
+    """Nome a mostrar nas listas e avisos: a empresa; sem empresa, o parceiro."""
+    return empresa or (f"{parceiro} (parceiro)" if parceiro else None)
+
+
 def entidades(tipo: str | None = None) -> list[dict]:
     with store.tx() as t:
         es = t.all("SELECT * FROM ct_entidades ORDER BY nome")
@@ -776,6 +781,7 @@ def _enriquecer_contratos(cs: list[dict]) -> list[dict]:
     for c in cs:
         c["empresa"] = (es.get(c["empresa_id"]) or {}).get("nome")
         c["parceiro"] = (es.get(c["parceiro_id"]) or {}).get("nome")
+        c["entidade"] = _entidade_txt(c["empresa"], c["parceiro"])
         c["unidade"] = (us.get(c["unidade_id"]) or {}).get("caminho")
         c["responsavel_nome"] = nome_pessoa(c["responsavel"], ps)
         c["gestor_nome"] = nome_pessoa(c["gestor"], ps)
@@ -1213,7 +1219,8 @@ def renovacoes(user, filtros: dict | None = None) -> list[dict]:
         aplic = [p for p in por_r.get(r["id"], []) if p["aplicavel"] and p["estado"] != "dispensado"]
         feitos = sum(1 for p in aplic if p["estado"] == "feito")
         atual = next((p for p in aplic if p["estado"] != "feito"), None)
-        r.update(contrato=c["titulo"], empresa=c["empresa"], unidade=c["unidade"], responsavel_nome=c["responsavel_nome"],
+        rp = (entidade(r["parceiro_id"]) or {}).get("nome") if r.get("parceiro_id") and not c["empresa"] else None
+        r.update(contrato=c["titulo"], empresa=_entidade_txt(c["empresa"], rp or c["parceiro"]), unidade=c["unidade"], responsavel_nome=c["responsavel_nome"],
                  gestor_nome=c["gestor_nome"], ambito=c["ambito"], cor=None,
                  progresso=round(100 * feitos / len(aplic)) if aplic else 0, n_passos=len(aplic), n_feitos=feitos,
                  passo_atual=atual["nome"] if atual else None, passo_prazo=atual["prazo"] if atual else None,
@@ -1325,7 +1332,7 @@ def custos(user, ano: int, unidade: int | None = None, centro: str | None = None
         sem, com = (atual or {}).get("sem"), (atual or {}).get("com")
         base = sem if sem else (ant or {}).get("sem")
         fator = ((atual or ant)["com"] / (atual or ant)["sem"]) if (atual or ant)["sem"] else 1.0
-        linhas.append({"id": c["id"], "titulo": c["titulo"], "empresa": c["empresa"], "unidade": c["unidade"],
+        linhas.append({"id": c["id"], "titulo": c["titulo"], "empresa": c["entidade"], "unidade": c["unidade"],
                        "centro": c.get("centro_custo"), "sem": sem, "com": com,
                        "ant_sem": (ant or {}).get("sem"), "ant_com": (ant or {}).get("com"),
                        "dif": round(sem - ant["sem"], 2) if sem is not None and ant else None,
@@ -1467,7 +1474,7 @@ def calendario(user, ano: int, unidade: int | None = None) -> dict:
                            "fim": min(r["data_fim"], fim_a), "inicio_real": r["data_inicio"], "fim_real": r["data_fim"],
                            "estado": r["estado"], "valor": r["valor_sem_iva"], "npd": r["npd"]})
         if barras or c["estado"] == "ativo":
-            linhas.append({"id": c["id"], "titulo": c["titulo"], "empresa": c["empresa"], "unidade": c["unidade"],
+            linhas.append({"id": c["id"], "titulo": c["titulo"], "empresa": c["entidade"], "unidade": c["unidade"],
                            "barras": barras, "fim": c["fim"], "dias": c["dias"]})
     ids = [b["id"] for x in linhas for b in x["barras"]]
     marcos = []
@@ -1552,7 +1559,7 @@ def verificar_alertas(par: dict | None = None) -> tuple[str, str]:
         link = f"/contratos/renovacoes/{r['id']}" if r and r.get("id") else f"/contratos/contratos/{c['id']}"
         titulo = f"Contrato \"{c['titulo']}\": {a['texto']}"
         texto = "\n".join(x for x in (
-            f"Contrato: {c['titulo']}", f"Empresa: {c['empresa'] or '—'}", f"Unidade: {c['unidade'] or '—'}",
+            f"Contrato: {c['titulo']}", f"Empresa: {c['entidade'] or '—'}", f"Unidade: {c['unidade'] or '—'}",
             f"Responsável: {c['responsavel_nome'] or '—'} · Gestor do contrato: {c['gestor_nome'] or '—'}",
             f"Fim da validade: {a.get('fim') or '—'}", a["texto"]) if x)
         users, extra = _destinatarios(c, cfg)
