@@ -7,15 +7,16 @@
   <a href="{{ url_for('clientes.painel') }}">Clientes</a>.</p>
   <a class="btn primary" href="{{ url_for('clientes.gerir_cliente') }}">+ Novo cliente</a></div>
 <div class="table-wrap"><table class="small-tab">
-  <thead><tr><th></th><th>Nome</th><th>IP / DNS</th><th>Tipo</th><th>Linux</th><th>Utilizador SSH</th><th>Id</th><th>Último contacto</th><th></th></tr></thead>
+  <thead><tr><th></th><th>Nome</th><th>IP / DNS</th><th>Ambiente</th><th>Tipo</th><th>Linux</th><th>Utilizador SSH</th><th>Id</th><th>Último contacto</th><th></th></tr></thead>
   <tbody>{% for c in clientes %}<tr>
     <td>{{ bola(c) }}</td><td><a href="{{ url_for('clientes.gerir_cliente', cid=c.id) }}"><b translate="no">{{ c.nome }}</b></a></td>
     <td translate="no">{{ c.endereco }}{% if c.ssh_porta and c.ssh_porta != 22 %}:{{ c.ssh_porta }}{% endif %}</td>
+    <td><span class="amb amb-{{ c.ambiente }}">{{ ambientes[c.ambiente] }}</span></td>
     <td>{{ 'VM' if c.vm else 'Físico' }}</td><td>{{ familias.get(c.familia, c.familia) }}</td>
     <td translate="no">{{ c.ssh_utilizador or '—' }}</td><td><code translate="no">{{ c.codigo }}</code></td>
     <td>{{ c.ultimo_contacto or '—' }}{% if c.intervalo %}<br><small class="muted">intervalo {{ c.intervalo }} s</small>{% endif %}</td>
     <td><a class="btn small" href="{{ url_for('clientes.gerir_cliente', cid=c.id) }}">✎ Editar</a></td></tr>
-  {% else %}<tr><td colspan="9" class="muted">Ainda não há clientes.</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<tr><td colspan="10" class="muted">Ainda não há clientes.</td></tr>{% endfor %}</tbody></table></div>
 
 <div class="smtp-grid" style="margin-top:16px">
 <section class="card">

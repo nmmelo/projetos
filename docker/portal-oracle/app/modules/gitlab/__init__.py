@@ -9,6 +9,7 @@ bp = Blueprint("gitlab", __name__, url_prefix="/gitlab", template_folder="templa
 
 MODULO = modulos.registar(modulos.Modulo(
     chave="gitlab",
+    grupo="infraestrutura",
     nome="GitLab",
     descricao="Repositórios Git (GitLab) com Ansible, clonados no servidor do portal: playbooks, roles, inventários "
               "e vault, editor de YAML/Jinja, publicar (commit + push) com comentário, pull quando a origem tem "

@@ -14,6 +14,7 @@ def _resumo(par):
 
 MODULO = modulos.registar(modulos.Modulo(
     chave="equipa",
+    grupo="gestao",
     nome="Tarefas",
     descricao="Tarefas de equipa: equipas com utilizadores locais ou do AD, tarefas com responsável, participantes "
               "(ou a equipa inteira), tarefa relacionada, prioridade, workflow, % feito, prazo, meta e fases; dashboard "

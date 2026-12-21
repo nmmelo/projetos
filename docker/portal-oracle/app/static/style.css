@@ -50,6 +50,16 @@ code { font-family: var(--mono); font-size: 12px; background: var(--chip); paddi
 .top nav { display: flex; gap: 4px; flex: 1; }
 .top nav a { color: var(--top-muted); text-decoration: none; padding: 6px 12px; border-radius: 6px; }
 .top nav a:hover, .top nav a.on { background: var(--top-hover); color: var(--top-ink); }
+.nav-grupo { display: flex; }
+.nav-g-btn { font: inherit; color: var(--top-muted); background: none; border: 0; cursor: pointer; padding: 6px 12px; border-radius: 6px;
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.nav-g-btn:hover, .nav-g-btn.on, .nav-g-btn[aria-expanded="true"] { background: var(--top-hover); color: var(--top-ink); }
+.nav-g-seta { font-size: 10px; opacity: .8; transition: transform .15s; }
+.nav-g-btn[aria-expanded="true"] .nav-g-seta { transform: rotate(180deg); }
+/* fixed: o nav tem overflow-x (ecras estreitos) e cortaria um menu absoluto; a posicao vem do botao (JS) */
+.nav-g-menu { position: fixed; z-index: 60; min-width: 200px; padding: 6px; border-radius: 8px; background: var(--top-bg);
+  border: 1px solid var(--top-hover); box-shadow: 0 10px 28px rgba(0, 0, 0, .28); display: flex; flex-direction: column; gap: 2px; }
+.top nav .nav-g-menu a { display: block; padding: 7px 12px; }
 .who { display: flex; gap: 14px; align-items: center; }
 .who a { display: flex; align-items: center; gap: 8px; color: var(--top-ink); text-decoration: none; padding: 4px 10px 4px 4px; border-radius: 18px; }
 .who a:hover, .who a.on { background: var(--top-hover); }
@@ -1469,6 +1479,8 @@ a.eq-kpi:hover { background: var(--hover); }
 @media (max-width: 1360px) { .top nav a { padding: 6px 6px; font-size: 13px; } }
 .top nav { min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .top nav a { white-space: nowrap; }
+@media (max-width: 1560px) { .nav-g-btn { padding: 6px 8px; font-size: 13.5px; } }
+@media (max-width: 1360px) { .nav-g-btn { padding: 6px 6px; font-size: 13px; } }
 .cert-ep-form .buttons .primary { white-space: nowrap; }
 .cert-grupo td { background: var(--th-bg); padding-top: 10px !important; padding-bottom: 6px !important; border-top: 2px solid var(--line); }
 .cert-grupo a { margin-left: 8px; }
@@ -1745,3 +1757,10 @@ button.lv-chip { cursor: pointer; }
 .ct section.ct-full { overflow-x: auto; }
 .ct-params input { min-width: 0; width: 100%; }
 .ct td.num, .ct th.num { white-space: nowrap; }
+
+/* Clientes: ambiente (producao / laboratorio) */
+.amb { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 10px; vertical-align: middle;
+  background: var(--ok-bg); border: 1px solid var(--ok-line); color: var(--ink); }
+.amb.amb-laboratorio { background: var(--warn-bg); border-color: var(--warn-line); }
+tr.amb-cab th { text-align: left; background: var(--chip); padding: 6px 10px; font-weight: 600; font-size: 13px; text-transform: none; letter-spacing: 0; }
+tr.amb-cab .amb { text-transform: none; }

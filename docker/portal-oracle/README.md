@@ -488,6 +488,20 @@ O estado fica na tabela `settings` (`module.<chave>` = `1`/`0`), por isso entra 
 
 ---
 
+### Menu principal: Infraestrutura e Gestão
+
+Os módulos do menu principal estão organizados em menus (o campo `grupo` do `Modulo`, com os nomes em `GRUPOS`, `app/modulos.py`):
+
+| Menu | Módulos |
+|---|---|
+| **Infraestrutura** | Oracle, Clientes, GitLab, Certificados, Migração PHP-FPM |
+| **Gestão** | Tarefas, Contratos, Licenças |
+| (sem grupo) | Sistema, Segurança, Firewall (o servidor do portal) |
+
+O menu abre com um clique (ou ↓ no teclado; ↑/↓ entre as opções, Esc fecha) e fica marcado quando a página atual é de um dos seus módulos. Só mostra os módulos ativos a que o utilizador tem acesso; um menu com um só módulo visível mostra esse módulo diretamente. Para pôr um módulo num menu basta `grupo="gestao"` (ou `"infraestrutura"`) no `Modulo`; um novo menu acrescenta-se em `GRUPOS`.
+
+![Menu Gestão](docs/menu-grupos.png)
+
 > Os módulos **SMTP** e **Autenticação**, quando ativos, aparecem como abas de **Configuração** (com as suas sub-abas) e não no menu principal. Quem só tem acesso a um deles (sem `config.portal`) vê o menu Configuração apenas com essa aba.
 
 ## Módulo Segurança (auditoria, acesso por IP, dois fatores, registo)
@@ -561,11 +575,13 @@ Servidores com o **agente do portal** instalado, como um agente Zabbix: o agente
 
 | Onde | Conteúdo |
 |---|---|
-| Configuração → Clientes | Lista e **Novo cliente**: nome, IP ou DNS, descrição, VM ou físico, Linux (Debian/Ubuntu ou Red Hat/Rocky/Alma/Oracle Linux), utilizador e porta SSH. Por cliente: id, token (mostrar / gerar novo), comandos de instalação por distribuição, download do `setup.sh` e do agente, **Testar** (DNS, porta SSH, SSH com a chave do portal, último contacto) e **Esquecer a chave do servidor**. Definições: endereço do portal visto pelos clientes, utilizador SSH por omissão (ex. o do Ansible), certificado autoassinado. Chave SSH pública do portal |
-| Clientes → Clientes | Estado de cada cliente (verde = sincronizou dentro do intervalo, laranja = atrasado, vermelho = sem contacto há mais de 10 intervalos, cinza = nunca), sistema, CPU, memória, disco mais cheio, último contacto, intervalo e eventos das últimas 24 h. Detalhe por cliente: agente, sistema, recursos (discos), regras e eventos |
+| Configuração → Clientes | Lista e **Novo cliente**: nome, IP ou DNS, descrição, **ambiente** (produção ou laboratório), VM ou físico, Linux (Debian/Ubuntu ou Red Hat/Rocky/Alma/Oracle Linux), utilizador e porta SSH. Por cliente: id, token (mostrar / gerar novo), comandos de instalação por distribuição, download do `setup.sh` e do agente, **Testar** (DNS, porta SSH, SSH com a chave do portal, último contacto) e **Esquecer a chave do servidor**. Definições: endereço do portal visto pelos clientes, utilizador SSH por omissão (ex. o do Ansible), certificado autoassinado. Chave SSH pública do portal |
+| Clientes → Clientes | Servidores separados por **ambiente** (Produção / Laboratório, com filtro e contagem de cada um). Estado de cada cliente (verde = sincronizou dentro do intervalo, laranja = atrasado, vermelho = sem contacto há mais de 10 intervalos, cinza = nunca), sistema, CPU, memória, disco mais cheio, último contacto, intervalo e eventos das últimas 24 h. Detalhe por cliente: agente, sistema, recursos (discos), regras e eventos |
 | Clientes → Alarmes | Limiares sobre as métricas do agente: **disco** (% usado, por pontos de montagem, aceita `*`, ex. `/u02*`), **CPU**, **memória**, **carga** (por CPU) e **sem contacto** (minutos). Ciclos seguidos antes de disparar, severidade (aviso/crítico), cliente (ou todos) e **canais próprios**: notificação no portal (administradores ou quem tem acesso ao módulo) e/ou email (destinatários por omissão do SMTP e outros). Opcionalmente avisa quando volta ao normal. Lista dos alarmes disparados agora |
 | Clientes → Regras de notificação | Regras com **id gerado** (ex. `R3F09A1C2`), nome, descrição, cliente (ou todos), log opcional (o agente envia a última linha quando muda) e padrões de erro/aviso (regex). Exemplos de uso por regra |
 | Clientes → Eventos | Notificações recebidas, com filtros por cliente, regra, estado e texto |
+
+![Clientes por ambiente](docs/clientes-ambientes.png)
 
 **Instalar no cliente** (comandos prontos na página do cliente, com o id e o token):
 
@@ -986,7 +1002,7 @@ Módulo **Contratos** (desligado por omissão: Configuração → Módulos). Ges
 
 | Conceito | O que tem |
 |---|---|
-| Contrato | Criado **uma vez**: título, descrição, objeto (serviços, bens, empreitada), **empresa** (quem vende / fabrica) e **parceiro** opcional, validade (1 ano, 3 anos ou outra, em meses), datas de referência **sem ano** (ex. 1/1 a 31/12), pagamento (anual, pago no 1.º ano, plurianual), âmbito (nacional, europeu, extracomunitário: estes dois sem IVA), unidade, **responsável** (trata do processo, pede cotações) e **gestor do contrato** (assina), fluxo e procedimento habituais. |
+| Contrato | Criado **uma vez**: título, descrição, objeto (serviços, bens, bens e serviços, **renovação de suporte (apenas)**, empreitada), **empresa** (quem vende / fabrica) e **parceiro** opcional, validade (1 ano, 3 anos ou outra, em meses), datas de referência **sem ano** (ex. 1/1 a 31/12), pagamento (anual, pago no 1.º ano, plurianual), âmbito (nacional, europeu, extracomunitário: estes dois sem IVA), unidade, **responsável** (trata do processo, pede cotações) e **gestor do contrato** (assina), fluxo e procedimento habituais. |
 | Renovação | Uma por período (ano): datas calculadas pelas de referência e pela validade, **NPD** (criado todos os anos, registado no passo FPP), parceiro desta renovação, valor sem IVA e **valor com IVA calculado** (taxa e arredondamento nos parâmetros; é uma sugestão, pode ser corrigido), encargos por ano (plurianual), procedimento (**sugerido pelo valor**) e os passos do fluxo. Avisa do art. 113.º (adjudicações por ajuste direto / consulta prévia à mesma empresa no ano e nos 2 anteriores). |
 | Empresa / parceiro | Nome, NIF, **código SIG**, telefone, email, morada, site e os responsáveis / contactos (nome, função, telefone, email). |
 | Organização | Organigrama: Direção → Repartição → Secção (ou outra), cada uma com uma equipa do módulo Tarefas e/ou utilizadores do portal ou do AD. Quem está numa unidade vê os contratos dela e das que dependem dela (ex. quem está na RTI vê os da SABDSA). |
@@ -1000,7 +1016,7 @@ Módulo **Contratos** (desligado por omissão: Configuração → Módulos). Ges
 | Custos (centro de custos) | Custo de todos os processos (renovações não canceladas) por ano, **sem e com IVA**: contadores (ano, ano anterior, **diferença** em € e %, estimativa do ano seguinte), barras por ano com a variação, totais por **centro de custo** (campo opcional no contrato) e por unidade, e a tabela por contrato (ano, ano anterior, diferença, variação, variação média do contrato, estimativa). Filtros: ano, unidade, centro de custo e **% de aumento estimado** (o valor por omissão, 3 %, muda-se nesta página com `contratos.admin`). Plurianual: cada ano conta os seus encargos; sem encargos, todo o valor fica no ano da renovação. |
 | Empresas e parceiros | Lista e ficha com os contratos de cada uma. |
 | Legislação | Novidades (registadas à mão ou lidas das **fontes vigiadas**: feeds RSS/Atom filtrados por palavras-chave, ou páginas que avisam quando mudam) e os links (CCP, Diário da República, Portal BASE, ARTE, eAvalia…). |
-| Definições | **Regras de negócio**: parâmetros com chave, valor, base legal, data de início de vigência e **histórico** (ex. parecer prévio da ARTE a partir de 75 000 €, antes 20 000 €; jurista a partir de 130 000 €; ajuste direto abaixo de 75 000 € e consulta prévia abaixo de 130 000 € desde o DL 177/2026). **Procedimentos** (limite = parâmetro, mínimo de convidados, se entra na sugestão). **Alertas**. **Fluxos de renovação** (editor em diagrama). **Organização**. |
+| Definições | **Regras de negócio**: parâmetros com chave, valor, base legal, data de início de vigência e **histórico** (ex. parecer prévio da ARTE a partir de 75 000 €, antes 20 000 €; jurista a partir de 130 000 €; ajuste direto abaixo de 75 000 € e consulta prévia abaixo de 130 000 € desde o DL 177/2026). **Procedimentos** (limite = parâmetro, mínimo de convidados, se entra na sugestão; inclui o **ajuste direto por competência técnica / software proprietário**, art. 24.º, n.º 1, al. e), ii) e iii) do CCP, independente do valor e fora da sugestão e do aviso do art. 113.º, com o passo "Fundamentação da exclusividade" no fluxo "Aquisição TIC"). **Alertas**. **Fluxos de renovação** (editor em diagrama). **Organização**. |
 
 **Fluxos (editor em diagrama).** Cada fluxo é uma sequência de passos; um passo pode ter uma **condição** (◆) com regras sobre o valor sem IVA, a duração, o procedimento, o âmbito, o objeto, o pagamento ou o parceiro, comparadas com um valor ou com um **parâmetro** (ex. `valor_sem_iva ≥ limiar_arte`), todas (e) ou qualquer (ou). No diagrama: clicar num passo para o editar, arrastar para mudar a ordem, ＋ entre passos para inserir, biblioteca de passos do CCP (cotação, parecer da ARTE, jurista, FPP/NPD, início de procedimento, Consulta AQ, convites, adjudicação, habilitação, contrato escrito, Portal BASE, visto do Tribunal de Contas, fatura) e **Testar** com um caso (valor, procedimento…) que mostra os passos que se aplicam. Vêm dois fluxos: "Aquisição TIC (CCP completo)" e "Simples (pelo valor)"; pode criar fluxos específicos para um contrato. Quando os valores de uma renovação mudam, os passos ainda pendentes são reavaliados (os feitos e os alterados à mão mantêm-se).
 

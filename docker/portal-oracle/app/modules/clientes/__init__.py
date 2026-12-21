@@ -23,6 +23,7 @@ def _faltas(par):
 
 MODULO = modulos.registar(modulos.Modulo(
     chave="clientes",
+    grupo="infraestrutura",
     nome="Clientes",
     descricao="Servidores com o agente do portal instalado (como um agente Zabbix): estado (SO, CPU, memória, "
               "discos), último contacto, regras de notificação com id (scripts rman, shrink, ...) e eventos.",

@@ -17,6 +17,7 @@ import subprocess
 
 from . import crypto, eventos, settings, store
 
+AMBIENTES = {"producao": "Produção", "laboratorio": "Laboratório"}
 FAMILIAS = {"debian": "Debian / Ubuntu", "redhat": "Red Hat / Rocky / Alma / Oracle Linux"}
 ESTADOS_EV = {"ok": "OK", "aviso": "Aviso", "erro": "Erro", "info": "Informação"}
 SITUACAO = {"ok": "sucesso", "aviso": "aviso", "erro": "erro", "info": "info"}
@@ -77,6 +78,7 @@ def _cliente(row: dict | None) -> dict | None:
     except ValueError:
         c["info"] = {}
     c["contacto"] = contacto(c)
+    c["ambiente"] = c.get("ambiente") if c.get("ambiente") in AMBIENTES else "producao"
     return c
 
 
@@ -136,7 +138,8 @@ def guardar(d: dict, utilizador: str, cid=None) -> int:
     dados = {"nome": nome, "endereco": end, "descricao": (d.get("descricao") or "").strip()[:500],
              "vm": 1 if d.get("vm") in ("1", "on", 1, True) else 0, "familia": fam,
              "ssh_utilizador": util, "ssh_porta": porta,
-             "zabbix_host": (d.get("zabbix_host") or "").strip()[:128], "dias_logs_agendados": dias}
+             "zabbix_host": (d.get("zabbix_host") or "").strip()[:128], "dias_logs_agendados": dias,
+             "ambiente": d.get("ambiente") if d.get("ambiente") in AMBIENTES else "producao"}
     with store.tx() as t:
         outro = t.one("SELECT id FROM clientes WHERE nome = ?", (nome,))
         if outro and str(outro["id"]) != str(cid or ""):

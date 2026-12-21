@@ -63,6 +63,7 @@
     {chave: 'arte', nome: 'Parecer prévio da ARTE (eAvalia)', prazo_dias: 30, cond: {modo: 'todas', regras: [{campo: 'valor_sem_iva', op: '>=', valor: '', param: 'limiar_arte'}]}},
     {chave: 'jurista', nome: 'Parecer jurídico', prazo_dias: 15, cond: {modo: 'todas', regras: [{campo: 'valor_sem_iva', op: '>=', valor: '', param: 'limiar_jurista'}]}},
     {chave: 'fpp', nome: 'FPP — gerar o NPD', prazo_dias: 10, npd: true},
+    {chave: 'exclusividade', nome: 'Fundamentação da exclusividade (competência técnica)', prazo_dias: 10, base_legal: 'CCP, art. 24.º, n.º 1, al. e), ii) e iii), e n.º 5', cond: {modo: 'todas', regras: [{campo: 'procedimento', op: '==', valor: 'ad_tecnico', param: ''}]}},
     {chave: 'inicio', nome: 'Início de procedimento', prazo_dias: 10, base_legal: 'CCP, arts. 36.º a 38.º'},
     {chave: 'consulta_aq', nome: 'Consulta ao abrigo do acordo-quadro', base_legal: 'CCP, art. 259.º', cond: {modo: 'todas', regras: [{campo: 'procedimento', op: '==', valor: 'acordo_quadro', param: ''}]}},
     {chave: 'convites', nome: 'Convites (mínimo de entidades)', base_legal: 'CCP, art. 114.º', cond: {modo: 'todas', regras: [{campo: 'procedimento', op: 'em', valor: 'consulta_previa', param: ''}]}},

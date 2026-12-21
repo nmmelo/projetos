@@ -15,6 +15,7 @@ def _validade(par):
 
 MODULO = modulos.registar(modulos.Modulo(
     chave="licencas",
+    grupo="gestao",
     nome="Licenças",
     descricao="Licenças de software: nome, descrição, fabricante, tipo (perpétua, subscrição, suporte…), métrica e "
               "quantidade, datas de validade da licença e do suporte, servidores (hostname e quantidade em cada um, "

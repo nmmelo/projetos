@@ -9,6 +9,7 @@ bp = Blueprint("phpfpm", __name__, url_prefix="/phpfpm", template_folder="templa
 
 MODULO = modulos.registar(modulos.Modulo(
     chave="phpfpm",
+    grupo="infraestrutura",
     nome="Migração PHP-FPM",
     descricao="Migração do Apache dos clientes de mod_php para php-fpm, pelo agente cliente: análise pré-migração "
               "(dependências, o que é automático, o que precisa de decisão e de intervenção humana), simulação, "

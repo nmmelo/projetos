@@ -19,6 +19,7 @@ def _legislacao(par):
 
 MODULO = modulos.registar(modulos.Modulo(
     chave="contratos",
+    grupo="gestao",
     nome="Contratos",
     descricao="Gestão de contratos e renovações (anuais, 3 anos, pagos no 1.º ano ou plurianuais): empresas e parceiros, "
               "valores com IVA automático, NPD, procedimento sugerido pelo valor (CCP), fluxos de renovação configuráveis "

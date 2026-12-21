@@ -13,6 +13,7 @@ def _verificar(par):
 
 MODULO = modulos.registar(modulos.Modulo(
     chave="certificados",
+    grupo="infraestrutura",
     nome="Certificados",
     descricao="Certificados SSL/TLS: guardar a chave privada (cifrada), o certificado, a subCA e a CA; exportar em PEM "
               "completo (chave + certificado + subCA + CA) para Apache/nginx, CRT + KEY, PFX/P12, CER e P7B; validade com "

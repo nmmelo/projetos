@@ -1135,3 +1135,25 @@ agente cliente **1.10.0** com o comando `phpfpm`.
 
 Outros: o portal aceita até 200 linhas de output por envio do agente (antes 50; o agente envia lotes de 50).
 
+## 115. Menus Infraestrutura e Gestão, clientes de produção e de laboratório, suporte e ajuste direto técnico
+
+**Pergunta:**
+> Aqui os módulos licenças e contratos e tarefas podiam ficar num menu de gestão, para começar a organizar os módulos e
+> as funcionalidades, como podemos ter o gitlab, clientes, oracle, podemos colocar no menu infraestrutura, onde podemos
+> ter isso tudo. Podemos no módulo clientes ter os servidores de lab e de produção, para melhor organização. Nos
+> contratos, também podemos no campo objeto, aquisição de bens, mas também podemos ter renovação de suporte apenas. No
+> ajuste direto, podemos ter por competência técnica, porque o software é proprietário daquela empresa.
+
+**Resposta:**
+
+| Pedido | Implementação |
+|---|---|
+| Menu Gestão | **Gestão** → Tarefas, Contratos, Licenças |
+| Menu Infraestrutura | **Infraestrutura** → Oracle, Clientes, GitLab, Certificados, Migração PHP-FPM. Sistema, Segurança e Firewall (o servidor do portal) continuam no menu principal |
+| Como funciona | Campo `grupo` no `Modulo` e `GRUPOS` em `app/modulos.py`; `modulos.menu_agrupado()`; menu com clique/teclado, posição fixa (o menu principal tem deslocamento horizontal em ecrãs estreitos); só módulos ativos e com acesso; um grupo com um só módulo mostra o módulo diretamente |
+| Clientes de laboratório e de produção | Coluna `clientes.ambiente` (`producao` / `laboratorio`; os existentes ficam em produção). Escolhe-se em Configuração → Clientes → ✎ Editar; o painel Clientes separa as duas secções, com filtro por ambiente; a etiqueta aparece também na lista de Configuração → Clientes e na página do cliente |
+| Objeto: renovação de suporte | Novo objeto "Renovação de suporte (apenas)" (usa os limiares de bens e serviços) |
+| Ajuste direto por competência técnica | Novo procedimento `ad_tecnico` "Ajuste direto — competência técnica / software proprietário" (CCP, art. 24.º, n.º 1, al. e), ii) e iii): motivos técnicos / direitos exclusivos), sem limite de valor e fora da sugestão pelo valor e do aviso do art. 113.º. Passo novo "Fundamentação da exclusividade" no fluxo padrão (só quando o procedimento é este), também na biblioteca do editor. Nas instalações existentes, o procedimento e o passo são acrescentados uma vez (setting `contratos_ad_tecnico`) |
+
+A base legal do ajuste direto técnico deve ser confirmada pelo jurista (o n.º 5 do art. 24.º exige que não haja alternativa razoável).
+

@@ -6,7 +6,8 @@
 {% include "clientes/_tabs.html" %}
 {% set i = c.info %}
 {% macro quando(x) %}{% if x %}<small class="muted">recebido {{ x.atualizado }}</small>{% else %}<small class="muted">ainda sem dados do agente</small>{% endif %}{% endmacro %}
-<div class="modulo-head"><h2 translate="no" data-ref="nome">{{ bola(c) }} {{ c.nome }} <small class="muted">{{ c.endereco }}</small></h2>
+<div class="modulo-head"><h2 translate="no" data-ref="nome">{{ bola(c) }} {{ c.nome }} <small class="muted">{{ c.endereco }}</small>
+  <span class="amb amb-{{ c.ambiente }}" translate="yes">{{ 'Laboratório' if c.ambiente == 'laboratorio' else 'Produção' }}</span></h2>
   {% if user.can('clientes.gerir') %}<a class="btn small" href="{{ url_for('clientes.gerir_cliente', cid=c.id) }}">✎ Editar / instalar / testar</a>{% endif %}</div>
 {% if c.descricao %}<p class="muted">{{ c.descricao }}</p>{% endif %}
 <div class="dash-bar">

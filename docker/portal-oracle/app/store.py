@@ -935,6 +935,7 @@ class Store:
         self._add_column("cliente_agendados", "log_portal", "VARCHAR(500)")   # log indicado no portal (substitui o detetado)
         self._add_column("clientes", "dias_logs_agendados", "INTEGER")       # vazio = Configuracao -> Clientes
         self._add_column("cliente_agendados", "sistema", "INTEGER")          # rotina do sistema (run-parts, /usr/...)
+        self._add_column("clientes", "ambiente", "VARCHAR(12)")              # producao | laboratorio (vazio = producao)
 
     def _alargar(self, table: str, col: str, ddl: str) -> None:
         """Aumenta o tamanho de uma coluna VARCHAR (no SQLite o tamanho nao conta)."""

@@ -23,8 +23,17 @@
   {% set ep = request.endpoint or '' %}
   <nav>
     <a href="{{ url_for('portal.home') }}" class="{{ 'on' if ep == 'portal.home' }}">Home</a>
-    {% for m in modulos_menu %}
+    {% for it in menu_itens %}
+    {% if it.modulo %}{% set m = it.modulo %}
     <a href="{{ url_for(m.chave ~ '.index') }}" class="{{ 'on' if ep.startswith(m.chave ~ '.') and not ep.startswith('clientes.gerir') }}">{{ m.nome }}</a>
+    {% else %}{% set g_on = it.modulos|selectattr('chave', 'in', [ep.split('.')[0]])|list and not ep.startswith('clientes.gerir') %}
+    <div class="nav-grupo" data-grupo="{{ it.grupo }}">
+      <button type="button" class="nav-g-btn {{ 'on' if g_on }}" aria-haspopup="true" aria-expanded="false">{{ it.nome }}<span class="nav-g-seta" aria-hidden="true">▾</span></button>
+      <div class="nav-g-menu" role="menu" hidden>
+        {% for m in it.modulos %}<a role="menuitem" href="{{ url_for(m.chave ~ '.index') }}" class="{{ 'on' if ep.startswith(m.chave ~ '.') and not ep.startswith('clientes.gerir') }}">{{ m.nome }}</a>{% endfor %}
+      </div>
+    </div>
+    {% endif %}
     {% endfor %}
     {% set cfg_mods = modulos_config|map(attribute='chave')|list %}
     {% if user.can_config or cfg_mods %}
@@ -120,6 +129,31 @@ document.querySelectorAll('[data-lingua]').forEach(b => b.onclick = async () => 
   document.getElementById('bellclr').onclick = async e => { e.stopPropagation();
     if (!confirm((window.t || (s => s))('Apagar todas as notificações?'))) return; await limpar(null); carregar(); };
   carregar(); setInterval(() => { if (!document.hidden) carregar(); }, 20000);
+})();
+</script>
+{% endif %}
+{% if user and not pagina_minima %}
+<script>
+(() => {
+  /* Menus Infraestrutura / Gestao: abre com clique ou teclado; fecha fora, com Esc ou ao abrir outro */
+  const grupos = [...document.querySelectorAll('.nav-grupo')];
+  const fechar = (exc) => grupos.forEach(g => { if (g === exc) return; g.querySelector('.nav-g-menu').hidden = true;
+    g.querySelector('.nav-g-btn').setAttribute('aria-expanded', 'false'); });
+  grupos.forEach(g => {
+    const b = g.querySelector('.nav-g-btn'), m = g.querySelector('.nav-g-menu');
+    const abrir = () => { fechar(g); const r = b.getBoundingClientRect(); m.style.left = r.left + 'px'; m.style.top = (r.bottom + 4) + 'px';
+      m.hidden = false; b.setAttribute('aria-expanded', 'true'); };
+    b.onclick = e => { e.stopPropagation(); m.hidden ? abrir() : fechar(); };
+    b.onkeydown = e => { if (e.key === 'ArrowDown') { e.preventDefault(); abrir(); m.querySelector('a').focus(); } };
+    m.onkeydown = e => { const as = [...m.querySelectorAll('a')], i = as.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown') { e.preventDefault(); as[(i + 1) % as.length].focus(); }
+      if (e.key === 'ArrowUp') { e.preventDefault(); as[(i - 1 + as.length) % as.length].focus(); } };
+  });
+  document.addEventListener('click', e => { if (!e.target.closest('.nav-grupo')) fechar(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { const a = grupos.find(g => !g.querySelector('.nav-g-menu').hidden);
+    fechar(); if (a) a.querySelector('.nav-g-btn').focus(); } });
+  window.addEventListener('resize', () => fechar());
+  document.querySelector('.top nav')?.addEventListener('scroll', () => fechar());
 })();
 </script>
 {% endif %}

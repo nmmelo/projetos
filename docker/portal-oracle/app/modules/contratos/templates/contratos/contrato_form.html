@@ -59,7 +59,8 @@
       <label>Fluxo de renovação <select name="fluxo_id"><option value="">— o fluxo padrão —</option>
         {% for f in fluxos %}<option value="{{ f.id }}" {{ 'selected' if c.fluxo_id == f.id }}>{{ f.nome }}{{ ' ★' if f.padrao }}</option>{% endfor %}</select></label>
       <label>Procedimento habitual <select name="procedimento"><option value="">— sugerido pelo valor —</option>
-        {% for p in procedimentos %}<option value="{{ p.chave }}" {{ 'selected' if c.procedimento == p.chave }}>{{ p.nome }}</option>{% endfor %}</select></label>
+        {% for p in procedimentos %}<option value="{{ p.chave }}" {{ 'selected' if c.procedimento == p.chave }}>{{ p.nome }}</option>{% endfor %}</select>
+        <span class="hint">Software proprietário (só a empresa pode dar suporte): "Ajuste direto — competência técnica", independente do valor.</span></label>
       {% if c.id %}<label>Estado <select name="estado"><option value="ativo">Ativo</option><option value="terminado" {{ 'selected' if c.estado == 'terminado' }}>Terminado (não renova)</option></select></label>{% endif %}
     </div>
     <label>Centro de custo <input name="centro_custo" value="{{ c.centro_custo or '' }}" maxlength="60" list="centros" placeholder="ex. código ou nome do centro de custo">

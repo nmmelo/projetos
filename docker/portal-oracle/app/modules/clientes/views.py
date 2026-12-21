@@ -62,7 +62,7 @@ def painel():
             except ValueError:
                 pass
     return render_template("clientes/painel.html", clientes=clientes.listar(), familias=clientes.FAMILIAS, alarmes_por=por,
-                           bds_por=bds, upd_por=upd)
+                           bds_por=bds, upd_por=upd, ambientes=clientes.AMBIENTES)
 
 
 def _relogio(cid) -> dict:
@@ -726,7 +726,7 @@ def gerir():
         chave, erro_chave = clientes.chave_publica(), ""
     except RuntimeError as exc:
         chave, erro_chave = "", str(exc)
-    return render_template("clientes/gerir.html", clientes=clientes.listar(), familias=clientes.FAMILIAS,
+    return render_template("clientes/gerir.html", clientes=clientes.listar(), familias=clientes.FAMILIAS, ambientes=clientes.AMBIENTES,
                            chave=chave, erro_chave=erro_chave, cfg=_cfg(), tab="portal", sub="clientes",
                            recolha=clientes.RECOLHA, intervalos=clientes.intervalos_recolha(),
                            dias_logs=_ca().dias_logs_padrao(), log_kb=_ca().log_kb(), dias_max=_ca().DIAS_LOGS_MAX,
@@ -820,7 +820,7 @@ def gerir_cliente(cid=None):
             flash(str(exc), "error")
             c = dict(c or {}, **request.form.to_dict())
     cfg = _cfg()
-    return render_template("clientes/cliente_form.html", c=c, cfg=cfg, familias=clientes.FAMILIAS,
+    return render_template("clientes/cliente_form.html", c=c, cfg=cfg, familias=clientes.FAMILIAS, ambientes=clientes.AMBIENTES,
                            token=clientes.token(c) if c and c.get("id") else "",
                            fp=clientes.impressao_host(c["endereco"], int(c.get("ssh_porta") or 22)) if c and c.get("id") else "",
                            dias_logs_padrao=_ca().dias_logs_padrao(), tab="portal", sub="clientes")

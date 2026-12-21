@@ -25,6 +25,7 @@ def _home_context(user) -> dict:
 
 MODULO = modulos.registar(modulos.Modulo(
     chave="oracle",
+    grupo="infraestrutura",
     nome="Oracle",
     descricao="Bases de dados Oracle: relatório de tablespaces, shrink de datafiles e histórico de execuções.",
     acoes={

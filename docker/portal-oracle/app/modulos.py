@@ -33,6 +33,7 @@ class Modulo:
     eventos: dict = field(default_factory=dict)        # eventos para as regras de email/notificacao
     ativo_por_omissao: bool = True
     em_config: bool = False                            # aparece como aba de Configuracao (nao no menu principal)
+    grupo: str = ""                                    # menu principal: chave de GRUPOS (vazio = entrada propria)
     nome_original: str = ""                            # nome do codigo (o "nome" pode ser mudado no portal)
 
     def __post_init__(self):
@@ -44,6 +45,12 @@ class Modulo:
 
 
 REGISTO: dict[str, Modulo] = {}
+
+# Menus do menu principal que juntam varios modulos (pela ordem de INSTALADOS do primeiro modulo de cada um)
+GRUPOS = {
+    "infraestrutura": "Infraestrutura",
+    "gestao": "Gestão",
+}
 
 # Permissoes do portal (nao pertencem a nenhum modulo)
 ACOES_PORTAL = {
@@ -138,6 +145,20 @@ def visiveis(user) -> list:
 def menu(user) -> list:
     """Modulos do menu principal (os de Configuracao ficam como abas de Configuracao)."""
     return [m for m in visiveis(user) if not m.em_config]
+
+
+def menu_agrupado(user) -> list[dict]:
+    """Entradas do menu principal: {"modulo": m} ou {"grupo", "nome", "modulos"}. Primeiro os grupos (pela ordem de
+    GRUPOS), depois os modulos sem grupo; um grupo com um so modulo visivel mostra esse modulo sozinho (sem submenu)."""
+    grupos = {g: {"grupo": g, "nome": nome, "modulos": []} for g, nome in GRUPOS.items()}
+    soltos = []
+    for m in menu(user):
+        if m.grupo in grupos:
+            grupos[m.grupo]["modulos"].append(m)
+        else:
+            soltos.append({"modulo": m})
+    itens = [{"modulo": g["modulos"][0]} if len(g["modulos"]) == 1 else g for g in grupos.values() if g["modulos"]]
+    return itens + soltos
 
 
 def de_config(user) -> list:

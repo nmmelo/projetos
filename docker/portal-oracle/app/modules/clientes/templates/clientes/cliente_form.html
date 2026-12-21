@@ -13,7 +13,11 @@
       <label>Nome <input name="nome" value="{{ c.nome if c }}" required maxlength="100" placeholder="srv-bd01"></label>
       <label>IP ou DNS <input name="endereco" value="{{ c.endereco if c }}" required placeholder="srv-bd01.exemplo.local" translate="no"></label>
     </div>
-    <label>Descrição <input name="descricao" value="{{ c.descricao if c and c.descricao }}" maxlength="500" placeholder="Oracle 19c produção"></label>
+    <div class="grid2">
+      <label>Descrição <input name="descricao" value="{{ c.descricao if c and c.descricao }}" maxlength="500" placeholder="Oracle 19c"></label>
+      <label>Ambiente <select name="ambiente">{% for k, v in ambientes.items() %}<option value="{{ k }}" {{ 'selected' if (c.ambiente if c and c.ambiente else 'producao') == k }}>{{ v }}</option>{% endfor %}</select>
+        <span class="hint">Separa os servidores de produção e de laboratório no painel dos Clientes.</span></label>
+    </div>
     <div class="grid2">
       <label>Tipo <select name="vm"><option value="1" {{ 'selected' if not c or c.vm|string in ('1', 'True') }}>Máquina virtual</option>
         <option value="0" {{ 'selected' if c and c.vm|string in ('0', 'False') }}>Servidor físico</option></select></label>

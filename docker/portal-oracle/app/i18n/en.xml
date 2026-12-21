@@ -11858,4 +11858,52 @@
     <origem>Aumento estimado por omissão</origem>
     <traducao>Default estimated increase</traducao>
   </texto>
+  <texto>
+    <origem>Infraestrutura</origem>
+    <traducao>Infrastructure</traducao>
+  </texto>
+  <texto>
+    <origem>Gestão</origem>
+    <traducao>Management</traducao>
+  </texto>
+  <texto>
+    <origem>Produção</origem>
+    <traducao>Production</traducao>
+  </texto>
+  <texto>
+    <origem>Laboratório</origem>
+    <traducao>Lab</traducao>
+  </texto>
+  <texto>
+    <origem>Todos os ambientes</origem>
+    <traducao>All environments</traducao>
+  </texto>
+  <texto>
+    <origem>Ambiente</origem>
+    <traducao>Environment</traducao>
+  </texto>
+  <texto>
+    <origem>Separa os servidores de produção e de laboratório no painel dos Clientes.</origem>
+    <traducao>Separates production and lab servers on the Clients dashboard.</traducao>
+  </texto>
+  <texto>
+    <origem>O ambiente de cada servidor muda-se em ✎ Editar (Configuração → Clientes).</origem>
+    <traducao>Each server's environment is changed in ✎ Edit (Settings → Clients).</traducao>
+  </texto>
+  <texto>
+    <origem>Renovação de suporte (apenas)</origem>
+    <traducao>Support renewal only</traducao>
+  </texto>
+  <texto>
+    <origem>Ajuste direto — competência técnica / software proprietário</origem>
+    <traducao>Direct award — technical grounds / proprietary software</traducao>
+  </texto>
+  <texto>
+    <origem>Fundamentação da exclusividade (competência técnica)</origem>
+    <traducao>Exclusivity justification (technical grounds)</traducao>
+  </texto>
+  <texto>
+    <origem>Software proprietário (só a empresa pode dar suporte): "Ajuste direto — competência técnica", independente do valor.</origem>
+    <traducao>Proprietary software (only that company can provide support): "Direct award — technical grounds", regardless of value.</traducao>
+  </texto>
 </lingua>

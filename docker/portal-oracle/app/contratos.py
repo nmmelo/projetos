@@ -42,7 +42,7 @@ AMBITOS = {"nacional": "Nacional", "europeu": "Europeu (UE)", "extra": "Extracom
 PAGAMENTOS = {"anual": "Anual (paga-se cada ano)", "inicio": "Pago no 1.º ano (todo o período)",
               "plurianual": "Plurianual (encargos repartidos por ano)"}
 OBJETOS = {"servicos": "Aquisição de serviços", "bens": "Aquisição/locação de bens", "misto": "Bens e serviços",
-           "empreitada": "Empreitada de obras públicas"}
+           "suporte": "Renovação de suporte (apenas)", "empreitada": "Empreitada de obras públicas"}
 VALIDADES = {12: "1 ano", 24: "2 anos", 36: "3 anos", 48: "4 anos", 60: "5 anos"}
 TIPOS_UNIDADE = {"direcao": "Direção / serviço", "reparticao": "Repartição", "seccao": "Secção", "outro": "Outra"}
 TIPOS_ENTIDADE = {"empresa": "Empresa (vende / fabrica)", "parceiro": "Parceiro", "ambos": "Empresa e parceiro"}
@@ -98,6 +98,8 @@ HISTORICO_PADRAO = [
 PROCEDIMENTOS_PADRAO = [
     ("simplificado", "Ajuste direto — regime simplificado", "CCP, arts. 128.º e 129.º", "limiar_ad_simplificado", 1, 1, 10),
     ("ajuste_direto", "Ajuste direto", "CCP, arts. 20.º e 112.º a 127.º", "limiar_ajuste_direto", 1, 1, 20),
+    ("ad_tecnico", "Ajuste direto — competência técnica / software proprietário",
+     "CCP, art. 24.º, n.º 1, al. e), ii) e iii) (motivos técnicos, direitos exclusivos)", "", 1, 0, 25),
     ("consulta_previa", "Consulta prévia", "CCP, arts. 20.º, 112.º e 114.º", "limiar_consulta_previa", 3, 1, 30),
     ("concurso_publico", "Concurso público", "CCP, arts. 130.º a 161.º", "", 0, 1, 40),
     ("concurso_limitado", "Concurso limitado por prévia qualificação", "CCP, arts. 162.º a 192.º", "", 0, 0, 50),
@@ -105,6 +107,14 @@ PROCEDIMENTOS_PADRAO = [
     ("classificado", "Contrato classificado", "Confirmar a base legal aplicável", "", 3, 0, 70),
     ("competencia", "Por competência (despacho)", "Despacho de delegação de competências", "", 0, 0, 80),
 ]
+# Ajuste direto por criterio material: so a empresa pode fornecer (software proprietario, direitos exclusivos)
+PASSO_EXCLUSIVIDADE = {
+    "nome": "Fundamentação da exclusividade (competência técnica)", "prazo_dias": 10,
+    "base_legal": "CCP, art. 24.º, n.º 1, al. e), ii) e iii), e n.º 5",
+    "descricao": "Justificar que só esta empresa pode prestar o serviço (software proprietário / direitos exclusivos) "
+                 "e que não há alternativa razoável. Juntar a declaração de exclusividade do fabricante.",
+    "cond": {"modo": "todas", "regras": [{"campo": "procedimento", "op": "==", "valor": "ad_tecnico", "param": ""}]},
+}
 INCLUSIVOS = {"limiar_ad_simplificado"}          # "ate" (<=); os outros sao "abaixo de" (<)
 
 
@@ -123,6 +133,7 @@ FLUXOS_PADRAO = [
          "cond": _c("todas", ("valor_sem_iva", ">=", "", "limiar_jurista"))},
         {"chave": "fpp", "nome": "FPP — gerar o NPD", "prazo_dias": 10, "npd": True,
          "descricao": "Ficha do pedido de procedimento; o NPD é criado todos os anos."},
+        {"chave": "exclusividade", **PASSO_EXCLUSIVIDADE},
         {"chave": "inicio", "nome": "Início de procedimento (decisão de contratar)", "prazo_dias": 10,
          "base_legal": "CCP, arts. 36.º a 38.º", "cond": _c("todas", ("procedimento", "!=", "simplificado", ""))},
         {"chave": "consulta_aq", "nome": "Consulta ao abrigo do acordo-quadro (Consulta AQ)", "prazo_dias": 20,
@@ -204,6 +215,7 @@ def _hist(t, por: str, texto: str, contrato_id=None, renovacao_id=None) -> None:
 # ============================================================================ valores iniciais
 def garantir_padrao() -> None:
     if store.get_setting("contratos_iniciais") == "1":
+        _garantir_ad_tecnico()
         return
     with store.tx() as t:
         if not t.one("SELECT id FROM ct_parametros"):
@@ -233,6 +245,29 @@ def garantir_padrao() -> None:
                                                 "consulta prévia abaixo de 130 000 € (antes 75 000 €). Empreitadas: "
                                                 "150 000 € e 1 000 000 €. Os parâmetros do módulo já usam estes valores."})
     store.save_settings({"contratos_iniciais": "1"})
+    _garantir_ad_tecnico()
+
+
+def _garantir_ad_tecnico() -> None:
+    """Instalacoes anteriores: acrescenta o procedimento "ad_tecnico" e o passo da exclusividade ao fluxo padrao
+    (uma vez; se o utilizador os apagar depois, nao voltam)."""
+    if store.get_setting("contratos_ad_tecnico") == "1":
+        return
+    with store.tx() as t:
+        if not t.one("SELECT id FROM ct_procedimentos WHERE chave = ?", ("ad_tecnico",)):
+            ch, nome, base, lim, conv, sug, ordem = next(p for p in PROCEDIMENTOS_PADRAO if p[0] == "ad_tecnico")
+            t.insert("ct_procedimentos", {"chave": ch, "nome": nome, "base_legal": base, "limite_param": lim,
+                                          "min_convidados": conv, "sugerir": sug, "ordem": ordem, "ativo": 1})
+        f = t.one("SELECT id, definicao FROM ct_fluxos WHERE padrao = 1 ORDER BY id")
+        if f:
+            d = _json(f["definicao"], {})
+            passos = d.get("passos") or []
+            if passos and not any(x.get("chave") == "exclusividade" for x in passos):
+                i = next((n for n, x in enumerate(passos) if x.get("chave") == "inicio"), len(passos))
+                passos.insert(i, {"chave": "exclusividade", **PASSO_EXCLUSIVIDADE})
+                t.run("UPDATE ct_fluxos SET definicao = ? WHERE id = ?",
+                      (json.dumps({**d, "passos": passos}, ensure_ascii=False), f["id"]))
+    store.save_settings({"contratos_ad_tecnico": "1"})
 
 
 # ============================================================================ parametros (regras de negocio)
