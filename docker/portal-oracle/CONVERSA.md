@@ -1192,3 +1192,10 @@ A base legal do ajuste direto técnico deve ser confirmada pelo jurista (o n.º 
 > podemos também em alguns casos importar uma ficha técnica em pdf, em que vai ler os documentos, pode antes de guardar os dados confirmar que dados vão ser importados, a ideia é ser dinamico, pode ser uma ficha técnica especifica
 
 **Resposta:** A ficha técnica passa a ser **dinâmica**: colunas à escolha (por omissão Descrição / Qtd; ex. Produto / Quant. / Customer Support Identifier / Métrica) e linhas agrupadas em **secções** com título e período (ex. um contrato de suporte por secção, "De 1 de maio de 2026 a 30 de abril de 2027"). O PDF gerado segue o modelo: tabela de cabeçalho a verde e uma tabela por secção com o título e o período a verde. **⬆ Importar PDF…** lê uma ficha existente (título acima da primeira tabela, colunas da primeira linha, cada tabela ou linha de células unidas = secção, texto depois das tabelas = especificações) e mostra tudo no editor com o aviso "Ainda não foram guardados", para confirmar e corrigir antes de **Guardar**. Fichas antigas (Descrição / Qtd) continuam a abrir. Pacote `pdfplumber` no requirements.txt. Corrigido também o guardar de uma ficha que já existia.
+
+## 121. Contratos: pré-visualização da ficha técnica
+
+**Pergunta:**
+> para além de pdf podiamos ter um preview para ver como vai ficar.
+
+**Resposta:** Na ficha técnica há o botão **👁 Pré-visualizar**, que mostra na própria página, por baixo do formulário, o PDF exatamente como vai sair (o mesmo gerador do "Gerar PDF", com o que está no formulário, sem guardar). Enquanto a pré-visualização está aberta, atualiza sozinha cerca de um segundo depois de cada alteração (título, colunas, secções, linhas ou texto); se a ficha estiver vazia, mostra o motivo.

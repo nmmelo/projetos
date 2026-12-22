@@ -12002,4 +12002,12 @@
     <origem>Remover secção</origem>
     <traducao>Remove section</traducao>
   </texto>
+  <texto>
+    <origem>👁 Pré-visualizar</origem>
+    <traducao>👁 Preview</traducao>
+  </texto>
+  <texto>
+    <origem>Atualiza sozinha enquanto edita.</origem>
+    <traducao>Updates by itself while you edit.</traducao>
+  </texto>
 </lingua>

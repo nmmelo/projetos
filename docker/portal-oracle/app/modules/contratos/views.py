@@ -180,6 +180,8 @@ def ficha(cid):
                     return _pdf(d)
                 abort(400)
         except ct.ErroContratos as exc:
+            if request.headers.get("X-Preview"):     # pre-visualizacao na pagina (fetch): so a mensagem
+                return _json_erro(exc)
             flash(str(exc), "error")
             if d is not None and acao != "importar":
                 f = {**(f or {}), **d, "contrato_id": cid}

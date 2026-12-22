@@ -49,10 +49,16 @@
   </section>
   <div class="buttons">
     {% if pode %}<button class="primary" name="acao" value="guardar">Guardar</button>{% endif %}
+    <button type="button" class="btn" id="prevB">👁 Pré-visualizar</button>
     <button class="btn" name="acao" value="pdf" formtarget="_blank">⬇ Gerar PDF</button>
     <a class="btn" href="{{ url_for('contratos.ficha', cid=c.id) if importado else url_for('contratos.contrato', cid=c.id) }}">Voltar</a>
   </div>
 </form>
+<section class="card" id="prevP" hidden>
+  <div class="ct-head"><h2>Pré-visualização</h2><span class="hint" id="prevE">Atualiza sozinha enquanto edita.</span>
+    <button type="button" class="btn small" id="prevX">Fechar</button></div>
+  <iframe id="prevF" class="ct-ficha-prev" title="Pré-visualização do PDF"></iframe>
+</section>
 {% if pode and f and f.id and not importado %}<section class="card"><form method="post" onsubmit='return confirm("Apagar a ficha técnica deste contrato?")'><input type="hidden" name="csrf" value="{{ csrf_token }}">
   <input type="hidden" name="acao" value="apagar"><button class="btn danger">Apagar ficha técnica</button></form></section>{% endif %}
 </div>
@@ -123,6 +129,30 @@
     desenhar();
   };
   document.getElementById('fFicha').addEventListener('submit', () => { ler(); document.getElementById('tabela').value = JSON.stringify({colunas: cols, secoes: secs}); });
+  // pre-visualizacao: o mesmo PDF que "Gerar PDF", feito com o que esta no formulario, mostrado na pagina
+  const form = document.getElementById('fFicha'), prevP = document.getElementById('prevP'), prevF = document.getElementById('prevF'),
+        prevE = document.getElementById('prevE');
+  let prevUrl = null, prevT = null, prevN = 0;
+  async function previsualizar() {
+    ler(); document.getElementById('tabela').value = JSON.stringify({colunas: cols, secoes: secs});
+    const fd = new FormData(form); fd.set('acao', 'pdf'); const n = ++prevN;
+    prevE.textContent = 'A atualizar…';
+    try {
+      const r = await fetch(location.pathname, {method: 'POST', body: fd, headers: {'X-Preview': '1'}});
+      if (n !== prevN) return;
+      if (!(r.headers.get('Content-Type') || '').includes('pdf')) {
+        const j = await r.json().catch(() => ({})); prevE.textContent = j.erro || ('Erro ' + r.status); return; }
+      const url = URL.createObjectURL(await r.blob());
+      prevF.src = url + '#view=FitH&toolbar=0';
+      if (prevUrl) setTimeout(URL.revokeObjectURL.bind(URL, prevUrl), 3000);
+      prevUrl = url; prevE.textContent = 'Atualiza sozinha enquanto edita.';
+    } catch (e) { prevE.textContent = 'Não foi possível pré-visualizar: ' + e; }
+  }
+  const agendar = () => { if (prevP.hidden) return; clearTimeout(prevT); prevT = setTimeout(previsualizar, 1200); };
+  form.addEventListener('input', agendar);
+  form.addEventListener('click', e => { if (e.target.closest('button[type=button]') && e.target.id !== 'prevB') agendar(); });
+  document.getElementById('prevB').onclick = () => { prevP.hidden = false; previsualizar(); prevP.scrollIntoView({behavior: 'smooth'}); };
+  document.getElementById('prevX').onclick = () => { prevP.hidden = true; };
   const impB = document.getElementById('impB');
   if (impB) impB.onclick = () => { const p = document.getElementById('impP'); p.hidden = !p.hidden; };
   desenhar();
