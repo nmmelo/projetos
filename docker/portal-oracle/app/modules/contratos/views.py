@@ -140,39 +140,56 @@ def contrato(cid):
 @bp.route("/contratos/<int:cid>/ficha", methods=["GET", "POST"])
 @auth.requires(MODULO.acesso)
 def ficha(cid):
-    """Ficha tecnica (especificacoes) do contrato: editar, guardar e gerar o PDF (p/ o eAvalia).
-    O PDF usa o que esta no formulario, por isso pode-se alterar o titulo/linhas so para o export."""
+    """Ficha tecnica (especificacoes) do contrato: editar, importar de PDF, guardar e gerar o PDF (p/ o eAvalia).
+    O PDF usa o que esta no formulario, por isso pode-se alterar o titulo/linhas so para o export.
+    Importar nao guarda: mostra os dados lidos no editor para confirmar (e corrigir) antes de Guardar."""
     c = _contrato(cid)
     pode = ct.pode_editar(g.user, c)
     f = ct.ficha(cid)
+    importado = None
     if request.method == "POST":
         acao = request.form.get("acao")
-        if acao in ("guardar", "apagar") and not pode:
+        if acao in ("guardar", "apagar", "importar") and not pode:
             abort(403)
+        d = None
         try:
             if acao == "apagar":
                 ct.apagar_ficha(cid, g.user.username)
                 flash("Ficha técnica apagada.", "ok")
                 return redirect(url_for("contratos.contrato", cid=cid))
-            d = ct.ficha_dados(request.form, c)
-            if acao == "guardar":
-                ct.guardar_ficha(cid, d, g.user.username)
-                flash("Ficha técnica guardada.", "ok")
-                return redirect(url_for("contratos.ficha", cid=cid))
-            if acao == "pdf":
-                if not d["linhas"] and not d["notas"]:
-                    raise ct.ErroContratos("A ficha está vazia: indique pelo menos uma linha ou o texto das especificações.")
-                return _pdf(d)
-            abort(400)
+            if acao == "importar":
+                fich = request.files.get("pdf")
+                if not fich or not fich.filename:
+                    raise ct.ErroContratos("Escolha o ficheiro PDF a importar.")
+                conteudo = fich.read(20 * 1024 * 1024 + 1)
+                if len(conteudo) > 20 * 1024 * 1024:
+                    raise ct.ErroContratos("O PDF tem mais de 20 MB.")
+                d = ct.ficha_importar_pdf(conteudo)
+                importado = {"nome": fich.filename, "secoes": len(d["secoes"]),
+                             "linhas": sum(len(s["linhas"]) for s in d["secoes"]), "colunas": len(d["colunas"])}
+                f = {**(f or {}), **d, "contrato_id": cid}
+            else:
+                d = ct.ficha_dados(request.form, c)
+                if acao == "guardar":
+                    ct.guardar_ficha(cid, d, g.user.username)
+                    flash("Ficha técnica guardada.", "ok")
+                    return redirect(url_for("contratos.ficha", cid=cid))
+                if acao == "pdf":
+                    if ct._ficha_vazia(d):
+                        raise ct.ErroContratos("A ficha está vazia: indique pelo menos uma linha ou o texto das especificações.")
+                    return _pdf(d)
+                abort(400)
         except ct.ErroContratos as exc:
             flash(str(exc), "error")
-            f = {**d, "contrato_id": cid} if acao != "apagar" else f
+            if d is not None and acao != "importar":
+                f = {**(f or {}), **d, "contrato_id": cid}
     elif request.args.get("pdf") and f:
         try:
             return _pdf(f)
         except ct.ErroContratos as exc:
             flash(str(exc), "error")
-    return render_template("contratos/ficha.html", c=c, f=f, pode=pode, padrao_titulo=ct.FICHA_TITULO)
+    return render_template("contratos/ficha.html", c=c, f=f, pode=pode, importado=importado,
+                           padrao_titulo=ct.FICHA_TITULO, padrao_colunas=ct.FICHA_COLUNAS, max_colunas=ct.FICHA_MAX_COLUNAS)
 
 
 def _pdf(d: dict) -> Response:

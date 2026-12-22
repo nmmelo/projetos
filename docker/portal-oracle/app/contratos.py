@@ -1766,7 +1766,13 @@ def verificar_fontes(par: dict | None = None) -> tuple[str, str]:
 
 
 # ============================================================================ ficha tecnica (especificacoes, PDF p/ eAvalia)
+# Ficha dinamica: colunas a escolha (ex. Descricao / Qtd, ou Produto / Quant. / CSI / Metrica) e linhas agrupadas em
+# seccoes com titulo e periodo (ex. "Contrato 3577425" · "De 1 de maio de 2026 a 30 de abril de 2027").
+# Guarda-se em ct_fichas.linhas como JSON {"colunas": [...], "secoes": [{"titulo", "periodo", "linhas": [[...]]}]};
+# fichas antigas (lista de {"descricao", "qtd"}) sao convertidas ao ler.
 FICHA_TITULO = "Especificações técnicas"
+FICHA_COLUNAS = ["Descrição", "Qtd"]
+FICHA_MAX_COLUNAS = 8
 # fontes procuradas para o PDF (Carlito = metricas do Calibri); sem nenhuma usa-se a Helvetica do PDF (so latin-1)
 FICHA_FONTES = (
     ("/usr/share/fonts/truetype/crosextra/Carlito-Regular.ttf", "/usr/share/fonts/truetype/crosextra/Carlito-Bold.ttf"),
@@ -1777,36 +1783,59 @@ FICHA_FONTES = (
 )
 
 
+def _ficha_tabela(v) -> dict:
+    """Normaliza colunas/seccoes (aceita o formato antigo: lista de {descricao, qtd})."""
+    if isinstance(v, list):
+        v = {"colunas": FICHA_COLUNAS, "secoes": [{"titulo": "", "periodo": "",
+                                                    "linhas": [[x.get("descricao", ""), x.get("qtd", "")] for x in v]}]}
+    v = v if isinstance(v, dict) else {}
+    cols = [str(x or "").strip()[:80] for x in (v.get("colunas") or [])][:FICHA_MAX_COLUNAS] or list(FICHA_COLUNAS)
+    n = len(cols)
+    secoes = []
+    for s in v.get("secoes") or []:
+        linhas = []
+        for ln in s.get("linhas") or []:
+            ln = [str(x if x is not None else "").strip()[:1000] for x in (ln or [])][:n]
+            ln += [""] * (n - len(ln))
+            if any(ln):
+                linhas.append(ln)
+        tit, per = str(s.get("titulo") or "").strip()[:200], str(s.get("periodo") or "").strip()[:200]
+        if linhas or tit or per:
+            secoes.append({"titulo": tit, "periodo": per, "linhas": linhas})
+    return {"colunas": cols, "secoes": secoes}
+
+
 def ficha(cid: int) -> dict | None:
     """Ficha tecnica guardada do contrato (None se ainda nao tem)."""
     with store.tx() as t:
         f = t.one("SELECT * FROM ct_fichas WHERE contrato_id = ?", (cid,))
     if f:
-        f["linhas"] = _json(f["linhas"], [])
+        f.update(_ficha_tabela(_json(f["linhas"], [])))
+        f["n_linhas"] = sum(len(s["linhas"]) for s in f["secoes"])
     return f
 
 
 def ficha_dados(f, c: dict) -> dict:
-    """Le a ficha do formulario (linhas descricao[]/qtd[]); o subtitulo vazio passa a ser o titulo do contrato."""
-    linhas = []
-    for desc, qtd in zip(f.getlist("descricao"), f.getlist("qtd")):
-        desc, qtd = (desc or "").strip()[:1000], (qtd or "").strip()[:20]
-        if desc or qtd:
-            linhas.append({"descricao": desc, "qtd": qtd})
+    """Le a ficha do formulario: titulo, subtitulo, notas e a tabela (campo 'tabela' em JSON, montado no browser)."""
     return {"titulo": (f.get("titulo") or "").strip()[:200] or FICHA_TITULO,
-            "subtitulo": (f.get("subtitulo") or "").strip()[:300] or c["titulo"],
-            "linhas": linhas, "notas": (f.get("notas") or "").strip()[:20000]}
+            "subtitulo": (f.get("subtitulo") or "").strip()[:300],
+            **_ficha_tabela(_json(f.get("tabela"), {})), "notas": (f.get("notas") or "").strip()[:20000]}
+
+
+def _ficha_vazia(d: dict) -> bool:
+    return not any(s["linhas"] for s in d["secoes"]) and not d["notas"]
 
 
 def guardar_ficha(cid: int, d: dict, por: str) -> None:
-    if not d["linhas"] and not d["notas"]:
+    if _ficha_vazia(d):
         raise ErroContratos("Indique pelo menos uma linha ou o texto das especificações.")
-    v = {"titulo": d["titulo"], "subtitulo": d["subtitulo"], "linhas": json.dumps(d["linhas"], ensure_ascii=False),
+    v = {"titulo": d["titulo"], "subtitulo": d["subtitulo"] or None,
+         "linhas": json.dumps({"colunas": d["colunas"], "secoes": d["secoes"]}, ensure_ascii=False),
          "notas": d["notas"] or None, "atualizado_em": store.now(), "atualizado_por": por}
     with store.tx() as t:
         fid = t.val("SELECT id FROM ct_fichas WHERE contrato_id = ?", (cid,))
         if fid:
-            t.update("ct_fichas", v, "id = ?", (fid,))
+            t.update("ct_fichas", fid, v)
         else:
             t.insert("ct_fichas", {"contrato_id": cid, **v})
         _hist(t, por, "Ficha técnica atualizada", contrato_id=cid)
@@ -1818,8 +1847,94 @@ def apagar_ficha(cid: int, por: str) -> None:
         _hist(t, por, "Ficha técnica apagada", contrato_id=cid)
 
 
+# ---------------------------------------------------------------------------- importar de PDF
+def _limpa(s) -> str:
+    return re.sub(r"\s+", " ", str(s or "")).strip()
+
+
+def ficha_importar_pdf(conteudo: bytes) -> dict:
+    """Le um PDF de especificacoes: titulo (texto acima da 1.a tabela, o maior primeiro), colunas (1.a linha da
+    1.a tabela) e seccoes (cada tabela seguinte; uma 1.a linha com celulas unidas = titulo + periodo da seccao).
+    O texto depois das tabelas vai para as notas. Sem tabelas, todo o texto vai para as notas."""
+    try:
+        import pdfplumber
+    except ImportError as exc:
+        raise ErroContratos("Falta o pacote Python pdfplumber (está no requirements.txt: atualizar o portal "
+                            "com instalar.sh --atualizar ou reiniciar o contentor).") from exc
+    import io
+    if not conteudo.startswith(b"%PDF"):
+        raise ErroContratos("O ficheiro não é um PDF.")
+    tabelas, cabecalho, fim = [], [], []
+    try:
+        with pdfplumber.open(io.BytesIO(conteudo)) as pdf:
+            for i, pg in enumerate(pdf.pages[:30]):
+                ts = sorted(pg.find_tables(), key=lambda t: t.bbox[1])
+                for t in ts:
+                    linhas = [[_limpa(x) for x in ln] for ln in t.extract()]
+                    # celulas unidas vem como None: guardar quantas celulas reais tem cada linha
+                    reais = [sum(1 for x in ln if x is not None) for ln in t.extract()]
+                    tabelas.append({"linhas": linhas, "reais": reais})
+                topo = ts[0].bbox[1] if ts else pg.height
+                base = ts[-1].bbox[3] if ts else pg.height
+                fora = pg.filter(lambda o: o.get("object_type") != "char" or not any(
+                    t.bbox[0] <= o["x0"] <= t.bbox[2] and t.bbox[1] <= o["top"] <= t.bbox[3] for t in ts))
+                for ln in fora.extract_text_lines():
+                    txt = _limpa(ln["text"])
+                    if not txt:
+                        continue
+                    tam = max((c["size"] for c in ln.get("chars", [])), default=0)
+                    if i == 0 and ln["top"] < topo:
+                        cabecalho.append((txt, tam))
+                    elif ln["top"] > base or not ts:
+                        fim.append(txt)
+    except ErroContratos:
+        raise
+    except Exception as exc:     # PDF cifrado / estragado
+        raise ErroContratos(f"Não foi possível ler o PDF: {exc}") from exc
+    titulo, subtitulo = "", ""
+    if cabecalho:
+        maior = max(t for _, t in cabecalho)
+        titulo = " ".join(x for x, t in cabecalho if t >= maior - 0.5)
+        subtitulo = " ".join(x for x, t in cabecalho if t < maior - 0.5)
+        titulo = titulo.capitalize() if titulo.isupper() else titulo
+        subtitulo = subtitulo.capitalize() if subtitulo.isupper() else subtitulo
+    tabelas = [t for t in tabelas if any(any(x for x in ln) for ln in t["linhas"])]
+    if not tabelas:
+        return {"titulo": titulo or FICHA_TITULO, "subtitulo": subtitulo, "colunas": list(FICHA_COLUNAS), "secoes": [],
+                "notas": "\n".join(fim)}
+    primeira = tabelas[0]
+    colunas = [x for x in primeira["linhas"][0] if x] or list(FICHA_COLUNAS)
+    n = len(colunas)
+    corpo = [{"linhas": primeira["linhas"][1:], "reais": primeira["reais"][1:]}] + tabelas[1:]
+    secoes = []
+    for t in corpo:     # cada tabela comeca uma seccao nova (as seccoes sao tabelas separadas no PDF)
+        sec = {"titulo": "", "periodo": "", "linhas": []}
+        secoes.append(sec)
+        for ln, reais in zip(t["linhas"], t["reais"]):
+            vals = [x for x in ln if x]
+            if not vals:
+                continue
+            # cabecalho de seccao: linha com celulas unidas (menos celulas reais que colunas) e ate 2 textos
+            if n > 1 and reais < n and len(vals) <= 2:
+                if sec["linhas"] or sec["titulo"]:
+                    sec = {"titulo": "", "periodo": "", "linhas": []}
+                    secoes.append(sec)
+                sec["titulo"], sec["periodo"] = vals[0], (vals[1] if len(vals) > 1 else "")
+                continue
+            if len(ln) == n:
+                sec["linhas"].append(ln)
+            else:
+                # tabela com outra grelha: usam-se as celulas com texto, pela ordem
+                sec["linhas"].append((vals + [""] * n)[:n])
+    secoes = [s for s in secoes if s["linhas"] or s["titulo"]]
+    return {"titulo": titulo or FICHA_TITULO, "subtitulo": subtitulo,
+            **_ficha_tabela({"colunas": colunas, "secoes": secoes}), "notas": "\n".join(fim)}
+
+
+# ---------------------------------------------------------------------------- PDF
 def ficha_pdf(d: dict) -> bytes:
-    """PDF A4 da ficha: titulo, subtitulo (versaletes), tabela Descricao / Qtd e texto livre."""
+    """PDF A4 da ficha: titulo, subtitulo (versaletes), tabela com as colunas da ficha, uma tabela por seccao
+    (cabecalho verde com titulo e periodo) e o texto livre."""
     try:
         from fpdf import FPDF
         from fpdf.fonts import FontFace
@@ -1831,7 +1946,8 @@ def ficha_pdf(d: dict) -> bytes:
     pdf.set_margins(20, 20, 20)
     pdf.set_auto_page_break(True, 20)
     pdf.set_title(d["titulo"])
-    pdf.set_subject(d["subtitulo"])
+    if d.get("subtitulo"):
+        pdf.set_subject(d["subtitulo"])
     fonte = next((x for x in FICHA_FONTES if all(os.path.exists(p) for p in x)), None)
     if fonte:
         pdf.add_font("Ficha", "", fonte[0])
@@ -1849,58 +1965,92 @@ def ficha_pdf(d: dict) -> bytes:
             return s.encode("latin-1", "replace").decode("latin-1")
     pdf.add_page()
     largura = pdf.w - pdf.l_margin - pdf.r_margin
-    # titulo
     pdf.set_font(fam, "B", 16)
     pdf.set_text_color(31, 56, 100)
-    pdf.multi_cell(largura, 9, txt(d["titulo"]).upper(), align="C", new_x="LMARGIN", new_y="NEXT")
-    pdf.ln(4)
-    # subtitulo em versaletes (maiusculas grandes, minusculas em maiusculas pequenas); se nao couber, texto normal
-    pdf.set_text_color(68, 114, 196)
-    sub = txt(d["subtitulo"])
-    grande, pequena = 14, 11
-    runs = []
-    for ch in sub:
-        tam = pequena if ch.islower() else grande
-        if runs and runs[-1][1] == tam:
-            runs[-1][0] += ch.upper()
-        else:
-            runs.append([ch.upper(), tam])
-    total = 0.0
-    for s, tam in runs:
-        pdf.set_font(fam, "", tam)
-        total += pdf.get_string_width(s)
-    if sub and total <= largura:
-        pdf.set_x(pdf.l_margin + (largura - total) / 2)
+    pdf.multi_cell(largura, 9, txt(d["titulo"]), align="C", new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(3)
+    sub = txt(d.get("subtitulo"))
+    if sub:   # versaletes: maiusculas grandes, minusculas em maiusculas pequenas; se nao couber, texto normal
+        pdf.set_text_color(68, 114, 196)
+        grande, pequena = 14, 11
+        runs = []
+        for ch in sub:
+            tam = pequena if ch.islower() else grande
+            if runs and runs[-1][1] == tam:
+                runs[-1][0] += ch.upper()
+            else:
+                runs.append([ch.upper(), tam])
+        total = 0.0
         for s, tam in runs:
             pdf.set_font(fam, "", tam)
-            pdf.cell(pdf.get_string_width(s), 8, s)
-        pdf.ln(8)
-    elif sub:
-        pdf.set_font(fam, "", 12)
-        pdf.multi_cell(largura, 7, sub, align="C", new_x="LMARGIN", new_y="NEXT")
-    pdf.ln(8)
+            total += pdf.get_string_width(s)
+        if total <= largura:
+            pdf.set_x(pdf.l_margin + (largura - total) / 2)
+            for s, tam in runs:
+                pdf.set_font(fam, "", tam)
+                pdf.cell(pdf.get_string_width(s), 8, s)
+            pdf.ln(8)
+        else:
+            pdf.set_font(fam, "", 12)
+            pdf.multi_cell(largura, 7, sub, align="C", new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(6)
     pdf.set_text_color(0, 0, 0)
-    if d["linhas"]:
+    cols = d["colunas"]
+    n = len(cols)
+    secoes = [s for s in d["secoes"] if s["linhas"] or s["titulo"] or s["periodo"]]
+    if secoes:
+        todas = [ln for s in secoes for ln in s["linhas"]]
+        # larguras: pelo texto mais comprido de cada coluna (limitado), a 1.a coluna e a de descricao
         pdf.set_font(fam, "", 10.5)
+        pesos = []
+        for j, nome in enumerate(cols):
+            larg = [pdf.get_string_width(txt(ln[j])) for ln in todas] + [pdf.get_string_width(txt(nome)) * 1.15]
+            pesos.append(min(max(larg), largura * 0.55) + 6)
+        tot = sum(pesos)
+        larguras = [p * largura / tot for p in pesos]
+        numerica = [all(re.fullmatch(r"[\d.,% ]*", ln[j] or "") for ln in todas) for j in range(n)]
+        alinh = ["CENTER" if numerica[j] else "LEFT" for j in range(n)]
+        verde = (146, 208, 80)
+        cab = FontFace(emphasis="BOLD", fill_color=verde, color=(0, 0, 0))
         pdf.set_draw_color(0, 0, 0)
         pdf.set_line_width(0.2)
-        cab = FontFace(emphasis="BOLD", fill_color=(146, 208, 80), color=(0, 0, 0))
-        with pdf.table(col_widths=(largura - 18, 18), text_align=("LEFT", "CENTER"), headings_style=cab,
-                       line_height=6, padding=(1, 1.5), first_row_as_headings=True) as tab:
-            linha = tab.row()
-            linha.cell("Descrição" if fonte else txt("Descrição"), align="CENTER")
-            linha.cell("Qtd")
-            for x in d["linhas"]:
-                linha = tab.row()
-                linha.cell(txt(x["descricao"]))
-                linha.cell(txt(x["qtd"]))
+        corrida = len(secoes) == 1 and not secoes[0]["titulo"] and not secoes[0]["periodo"]
+
+        def linhas_tab(tab, s):
+            for ln in s["linhas"]:
+                r = tab.row()
+                for j, v in enumerate(ln):
+                    r.cell(txt(v), align=alinh[j])
+
+        opts = dict(width=largura, col_widths=larguras, line_height=5.5, padding=(1, 1.5), text_align=alinh)
+        with pdf.table(headings_style=cab, **opts) as tab:
+            r = tab.row()
+            for nome in cols:
+                r.cell(txt(nome), align="CENTER")
+            if corrida:
+                linhas_tab(tab, secoes[0])
+        if not corrida:
+            esq = max(1, n // 2)
+            for s in secoes:
+                pdf.ln(4)
+                tem_cab = bool(s["titulo"] or s["periodo"])
+                with pdf.table(headings_style=cab, first_row_as_headings=tem_cab, **opts) as tab:
+                    if tem_cab:
+                        r = tab.row()
+                        if n > 1:
+                            r.cell(txt(s["titulo"]), colspan=esq, align="LEFT")
+                            r.cell(txt(s["periodo"]), colspan=n - esq, align="CENTER")
+                        else:
+                            r.cell(txt(" · ".join(x for x in (s["titulo"], s["periodo"]) if x)))
+                    linhas_tab(tab, s)
         pdf.ln(6)
-    if d["notas"]:
+    if d.get("notas"):
         pdf.set_font(fam, "", 10.5)
         pdf.multi_cell(largura, 5.5, txt(d["notas"]), new_x="LMARGIN", new_y="NEXT")
     return bytes(pdf.output())
 
 
 def ficha_nome_ficheiro(d: dict) -> str:
-    base = re.sub(r"[^A-Za-z0-9._-]+", "_", unicodedata.normalize("NFKD", d["subtitulo"]).encode("ascii", "ignore").decode())
+    base = d.get("subtitulo") or d.get("titulo") or ""
+    base = re.sub(r"[^A-Za-z0-9._-]+", "_", unicodedata.normalize("NFKD", base).encode("ascii", "ignore").decode())
     return f"Especificacoes_tecnicas_{base.strip('_')[:80] or 'contrato'}.pdf"

@@ -11947,8 +11947,8 @@
     <traducao>Subtitle</traducao>
   </texto>
   <texto>
-    <origem>Por omissão, o título do contrato.</origem>
-    <traducao>By default, the contract title.</traducao>
+    <origem>Por omissão, o título do contrato. Vazio = sem subtítulo.</origem>
+    <traducao>By default, the contract title. Empty = no subtitle.</traducao>
   </texto>
   <texto>
     <origem>Ficha técnica guardada.</origem>
@@ -11957,5 +11957,49 @@
   <texto>
     <origem>Ficha técnica apagada.</origem>
     <traducao>Technical sheet deleted.</traducao>
+  </texto>
+  <texto>
+    <origem>⬆ Importar PDF…</origem>
+    <traducao>⬆ Import PDF…</traducao>
+  </texto>
+  <texto>
+    <origem>Importar de um PDF</origem>
+    <traducao>Import from a PDF</traducao>
+  </texto>
+  <texto>
+    <origem>Ficheiro PDF</origem>
+    <traducao>PDF file</traducao>
+  </texto>
+  <texto>
+    <origem>Ler o PDF</origem>
+    <traducao>Read the PDF</traducao>
+  </texto>
+  <texto>
+    <origem>Tabela</origem>
+    <traducao>Table</traducao>
+  </texto>
+  <texto>
+    <origem>+ Coluna</origem>
+    <traducao>+ Column</traducao>
+  </texto>
+  <texto>
+    <origem>+ Secção</origem>
+    <traducao>+ Section</traducao>
+  </texto>
+  <texto>
+    <origem>Título da secção</origem>
+    <traducao>Section title</traducao>
+  </texto>
+  <texto>
+    <origem>↑ Secção</origem>
+    <traducao>↑ Section</traducao>
+  </texto>
+  <texto>
+    <origem>↓ Secção</origem>
+    <traducao>↓ Section</traducao>
+  </texto>
+  <texto>
+    <origem>Remover secção</origem>
+    <traducao>Remove section</traducao>
   </texto>
 </lingua>

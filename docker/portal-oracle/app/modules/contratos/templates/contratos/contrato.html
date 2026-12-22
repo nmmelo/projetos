@@ -29,7 +29,7 @@
       {% if c.centro_custo %}<tr><th>Centro de custo</th><td><a href="{{ url_for('contratos.custos', centro=c.centro_custo) }}">{{ c.centro_custo }}</a></td></tr>{% endif %}
       <tr><th>Fluxo / procedimento</th><td>{{ c.fluxo or 'fluxo padrão' }} · {{ procedimento if c.procedimento else 'sugerido pelo valor' }}</td></tr>
       <tr><th>Validade atual</th><td>{{ dias(c.dias, c.fim) }}</td></tr>
-      <tr><th>Ficha técnica</th><td>{% if ficha %}<a href="{{ url_for('contratos.ficha', cid=c.id) }}">{{ ficha.linhas|length }} linha(s){{ ' + texto' if ficha.notas }}</a>
+      <tr><th>Ficha técnica</th><td>{% if ficha %}<a href="{{ url_for('contratos.ficha', cid=c.id) }}">{{ ficha.n_linhas }} linha(s){{ ' em %d secções' % (ficha.secoes|length) if ficha.secoes|length > 1 }}{{ ' + texto' if ficha.notas }}</a>
         · <a href="{{ url_for('contratos.ficha', cid=c.id, pdf=1) }}" target="_blank">PDF</a>{% else %}—{% endif %}</td></tr>
       {% if c.notas %}<tr><th>Notas</th><td class="ct-pre">{{ c.notas }}</td></tr>{% endif %}
     </table>

@@ -1588,8 +1588,13 @@ button.lv-chip { cursor: pointer; }
 .ct-head p { margin: 0; }
 .ct-h3 { font-size: 14px; margin: 12px 0 4px; }
 .ct-pre { white-space: pre-wrap; }
-.ct-ficha-t input { width: 100%; }
-.ct-ficha-q { width: 6em; text-align: center; }
+.ct-ficha-t input { width: 100%; min-width: 4em; }
+.ct-ficha-cols { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-bottom: 12px; }
+.ct-ficha-cols > span { display: contents; }
+.ct-ficha-col { display: inline-flex; gap: 4px; align-items: center; }
+.ct-ficha-col input { width: 12em; }
+.ct-ficha-sec { border: 1px solid var(--border, #e2e8f0); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+.ct-ficha-sh { margin-bottom: 8px; }
 .ct-nowrap { white-space: nowrap; }
 .ct-linha { display: flex; gap: 6px; align-items: center; }
 .ct-linha input { flex: 1; }

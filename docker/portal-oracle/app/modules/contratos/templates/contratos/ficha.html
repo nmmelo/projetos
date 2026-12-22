@@ -5,29 +5,43 @@
 {% include "contratos/_tabs.html" %}
 <div class="ct-head">
   <div><h2>Ficha técnica</h2>
-    <p class="muted"><a href="{{ url_for('contratos.contrato', cid=c.id) }}">{{ c.titulo }}</a>{% if f and f.atualizado_em %} · atualizada em {{ f.atualizado_em[:16] }}{% if f.atualizado_por %} por {{ f.atualizado_por }}{% endif %}{% endif %}</p></div>
+    <p class="muted"><a href="{{ url_for('contratos.contrato', cid=c.id) }}">{{ c.titulo }}</a>{% if f and f.atualizado_em and not importado %} · atualizada em {{ f.atualizado_em[:16] }}{% if f.atualizado_por %} por {{ f.atualizado_por }}{% endif %}{% endif %}</p></div>
+  {% if pode %}<div class="buttons"><button type="button" class="btn" id="impB">⬆ Importar PDF…</button></div>{% endif %}
 </div>
+{% if importado %}
+<div class="flash warn">Dados lidos de <b>{{ importado.nome }}</b>: {{ importado.colunas }} coluna(s), {{ importado.secoes }} secção(ões), {{ importado.linhas }} linha(s).
+  <b>Ainda não foram guardados</b>: confirme e corrija abaixo e carregue em <b>Guardar</b> (ou Voltar para descartar).</div>
+{% endif %}
+{% if pode %}
+<form method="post" enctype="multipart/form-data" class="card stack" id="impP" hidden>
+  <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="acao" value="importar">
+  <h2>Importar de um PDF</h2>
+  <p class="hint">Lê o título (texto acima da primeira tabela), as colunas (primeira linha da primeira tabela) e as linhas de cada tabela.
+    Uma tabela que começa com uma linha de células unidas passa a ser uma secção (título e período, ex. "Contrato 1234" · "De 1 de maio de 2026 a 30 de abril de 2027").
+    O texto depois das tabelas vai para as especificações. Nada é guardado antes de confirmar.</p>
+  <label>Ficheiro PDF <input type="file" name="pdf" accept="application/pdf,.pdf" required></label>
+  <div class="buttons"><button class="primary">Ler o PDF</button></div>
+</form>
+{% endif %}
 <p class="hint">Especificações técnicas do contrato (opcional), para gerar o PDF a juntar ao pedido no eAvalia. O PDF sai com o que está no formulário:
-  pode alterar o título ou as linhas só para o export, sem guardar.</p>
+  pode alterar o título, as colunas ou as linhas só para o export, sem guardar.</p>
 <form method="post" class="stack wide-form eq-form" id="fFicha">
   <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <input type="hidden" name="tabela" id="tabela">
   <section class="card">
     <div class="grid2">
       <label>Título <input name="titulo" value="{{ (f.titulo if f else '') or padrao_titulo }}" maxlength="200"></label>
-      <label>Subtítulo <input name="subtitulo" value="{{ (f.subtitulo if f else '') or c.titulo }}" maxlength="300">
-        <span class="hint">Por omissão, o título do contrato.</span></label>
+      <label>Subtítulo <input name="subtitulo" value="{{ f.subtitulo or '' if f else c.titulo }}" maxlength="300">
+        <span class="hint">Por omissão, o título do contrato. Vazio = sem subtítulo.</span></label>
     </div>
   </section>
   <section class="card">
-    <h2>Descrição e quantidades</h2>
-    <table class="table ct-ficha-t"><thead><tr><th>Descrição</th><th class="ct-ficha-q">Qtd</th><th></th></tr></thead><tbody id="lns"></tbody></table>
-    <div class="buttons"><button type="button" class="btn small" id="addL">+ Linha</button>
-      <button type="button" class="btn small" id="colarB">Colar linhas…</button></div>
-    <div id="colarP" hidden class="stack">
-      <label>Cole aqui as linhas de uma tabela (Excel, Word): uma por linha, a quantidade na última coluna (separada por tabulação ou ";").
-        <textarea id="colarT" rows="5"></textarea></label>
-      <div class="buttons"><button type="button" class="btn small primary" id="colarOk">Acrescentar</button></div>
-    </div>
+    <h2>Tabela</h2>
+    <div class="ct-ficha-cols"><b>Colunas</b> <span id="cols"></span>
+      <button type="button" class="btn small" id="addCol">+ Coluna</button></div>
+    <div id="secs"></div>
+    <div class="buttons"><button type="button" class="btn small" id="addSec">+ Secção</button>
+      <span class="hint">Uma secção agrupa linhas com um título e um período (ex. um contrato de suporte com o seu CSI). Sem título nem período, as linhas ficam na tabela principal.</span></div>
   </section>
   <section class="card">
     <h2>Especificações (texto, opcional)</h2>
@@ -36,47 +50,81 @@
   <div class="buttons">
     {% if pode %}<button class="primary" name="acao" value="guardar">Guardar</button>{% endif %}
     <button class="btn" name="acao" value="pdf" formtarget="_blank">⬇ Gerar PDF</button>
-    <a class="btn" href="{{ url_for('contratos.contrato', cid=c.id) }}">Voltar</a>
+    <a class="btn" href="{{ url_for('contratos.ficha', cid=c.id) if importado else url_for('contratos.contrato', cid=c.id) }}">Voltar</a>
   </div>
 </form>
-{% if pode and f and f.id %}<section class="card"><form method="post" onsubmit='return confirm("Apagar a ficha técnica deste contrato?")'><input type="hidden" name="csrf" value="{{ csrf_token }}">
+{% if pode and f and f.id and not importado %}<section class="card"><form method="post" onsubmit='return confirm("Apagar a ficha técnica deste contrato?")'><input type="hidden" name="csrf" value="{{ csrf_token }}">
   <input type="hidden" name="acao" value="apagar"><button class="btn danger">Apagar ficha técnica</button></form></section>{% endif %}
 </div>
 <script>
 (() => {
   'use strict';
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-  let ls = {{ ((f.linhas if f else []) or [{'descricao': '', 'qtd': '1'}])|tojson }};
-  const tb = document.getElementById('lns');
-  function ler() { const v = n => [...document.getElementsByName(n)].map(x => x.value);
-    const d = v('descricao'), q = v('qtd'); ls = d.map((x, i) => ({descricao: x, qtd: q[i]})); }
-  function desenhar() {
-    tb.innerHTML = ls.map((l, i) => `<tr><td><input name="descricao" value="${esc(l.descricao)}" aria-label="Descrição" maxlength="1000"></td>
-      <td><input name="qtd" value="${esc(l.qtd)}" aria-label="Quantidade" maxlength="20" class="ct-ficha-q"></td>
-      <td class="nowrap"><button type="button" class="btn small" data-m="${i}" data-d="-1" aria-label="Subir" ${i ? '' : 'disabled'}>↑</button>
-        <button type="button" class="btn small" data-m="${i}" data-d="1" aria-label="Descer" ${i < ls.length - 1 ? '' : 'disabled'}>↓</button>
-        <button type="button" class="btn small" data-x="${i}" aria-label="Remover">✕</button></td></tr>`).join('')
-      || '<tr><td colspan="3" class="muted">Sem linhas (pode usar só o texto).</td></tr>';
+  const MAX = {{ max_colunas }};
+  let cols = {{ ((f.colunas if f else None) or padrao_colunas)|tojson }};
+  let secs = {{ ((f.secoes if f else None) or [{'titulo': '', 'periodo': '', 'linhas': [['', '1']]}])|tojson }};
+  const elCols = document.getElementById('cols'), elSecs = document.getElementById('secs');
+
+  function ler() {
+    cols = [...elCols.querySelectorAll('input')].map(x => x.value);
+    secs = [...elSecs.querySelectorAll('.ct-ficha-sec')].map(s => ({
+      titulo: s.querySelector('[data-k=titulo]').value, periodo: s.querySelector('[data-k=periodo]').value,
+      linhas: [...s.querySelectorAll('tbody tr[data-l]')].map(tr => [...tr.querySelectorAll('input')].map(x => x.value))}));
   }
-  tb.onclick = e => {
-    const x = e.target.closest('[data-x]'), m = e.target.closest('[data-m]');
-    if (x) { ler(); ls.splice(+x.dataset.x, 1); desenhar(); }
-    if (m) { ler(); const i = +m.dataset.m, j = i + +m.dataset.d; [ls[i], ls[j]] = [ls[j], ls[i]]; desenhar(); }
-  };
-  document.getElementById('addL').onclick = () => { ler(); ls.push({descricao: '', qtd: '1'}); desenhar(); tb.querySelector('tr:last-child input')?.focus(); };
-  const painel = document.getElementById('colarP');
-  document.getElementById('colarB').onclick = () => { painel.hidden = !painel.hidden; if (!painel.hidden) document.getElementById('colarT').focus(); };
-  document.getElementById('colarOk').onclick = () => {
-    ler();
-    ls = ls.filter(l => l.descricao.trim() || (l.qtd.trim() && l.qtd.trim() !== '1'));
-    for (const linha of document.getElementById('colarT').value.split(/\r?\n/)) {
-      const cols = linha.split(/\t|;/).map(s => s.trim()).filter(Boolean);
-      if (!cols.length || /^descri/i.test(cols[0])) continue;
-      const q = cols.length > 1 && /^\d+([.,]\d+)?$/.test(cols[cols.length - 1]) ? cols.pop() : '1';
-      ls.push({descricao: cols.join(' '), qtd: q});
+  function desenhar() {
+    elCols.innerHTML = cols.map((c, j) => `<span class="ct-ficha-col"><input value="${esc(c)}" aria-label="Nome da coluna ${j + 1}" maxlength="80">
+      <button type="button" class="btn small" data-cx="${j}" aria-label="Remover coluna" ${cols.length > 1 ? '' : 'disabled'}>✕</button></span>`).join('');
+    document.getElementById('addCol').disabled = cols.length >= MAX;
+    elSecs.innerHTML = secs.map((s, i) => `<div class="ct-ficha-sec">
+      <div class="grid2 ct-ficha-sh"><label>Título da secção <input data-k="titulo" value="${esc(s.titulo)}" maxlength="200" placeholder="(opcional) ex. Contrato 1234"></label>
+        <label>Período <input data-k="periodo" value="${esc(s.periodo)}" maxlength="200" placeholder="(opcional) ex. De 1 de maio de 2026 a 30 de abril de 2027"></label></div>
+      <table class="table ct-ficha-t"><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}<th></th></tr></thead><tbody>
+      ${s.linhas.map((ln, k) => `<tr data-l>${cols.map((_, j) => `<td><input value="${esc(ln[j])}" aria-label="${esc(cols[j])}" maxlength="1000"></td>`).join('')}
+        <td class="nowrap"><button type="button" class="btn small" data-s="${i}" data-m="${k}" data-d="-1" aria-label="Subir" ${k ? '' : 'disabled'}>↑</button>
+          <button type="button" class="btn small" data-s="${i}" data-m="${k}" data-d="1" aria-label="Descer" ${k < s.linhas.length - 1 ? '' : 'disabled'}>↓</button>
+          <button type="button" class="btn small" data-s="${i}" data-x="${k}" aria-label="Remover linha">✕</button></td></tr>`).join('')
+        || `<tr><td colspan="${cols.length + 1}" class="muted">Sem linhas.</td></tr>`}</tbody></table>
+      <div class="buttons"><button type="button" class="btn small" data-s="${i}" data-add>+ Linha</button>
+        <button type="button" class="btn small" data-s="${i}" data-colar>Colar linhas…</button>
+        ${secs.length > 1 ? `<button type="button" class="btn small" data-s="${i}" data-sm="-1" ${i ? '' : 'disabled'}>↑ Secção</button>
+        <button type="button" class="btn small" data-s="${i}" data-sm="1" ${i < secs.length - 1 ? '' : 'disabled'}>↓ Secção</button>
+        <button type="button" class="btn small danger" data-s="${i}" data-sx>Remover secção</button>` : ''}</div>
+      <div class="stack" data-cp hidden><label>Cole aqui linhas de uma tabela (Excel, Word): uma por linha, colunas separadas por tabulação ou ";".
+        <textarea rows="4"></textarea></label><div class="buttons"><button type="button" class="btn small primary" data-s="${i}" data-colok>Acrescentar</button></div></div>
+    </div>`).join('');
+  }
+  elCols.onclick = e => { const b = e.target.closest('[data-cx]'); if (!b) return; ler(); const j = +b.dataset.cx;
+    cols.splice(j, 1); secs.forEach(s => s.linhas.forEach(l => l.splice(j, 1))); desenhar(); };
+  elCols.oninput = () => elSecs.querySelectorAll('thead').forEach(th => {
+    const ns = [...elCols.querySelectorAll('input')].map(x => x.value); th.querySelectorAll('th').forEach((h, j) => { if (j < ns.length) h.textContent = ns[j]; }); });
+  document.getElementById('addCol').onclick = () => { ler(); cols.push('Coluna ' + (cols.length + 1)); secs.forEach(s => s.linhas.forEach(l => l.push(''))); desenhar(); };
+  document.getElementById('addSec').onclick = () => { ler(); secs.push({titulo: '', periodo: '', linhas: [cols.map(() => '')]}); desenhar(); };
+  elSecs.onclick = e => {
+    const b = e.target.closest('button[data-s]'); if (!b) return;
+    const sec = b.closest('.ct-ficha-sec');
+    if (b.hasAttribute('data-colar')) { const p = sec.querySelector('[data-cp]'); p.hidden = !p.hidden; if (!p.hidden) p.querySelector('textarea').focus(); return; }
+    const ta = sec.querySelector('[data-cp] textarea').value;
+    ler(); const s = secs[+b.dataset.s];
+    if (b.dataset.x !== undefined) s.linhas.splice(+b.dataset.x, 1);
+    else if (b.dataset.m !== undefined) { const i = +b.dataset.m, j = i + +b.dataset.d; [s.linhas[i], s.linhas[j]] = [s.linhas[j], s.linhas[i]]; }
+    else if (b.hasAttribute('data-add')) s.linhas.push(cols.map(() => ''));
+    else if (b.dataset.sm !== undefined) { const i = +b.dataset.s, j = i + +b.dataset.sm; [secs[i], secs[j]] = [secs[j], secs[i]]; }
+    else if (b.hasAttribute('data-sx')) { if (!confirm('Remover esta secção e as suas linhas?')) return; secs.splice(+b.dataset.s, 1); }
+    else if (b.hasAttribute('data-colok')) {
+      s.linhas = s.linhas.filter(l => l.some(x => x.trim()));
+      for (const linha of ta.split(/\r?\n/)) {
+        const cs = linha.split(/\t|;/).map(x => x.trim());
+        if (!cs.some(Boolean)) continue;
+        if (cs.map(x => x.toLowerCase()).join('|') === cols.map(x => x.toLowerCase()).join('|')) continue;   // cabecalho
+        while (cs.length > cols.length) { const x = cs.splice(cols.length - 1, 2); cs.splice(cols.length - 1, 0, x.join(' ')); }
+        s.linhas.push(cols.map((_, j) => cs[j] || ''));
+      }
     }
-    document.getElementById('colarT').value = ''; painel.hidden = true; desenhar();
+    desenhar();
   };
+  document.getElementById('fFicha').addEventListener('submit', () => { ler(); document.getElementById('tabela').value = JSON.stringify({colunas: cols, secoes: secs}); });
+  const impB = document.getElementById('impB');
+  if (impB) impB.onclick = () => { const p = document.getElementById('impP'); p.hidden = !p.hidden; };
   desenhar();
 })();
 </script>
