@@ -1588,6 +1588,8 @@ button.lv-chip { cursor: pointer; }
 .ct-head p { margin: 0; }
 .ct-h3 { font-size: 14px; margin: 12px 0 4px; }
 .ct-pre { white-space: pre-wrap; }
+.ct-ficha-t input { width: 100%; }
+.ct-ficha-q { width: 6em; text-align: center; }
 .ct-nowrap { white-space: nowrap; }
 .ct-linha { display: flex; gap: 6px; align-items: center; }
 .ct-linha input { flex: 1; }

@@ -2,7 +2,7 @@
   {% if pode_gerir is defined and pode_gerir %}<a class="btn primary" href="{{ url_for('contratos.contrato_form', u=u if u is defined else None) }}">+ Novo contrato</a>{% endif %}</div>
 <nav class="tabs">
   {% set ep = request.endpoint %}
-  {% for e, r, perm, extra in [('contratos.home', 'Home', None, ()), ('contratos.lista', 'Contratos', None, ('contratos.contrato', 'contratos.contrato_form')),
+  {% for e, r, perm, extra in [('contratos.home', 'Home', None, ()), ('contratos.lista', 'Contratos', None, ('contratos.contrato', 'contratos.contrato_form', 'contratos.ficha')),
                                ('contratos.renovacoes', 'Renovações', None, ('contratos.renovacao', 'contratos.renovacao_form')),
                                ('contratos.calendario', 'Calendário', None, ()), ('contratos.custos', 'Custos', None, ()), ('contratos.empresas', 'Empresas e parceiros', None, ('contratos.empresa_form',)),
                                ('contratos.legislacao', 'Legislação', None, ()),

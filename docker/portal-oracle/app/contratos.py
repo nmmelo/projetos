@@ -20,6 +20,7 @@ import hashlib
 import json
 import logging
 import re
+import unicodedata
 import urllib.request
 import xml.etree.ElementTree as ET
 
@@ -897,6 +898,7 @@ def apagar_contrato(cid: int) -> None:
         t.run("DELETE FROM ct_renovacoes WHERE contrato_id = ?", (cid,))
         t.run("DELETE FROM ct_historico WHERE contrato_id = ?", (cid,))
         t.run("DELETE FROM ct_alertas WHERE contrato_id = ?", (cid,))
+        t.run("DELETE FROM ct_fichas WHERE contrato_id = ?", (cid,))
         t.run("UPDATE lic_licencas SET contrato_id = NULL WHERE contrato_id = ?", (cid,))   # modulo Licencas
         t.run("DELETE FROM ct_contratos WHERE id = ?", (cid,))
 
@@ -1761,3 +1763,144 @@ def verificar_fontes(par: dict | None = None) -> tuple[str, str]:
     msg = f"{len(fs)} fonte(s), {novas} novidade(s)" + (f"; erros: {'; '.join(erros)}" if erros else "")
     # estados do agendamento: sucesso / aviso / erro (outro valor conta como falha)
     return ("erro" if len(erros) == len(fs) else "aviso" if erros else "sucesso"), msg
+
+
+# ============================================================================ ficha tecnica (especificacoes, PDF p/ eAvalia)
+FICHA_TITULO = "Especificações técnicas"
+# fontes procuradas para o PDF (Carlito = metricas do Calibri); sem nenhuma usa-se a Helvetica do PDF (so latin-1)
+FICHA_FONTES = (
+    ("/usr/share/fonts/truetype/crosextra/Carlito-Regular.ttf", "/usr/share/fonts/truetype/crosextra/Carlito-Bold.ttf"),
+    ("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"),
+    ("/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf", "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf"),
+    ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+    ("/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf", "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans-Bold.ttf"),
+)
+
+
+def ficha(cid: int) -> dict | None:
+    """Ficha tecnica guardada do contrato (None se ainda nao tem)."""
+    with store.tx() as t:
+        f = t.one("SELECT * FROM ct_fichas WHERE contrato_id = ?", (cid,))
+    if f:
+        f["linhas"] = _json(f["linhas"], [])
+    return f
+
+
+def ficha_dados(f, c: dict) -> dict:
+    """Le a ficha do formulario (linhas descricao[]/qtd[]); o subtitulo vazio passa a ser o titulo do contrato."""
+    linhas = []
+    for desc, qtd in zip(f.getlist("descricao"), f.getlist("qtd")):
+        desc, qtd = (desc or "").strip()[:1000], (qtd or "").strip()[:20]
+        if desc or qtd:
+            linhas.append({"descricao": desc, "qtd": qtd})
+    return {"titulo": (f.get("titulo") or "").strip()[:200] or FICHA_TITULO,
+            "subtitulo": (f.get("subtitulo") or "").strip()[:300] or c["titulo"],
+            "linhas": linhas, "notas": (f.get("notas") or "").strip()[:20000]}
+
+
+def guardar_ficha(cid: int, d: dict, por: str) -> None:
+    if not d["linhas"] and not d["notas"]:
+        raise ErroContratos("Indique pelo menos uma linha ou o texto das especificações.")
+    v = {"titulo": d["titulo"], "subtitulo": d["subtitulo"], "linhas": json.dumps(d["linhas"], ensure_ascii=False),
+         "notas": d["notas"] or None, "atualizado_em": store.now(), "atualizado_por": por}
+    with store.tx() as t:
+        fid = t.val("SELECT id FROM ct_fichas WHERE contrato_id = ?", (cid,))
+        if fid:
+            t.update("ct_fichas", v, "id = ?", (fid,))
+        else:
+            t.insert("ct_fichas", {"contrato_id": cid, **v})
+        _hist(t, por, "Ficha técnica atualizada", contrato_id=cid)
+
+
+def apagar_ficha(cid: int, por: str) -> None:
+    with store.tx() as t:
+        t.run("DELETE FROM ct_fichas WHERE contrato_id = ?", (cid,))
+        _hist(t, por, "Ficha técnica apagada", contrato_id=cid)
+
+
+def ficha_pdf(d: dict) -> bytes:
+    """PDF A4 da ficha: titulo, subtitulo (versaletes), tabela Descricao / Qtd e texto livre."""
+    try:
+        from fpdf import FPDF
+        from fpdf.fonts import FontFace
+    except ImportError as exc:
+        raise ErroContratos("Falta o pacote Python fpdf2 (está no requirements.txt: atualizar o portal "
+                            "com instalar.sh --atualizar ou reiniciar o contentor).") from exc
+    import os
+    pdf = FPDF(format="A4")
+    pdf.set_margins(20, 20, 20)
+    pdf.set_auto_page_break(True, 20)
+    pdf.set_title(d["titulo"])
+    pdf.set_subject(d["subtitulo"])
+    fonte = next((x for x in FICHA_FONTES if all(os.path.exists(p) for p in x)), None)
+    if fonte:
+        pdf.add_font("Ficha", "", fonte[0])
+        pdf.add_font("Ficha", "B", fonte[1])
+        fam = "Ficha"
+
+        def txt(s):
+            return s or ""
+    else:
+        fam = "Helvetica"
+        trocas = {"€": "EUR", "–": "-", "—": "-", "“": '"', "”": '"', "‘": "'", "’": "'", "…": "...", "•": "-"}
+
+        def txt(s):
+            s = "".join(trocas.get(ch, ch) for ch in (s or ""))
+            return s.encode("latin-1", "replace").decode("latin-1")
+    pdf.add_page()
+    largura = pdf.w - pdf.l_margin - pdf.r_margin
+    # titulo
+    pdf.set_font(fam, "B", 16)
+    pdf.set_text_color(31, 56, 100)
+    pdf.multi_cell(largura, 9, txt(d["titulo"]).upper(), align="C", new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(4)
+    # subtitulo em versaletes (maiusculas grandes, minusculas em maiusculas pequenas); se nao couber, texto normal
+    pdf.set_text_color(68, 114, 196)
+    sub = txt(d["subtitulo"])
+    grande, pequena = 14, 11
+    runs = []
+    for ch in sub:
+        tam = pequena if ch.islower() else grande
+        if runs and runs[-1][1] == tam:
+            runs[-1][0] += ch.upper()
+        else:
+            runs.append([ch.upper(), tam])
+    total = 0.0
+    for s, tam in runs:
+        pdf.set_font(fam, "", tam)
+        total += pdf.get_string_width(s)
+    if sub and total <= largura:
+        pdf.set_x(pdf.l_margin + (largura - total) / 2)
+        for s, tam in runs:
+            pdf.set_font(fam, "", tam)
+            pdf.cell(pdf.get_string_width(s), 8, s)
+        pdf.ln(8)
+    elif sub:
+        pdf.set_font(fam, "", 12)
+        pdf.multi_cell(largura, 7, sub, align="C", new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(8)
+    pdf.set_text_color(0, 0, 0)
+    if d["linhas"]:
+        pdf.set_font(fam, "", 10.5)
+        pdf.set_draw_color(0, 0, 0)
+        pdf.set_line_width(0.2)
+        cab = FontFace(emphasis="BOLD", fill_color=(146, 208, 80), color=(0, 0, 0))
+        with pdf.table(col_widths=(largura - 18, 18), text_align=("LEFT", "CENTER"), headings_style=cab,
+                       line_height=6, padding=(1, 1.5), first_row_as_headings=True) as tab:
+            linha = tab.row()
+            linha.cell("Descrição" if fonte else txt("Descrição"), align="CENTER")
+            linha.cell("Qtd")
+            for x in d["linhas"]:
+                linha = tab.row()
+                linha.cell(txt(x["descricao"]))
+                linha.cell(txt(x["qtd"]))
+        pdf.ln(6)
+    if d["notas"]:
+        pdf.set_font(fam, "", 10.5)
+        pdf.multi_cell(largura, 5.5, txt(d["notas"]), new_x="LMARGIN", new_y="NEXT")
+    return bytes(pdf.output())
+
+
+def ficha_nome_ficheiro(d: dict) -> str:
+    base = re.sub(r"[^A-Za-z0-9._-]+", "_", unicodedata.normalize("NFKD", d["subtitulo"]).encode("ascii", "ignore").decode())
+    return f"Especificacoes_tecnicas_{base.strip('_')[:80] or 'contrato'}.pdf"

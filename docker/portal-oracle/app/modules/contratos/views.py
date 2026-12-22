@@ -1,7 +1,7 @@
 """Rotas do modulo Contratos."""
 import datetime as dt
 
-from flask import abort, flash, g, jsonify, redirect, render_template, request, url_for
+from flask import Response, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
 from ... import auth, contratos as ct, ldap_auth, modulos
 from . import bp, MODULO
@@ -131,10 +131,54 @@ def contrato(cid):
     if "licencas" in modulos.ativos() and g.user.can("modulo.licencas"):
         from ... import licencas
         lics = licencas.do_contrato(cid)
-    return render_template("contratos/contrato.html", c=c, pode=pode, licencas=lics, hc=ct.historico_custos(c), empresa=ct.entidade(c["empresa_id"]),
+    return render_template("contratos/contrato.html", c=c, pode=pode, ficha=ct.ficha(cid), licencas=lics, hc=ct.historico_custos(c), empresa=ct.entidade(c["empresa_id"]),
                            parceiro=ct.entidade(c["parceiro_id"]), procedimento=ct.nome_procedimento(c["procedimento"]),
                            AMBITOS=ct.AMBITOS, PAGAMENTOS=ct.PAGAMENTOS, OBJETOS=ct.OBJETOS,
                            avisos=[a for a in ct.avisos([c]) if a["tipo"] != "atrasado"])
+
+
+@bp.route("/contratos/<int:cid>/ficha", methods=["GET", "POST"])
+@auth.requires(MODULO.acesso)
+def ficha(cid):
+    """Ficha tecnica (especificacoes) do contrato: editar, guardar e gerar o PDF (p/ o eAvalia).
+    O PDF usa o que esta no formulario, por isso pode-se alterar o titulo/linhas so para o export."""
+    c = _contrato(cid)
+    pode = ct.pode_editar(g.user, c)
+    f = ct.ficha(cid)
+    if request.method == "POST":
+        acao = request.form.get("acao")
+        if acao in ("guardar", "apagar") and not pode:
+            abort(403)
+        try:
+            if acao == "apagar":
+                ct.apagar_ficha(cid, g.user.username)
+                flash("Ficha técnica apagada.", "ok")
+                return redirect(url_for("contratos.contrato", cid=cid))
+            d = ct.ficha_dados(request.form, c)
+            if acao == "guardar":
+                ct.guardar_ficha(cid, d, g.user.username)
+                flash("Ficha técnica guardada.", "ok")
+                return redirect(url_for("contratos.ficha", cid=cid))
+            if acao == "pdf":
+                if not d["linhas"] and not d["notas"]:
+                    raise ct.ErroContratos("A ficha está vazia: indique pelo menos uma linha ou o texto das especificações.")
+                return _pdf(d)
+            abort(400)
+        except ct.ErroContratos as exc:
+            flash(str(exc), "error")
+            f = {**d, "contrato_id": cid} if acao != "apagar" else f
+    elif request.args.get("pdf") and f:
+        try:
+            return _pdf(f)
+        except ct.ErroContratos as exc:
+            flash(str(exc), "error")
+    return render_template("contratos/ficha.html", c=c, f=f, pode=pode, padrao_titulo=ct.FICHA_TITULO)
+
+
+def _pdf(d: dict) -> Response:
+    nome = ct.ficha_nome_ficheiro(d)
+    return Response(ct.ficha_pdf(d), mimetype="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="{nome}"'})
 
 
 # ============================================================================ renovacoes

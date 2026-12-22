@@ -7,8 +7,9 @@
 <div class="ct-head">
   <div><h2>{{ c.titulo }} {{ estado(c.estado) }}</h2>
     <p class="muted">{{ c.descricao or '' }}</p></div>
-  {% if pode %}<div class="buttons"><a class="btn primary" href="{{ url_for('contratos.renovacao_form', cid=c.id) }}">+ Nova renovação</a>
-    <a class="btn" href="{{ url_for('contratos.contrato_form', cid=c.id) }}">✎ Editar</a></div>{% endif %}
+  <div class="buttons">{% if pode %}<a class="btn primary" href="{{ url_for('contratos.renovacao_form', cid=c.id) }}">+ Nova renovação</a>{% endif %}
+    {% if pode or ficha %}<a class="btn" href="{{ url_for('contratos.ficha', cid=c.id) }}">📄 Ficha técnica</a>{% endif %}
+    {% if pode %}<a class="btn" href="{{ url_for('contratos.contrato_form', cid=c.id) }}">✎ Editar</a>{% endif %}</div>
 </div>
 {% for a in avisos %}<div class="flash {{ 'error' if a.nivel == 'erro' else 'warn' }}">{{ a.texto }}</div>{% endfor %}
 
@@ -28,6 +29,8 @@
       {% if c.centro_custo %}<tr><th>Centro de custo</th><td><a href="{{ url_for('contratos.custos', centro=c.centro_custo) }}">{{ c.centro_custo }}</a></td></tr>{% endif %}
       <tr><th>Fluxo / procedimento</th><td>{{ c.fluxo or 'fluxo padrão' }} · {{ procedimento if c.procedimento else 'sugerido pelo valor' }}</td></tr>
       <tr><th>Validade atual</th><td>{{ dias(c.dias, c.fim) }}</td></tr>
+      <tr><th>Ficha técnica</th><td>{% if ficha %}<a href="{{ url_for('contratos.ficha', cid=c.id) }}">{{ ficha.linhas|length }} linha(s){{ ' + texto' if ficha.notas }}</a>
+        · <a href="{{ url_for('contratos.ficha', cid=c.id, pdf=1) }}" target="_blank">PDF</a>{% else %}—{% endif %}</td></tr>
       {% if c.notas %}<tr><th>Notas</th><td class="ct-pre">{{ c.notas }}</td></tr>{% endif %}
     </table>
   </section>

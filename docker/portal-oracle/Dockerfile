@@ -17,6 +17,7 @@ RUN apt-get update \
       python3 python3-venv \
       nginx openssh-server supervisor cron sudo \
       git iputils-ping iproute2 vim nano less curl wget ca-certificates procps tzdata unzip \
+      fonts-crosextra-carlito fonts-dejavu-core \
  && rm -rf /var/lib/apt/lists/* \
  && rm -f /etc/nginx/sites-enabled/default \
  # a imagem ubuntu traz o utilizador 'ubuntu' com UID 1000: remover para o 'portal' ficar com 1000

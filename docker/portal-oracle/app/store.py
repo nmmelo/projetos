@@ -18,7 +18,7 @@ TABLES = ("settings", "oracle_dbs", "profiles", "users", "jobs", "backups", "sys
           "git_repos", "eq_equipas", "eq_membros", "eq_prioridades", "eq_estados", "eq_tarefas", "eq_participantes",
           "eq_fases", "eq_historico", "cert_certificados", "cert_endpoints", "cliente_agendados",
           "ct_unidades", "ct_entidades", "ct_contratos", "ct_renovacoes", "ct_passos", "ct_historico", "ct_fluxos",
-          "ct_parametros", "ct_param_hist", "ct_procedimentos", "ct_links", "ct_fontes", "ct_novidades",
+          "ct_parametros", "ct_param_hist", "ct_procedimentos", "ct_links", "ct_fontes", "ct_novidades", "ct_fichas",
           "lic_licencas", "lic_servidores")
 
 # Definicoes volateis (escritas pelo agente a cada poucos segundos): fora dos backups
@@ -735,6 +735,16 @@ _SCHEMA = [
         resumo TEXT,
         criado_em VARCHAR(19),
         criado_por VARCHAR(64)
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS ct_fichas (
+        id {ID},
+        contrato_id INTEGER NOT NULL,
+        titulo VARCHAR(200),
+        subtitulo VARCHAR(300),
+        linhas {LONGTEXT},
+        notas {LONGTEXT},
+        atualizado_em VARCHAR(19),
+        atualizado_por VARCHAR(64)
     ){SUFFIX}""",
     """CREATE TABLE IF NOT EXISTS ct_alertas (
         id {ID},

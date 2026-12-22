@@ -1178,3 +1178,10 @@ A base legal do ajuste direto técnico deve ser confirmada pelo jurista (o n.º 
 > nos avisos apenas mostra a empresa e reponsavel, contudo se o contrato for pelo parceiro não parece, deve verificar, se o campo empresa tiver sem nada ou sem referencia devia mostrar o parceiro.
 
 **Resposta:** Quando o contrato não tem empresa (campo vazio ou empresa que já não existe), os avisos da Home, o email dos alertas, a lista de renovações, o calendário e os custos mostram o parceiro, com a indicação "(parceiro)". Nas renovações vale o parceiro da própria renovação, se tiver um; senão, o do contrato.
+
+## 119. Contratos: ficha técnica (especificações) e PDF para o eAvalia
+
+**Pergunta:**
+> preciso no modulo de contratos, ter associado aos contratos uma ficha técnica, onde podemos colocar ou não caso seja necessário as especificações tecnicas  , que depois podemos gerar o pdf para colocar junto da plataforma eavalia, um exemplo na imagem, o titulo pode ser com base no titulo do contrato por defeito ou podemos alterar na altura do export, podemos editar os dados antes de exportar o pdf
+
+**Resposta:** Cada contrato pode ter uma **ficha técnica** (opcional, botão "📄 Ficha técnica" na página do contrato; tabela `ct_fichas`): título ("Especificações técnicas"), subtítulo (por omissão o título do contrato), tabela **Descrição / Qtd** (acrescentar, ordenar, remover e "Colar linhas…" do Excel/Word) e texto livre por baixo. **Gerar PDF** cria um PDF A4 como o exemplo (título a azul, subtítulo em versaletes, cabeçalho da tabela a verde) com o que está no formulário, por isso pode-se alterar o título ou as linhas só para o export sem guardar; **Guardar** fica para a próxima vez. Pacote `fpdf2` no requirements.txt e fonte Carlito no Dockerfile (com Liberation/DejaVu/Helvetica como alternativa).

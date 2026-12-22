@@ -11906,4 +11906,56 @@
     <origem>Software proprietário (só a empresa pode dar suporte): "Ajuste direto — competência técnica", independente do valor.</origem>
     <traducao>Proprietary software (only that company can provide support): "Direct award — technical grounds", regardless of value.</traducao>
   </texto>
+  <texto>
+    <origem>Ficha técnica</origem>
+    <traducao>Technical sheet</traducao>
+  </texto>
+  <texto>
+    <origem>📄 Ficha técnica</origem>
+    <traducao>📄 Technical sheet</traducao>
+  </texto>
+  <texto>
+    <origem>Descrição e quantidades</origem>
+    <traducao>Description and quantities</traducao>
+  </texto>
+  <texto>
+    <origem>Especificações (texto, opcional)</origem>
+    <traducao>Specifications (text, optional)</traducao>
+  </texto>
+  <texto>
+    <origem>Texto que aparece por baixo da tabela</origem>
+    <traducao>Text shown below the table</traducao>
+  </texto>
+  <texto>
+    <origem>+ Linha</origem>
+    <traducao>+ Row</traducao>
+  </texto>
+  <texto>
+    <origem>Colar linhas…</origem>
+    <traducao>Paste rows…</traducao>
+  </texto>
+  <texto>
+    <origem>⬇ Gerar PDF</origem>
+    <traducao>⬇ Generate PDF</traducao>
+  </texto>
+  <texto>
+    <origem>Apagar ficha técnica</origem>
+    <traducao>Delete technical sheet</traducao>
+  </texto>
+  <texto>
+    <origem>Subtítulo</origem>
+    <traducao>Subtitle</traducao>
+  </texto>
+  <texto>
+    <origem>Por omissão, o título do contrato.</origem>
+    <traducao>By default, the contract title.</traducao>
+  </texto>
+  <texto>
+    <origem>Ficha técnica guardada.</origem>
+    <traducao>Technical sheet saved.</traducao>
+  </texto>
+  <texto>
+    <origem>Ficha técnica apagada.</origem>
+    <traducao>Technical sheet deleted.</traducao>
+  </texto>
 </lingua>
