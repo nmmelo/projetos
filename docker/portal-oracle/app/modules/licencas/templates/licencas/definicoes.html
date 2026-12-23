@@ -3,10 +3,34 @@
 {% block content %}
 <div class="ct">
 {% include "licencas/_tabs.html" %}
+<section class="card" id="grupos">
+  <h2>Grupos</h2>
+  <p class="hint">Grupos para organizar as licenças (ex. bases de dados, sistemas operativos, virtualização, escritório). Na licença escolhe-se o grupo; a lista aparece agrupada e pode filtrar-se por grupo.</p>
+  <table class="table">
+    <thead><tr><th>Nome</th><th>Descrição</th><th>Cor</th><th>Ordem</th><th class="num">Licenças</th><th></th></tr></thead>
+    <tbody>{% for gr in grupos %}<tr>
+      <td><form id="fg{{ gr.id }}" method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="acao" value="grupo"><input type="hidden" name="id" value="{{ gr.id }}"></form>
+        <input form="fg{{ gr.id }}" name="nome" value="{{ gr.nome }}" required maxlength="100" aria-label="Nome"></td>
+      <td><input form="fg{{ gr.id }}" name="descricao" value="{{ gr.descricao or '' }}" maxlength="500" aria-label="Descrição"></td>
+      <td><input form="fg{{ gr.id }}" type="color" name="cor" value="{{ gr.cor or '#64748b' }}" aria-label="Cor"></td>
+      <td><input form="fg{{ gr.id }}" type="number" name="ordem" value="{{ gr.ordem }}" style="width:70px" aria-label="Ordem"></td>
+      <td class="num"><a href="{{ url_for('licencas.lista', grupo=gr.id, estado='todas') }}">{{ gr.n }}</a></td>
+      <td class="ct-nowrap"><button form="fg{{ gr.id }}" class="btn small">Guardar</button>
+        <form method="post" class="ct-inl" onsubmit='return confirm({{ ("Apagar o grupo " ~ gr.nome ~ "? " ~ gr.n ~ " licença(s) ficam sem grupo.")|tojson }})'>
+          <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="acao" value="apagar_grupo"><input type="hidden" name="id" value="{{ gr.id }}">
+          <button class="btn small danger" aria-label="Apagar">✕</button></form></td></tr>{% endfor %}
+    <tr><td><form id="fgnovo" method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="acao" value="grupo"></form>
+        <input form="fgnovo" name="nome" required maxlength="100" placeholder="Novo grupo" aria-label="Nome do novo grupo"></td>
+      <td><input form="fgnovo" name="descricao" maxlength="500" aria-label="Descrição"></td>
+      <td><input form="fgnovo" type="color" name="cor" value="#2563eb" aria-label="Cor"></td>
+      <td><input form="fgnovo" type="number" name="ordem" value="{{ (grupos|length + 1) * 10 }}" style="width:70px" aria-label="Ordem"></td><td></td>
+      <td><button form="fgnovo" class="btn small primary">+ Criar</button></td></tr>
+    </tbody></table>
+</section>
 <section class="card" id="alertas">
   <h2>Alertas</h2>
   {% if not smtp %}<div class="flash warn">O envio de email está desligado (módulo SMTP inativo ou envio desligado): só as notificações no portal.</div>{% endif %}
-  <form method="post" class="stack"><input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <form method="post" class="stack"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="acao" value="alertas">
     <label>Avisar quando faltarem (dias antes do fim) <input name="dias" value="{{ a.dias|join(', ') }}" placeholder="90, 60, 30, 7">
       <span class="hint">Um aviso em cada marco e outro quando a validade termina. Licenças sem data de fim (perpétuas) não geram avisos.</span></label>
     <label class="inline"><input type="checkbox" name="suporte" value="1" {{ 'checked' if a.suporte }}> Avisar também do fim do suporte / manutenção</label>

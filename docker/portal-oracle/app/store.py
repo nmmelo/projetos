@@ -19,7 +19,7 @@ TABLES = ("settings", "oracle_dbs", "profiles", "users", "jobs", "backups", "sys
           "eq_fases", "eq_historico", "cert_certificados", "cert_endpoints", "cliente_agendados",
           "ct_unidades", "ct_entidades", "ct_contratos", "ct_renovacoes", "ct_passos", "ct_historico", "ct_fluxos",
           "ct_parametros", "ct_param_hist", "ct_procedimentos", "ct_links", "ct_fontes", "ct_novidades", "ct_fichas",
-          "lic_licencas", "lic_servidores")
+          "lic_licencas", "lic_servidores", "lic_grupos")
 
 # Definicoes volateis (escritas pelo agente a cada poucos segundos): fora dos backups
 VOLATEIS = ("agente_estado", "sistema_metricas", "smtp_estado", "regras_iniciais", "regras_iniciais_2", "i18n_rev")
@@ -767,6 +767,7 @@ _SCHEMA = [
         quantidade INTEGER,
         referencia VARCHAR(150),
         contrato_id INTEGER,
+        grupo_id INTEGER,
         data_inicio VARCHAR(10),
         data_fim VARCHAR(10),
         suporte_fim VARCHAR(10),
@@ -776,6 +777,13 @@ _SCHEMA = [
         criado_em VARCHAR(19),
         criado_por VARCHAR(64),
         atualizado_em VARCHAR(19)
+    ){SUFFIX}""",
+    """CREATE TABLE IF NOT EXISTS lic_grupos (
+        id {ID},
+        nome VARCHAR(100) NOT NULL,
+        descricao VARCHAR(500),
+        cor VARCHAR(9),
+        ordem INTEGER NOT NULL DEFAULT 0
     ){SUFFIX}""",
     """CREATE TABLE IF NOT EXISTS lic_servidores (
         id {ID},
@@ -912,6 +920,7 @@ class Store:
         self._migrate_modulos()
         self._add_column("jobs", "progress", "INTEGER")
         self._add_column("ct_contratos", "centro_custo", "VARCHAR(60)")       # Contratos: centro de custos
+        self._add_column("lic_licencas", "grupo_id", "INTEGER")              # Licencas: grupos
         self._add_column("jobs", "runner", "VARCHAR(20)")
         self._alargar("cliente_comandos", "args", "VARCHAR(4000)")   # firewall: varias operacoes num pedido
         self._alargar("jobs", "runner", "VARCHAR(20)")         # 'agente_oracle' nao cabia em 10 (PG/MariaDB)

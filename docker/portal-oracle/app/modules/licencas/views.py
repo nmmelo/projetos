@@ -41,12 +41,16 @@ def index():
 @auth.requires(MODULO.acesso)
 def lista():
     f = {"q": (request.args.get("q") or "").strip(), "estado": request.args.get("estado", "ativa"),
-         "contrato": request.args.get("contrato", type=int) or None, "host": (request.args.get("host") or "").strip()}
+         "contrato": request.args.get("contrato", type=int) or None, "host": (request.args.get("host") or "").strip(),
+         "grupo": request.args.get("grupo", type=int) or None}
     if f["estado"] == "todas":
         f["estado"] = None
     ls = lic.licencas(f)
-    return render_template("licencas/lista.html", ls=ls, f=f, kpi=lic.resumo(lic.licencas()),
-                           contratos=_contratos(), pode=lic.pode_gerir(g.user), avisos=lic.avisos(ls))
+    gs = lic.grupos()
+    agrupada = bool(gs) and request.args.get("ver") != "lista" and not f["grupo"]
+    return render_template("licencas/lista.html", ls=ls, f=f, kpi=lic.resumo(lic.licencas()), grupos=gs,
+                           blocos=lic.agrupar(ls) if agrupada else [{"id": None, "nome": None, "cor": None, "licencas": ls}],
+                           agrupada=agrupada, contratos=_contratos(), pode=lic.pode_gerir(g.user), avisos=lic.avisos(ls))
 
 
 @bp.route("/nova", methods=["GET", "POST"])
@@ -72,7 +76,7 @@ def form(lid=None):
                  "contrato_id": request.args.get("contrato", type=int), "servidores": []}
     return render_template("licencas/form.html", x=base, contratos=_contratos(), pessoas=lic.pessoas(),
                            hosts=lic.hostnames_conhecidos(), TIPOS=lic.TIPOS, METRICAS=lic.METRICAS, ESTADOS=lic.ESTADOS,
-                           com_contratos=lic.contratos_ativo())
+                           com_contratos=lic.contratos_ativo(), grupos=lic.grupos())
 
 
 @bp.route("/<int:lid>", methods=["GET", "POST"])
@@ -117,10 +121,24 @@ def servidores():
 @auth.requires(ADMIN)
 def definicoes():
     if request.method == "POST":
-        lic.guardar_alertas(request.form)
-        flash("Alertas guardados.", "ok")
-        return redirect(url_for("licencas.definicoes"))
+        acao, ancora = request.form.get("acao", "alertas"), "alertas"
+        try:
+            if acao == "grupo":
+                lic.guardar_grupo(request.form, request.form.get("id", type=int))
+                flash("Grupo guardado.", "ok")
+                ancora = "grupos"
+            elif acao == "apagar_grupo":
+                n = lic.apagar_grupo(request.form.get("id", type=int))
+                flash(f"Grupo apagado ({n} licença(s) ficaram sem grupo).", "ok")
+                ancora = "grupos"
+            else:
+                lic.guardar_alertas(request.form)
+                flash("Alertas guardados.", "ok")
+        except lic.ErroLicencas as exc:
+            flash(str(exc), "error")
+            ancora = "grupos"
+        return redirect(url_for("licencas.definicoes", _anchor=ancora))
     from ... import agendamento, equipa
     return render_template("licencas/definicoes.html", a=lic.config_alertas(), pode=lic.pode_gerir(g.user),
-                           proximos=lic.proximos_avisos(),
+                           proximos=lic.proximos_avisos(), grupos=lic.grupos(),
                            smtp=equipa.smtp_ativo(), agenda=agendamento.obter("licencas.validade"))

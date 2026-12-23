@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Traducoes do portal para ingles. Catalogo dos textos: cada <origem> e um texto do portal (portugues).
      Alteracoes feitas no portal (Configuracao > Aparencia > Linguagem) ficam na base de dados e tem prioridade. -->
-<lingua codigo="en" nome="English" textos="2964">
+<lingua codigo="en" nome="English" textos="3009">
   <texto>
     <origem>(ainda sem diálogo: a mensagem não foi enviada)</origem>
     <traducao>(no dialogue yet: the message was not sent)</traducao>
@@ -12009,5 +12009,33 @@
   <texto>
     <origem>Atualiza sozinha enquanto edita.</origem>
     <traducao>Updates by itself while you edit.</traducao>
+  </texto>
+  <texto>
+    <origem>Grupos</origem>
+    <traducao>Groups</traducao>
+  </texto>
+  <texto>
+    <origem>Todos os grupos</origem>
+    <traducao>All groups</traducao>
+  </texto>
+  <texto>
+    <origem>Ver sem grupos</origem>
+    <traducao>Show without groups</traducao>
+  </texto>
+  <texto>
+    <origem>Agrupar por grupo</origem>
+    <traducao>Group by group</traducao>
+  </texto>
+  <texto>
+    <origem>Novo grupo</origem>
+    <traducao>New group</traducao>
+  </texto>
+  <texto>
+    <origem>— sem grupo —</origem>
+    <traducao>— no group —</traducao>
+  </texto>
+  <texto>
+    <origem>+ criar grupos</origem>
+    <traducao>+ create groups</traducao>
   </texto>
 </lingua>

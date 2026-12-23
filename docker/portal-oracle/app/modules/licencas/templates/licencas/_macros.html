@@ -13,3 +13,4 @@
 {% if x.quantidade is none %}<span class="muted">{{ x.em_uso }} em uso</span>{% else %}
 <b>{{ x.em_uso }}</b> / {{ x.quantidade }}{% if x.livres is not none %} <small class="{{ 'eq-prazo atras' if x.livres < 0 else 'muted' }}">({{ x.livres ~ ' livres' if x.livres >= 0 else (-x.livres) ~ ' a mais' }})</small>{% endif %}{% endif %}
 {%- endmacro %}
+{% macro grupo(nome, cor) -%}{% if nome %}<span class="eq-chip" style="--c:{{ cor or '#64748b' }}">{{ nome }}</span>{% endif %}{%- endmacro %}

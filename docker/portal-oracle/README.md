@@ -1050,13 +1050,13 @@ Módulo **Licenças** (desligado por omissão: Configuração → Módulos). Reg
 | Servidores da licença | Um ou mais **hostnames**, cada um com a quantidade usada e notas (ex. produção). O campo sugere os hostnames já usados e os clientes do módulo Clientes. A soma é comparada com a quantidade comprada: em uso / total, livres ou **a mais** (licença marcada "Excedida"). |
 | Por servidor | Cada hostname com as licenças instaladas, a quantidade e a validade; clicar no hostname filtra a lista. |
 | Calendário | Ano inteiro, um quadro por mês com as licenças cuja validade ou suporte termina nesse mês (cor: expirada, a expirar, válida), os dias que faltam, a quantidade e os servidores. |
-| Definições | Alertas: **quando avisar** (marcos: 90, 60, 30 e 7 dias antes do fim, por omissão, e no fim), avisar também do fim do suporte, quem recebe (responsável da licença e outros emails) e como (**email** e/ou **notificação no portal**); lista dos **próximos avisos** (data, licença, marco). |
+| Definições | **Grupos**: criar, editar (nome, descrição, cor, ordem) e apagar grupos (as licenças desse grupo ficam sem grupo); na licença escolhe-se o grupo, a lista aparece **agrupada por grupo** ("Ver sem grupos" para a lista simples) e filtra-se por grupo ou "(sem grupo)"; o grupo aparece também na ficha e em Por servidor. Alertas: **quando avisar** (marcos: 90, 60, 30 e 7 dias antes do fim, por omissão, e no fim), avisar também do fim do suporte, quem recebe (responsável da licença e outros emails) e como (**email** e/ou **notificação no portal**); lista dos **próximos avisos** (data, licença, marco). |
 
 Ligação aos **Contratos**: na licença escolhe-se um dos contratos que o utilizador vê; a página do contrato mostra as licenças ligadas (com "+ Licença" para criar uma já ligada). O **custo fica no contrato** (nas renovações): a licença mostra o custo do contrato no ano, a variação e a estimativa, com ligação ao histórico. Apagar um contrato deixa as licenças sem contrato.
 
 **Avisos** (tarefa "Avisos de validade das licenças", 08:30, Configuração → Agendamento): um aviso por licença e por marco antes do fim da validade (e do suporte, se ligado) e outro quando termina; vai para o sininho e por email do responsável e dos emails das Definições, e gera o evento *Licença (ou suporte) a expirar ou expirada* (regras iniciais: sininho de quem tem o módulo; email aos destinatários padrão quando expira). A tarefa termina com `aviso` quando há licenças com mais instalações do que a quantidade.
 
-Permissões: acesso ao módulo (ver), `licencas.gerir` (criar, editar e apagar), `licencas.admin` (Definições). Tabelas `lic_licencas` e `lic_servidores` (nos backups) e `lic_alertas`.
+Permissões: acesso ao módulo (ver), `licencas.gerir` (criar, editar e apagar), `licencas.admin` (Definições). Tabelas `lic_licencas`, `lic_servidores` e `lic_grupos` (nos backups) e `lic_alertas`.
 
 ---
 

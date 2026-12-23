@@ -1199,3 +1199,11 @@ A base legal do ajuste direto técnico deve ser confirmada pelo jurista (o n.º 
 > para além de pdf podiamos ter um preview para ver como vai ficar.
 
 **Resposta:** Na ficha técnica há o botão **👁 Pré-visualizar**, que mostra na própria página, por baixo do formulário, o PDF exatamente como vai sair (o mesmo gerador do "Gerar PDF", com o que está no formulário, sem guardar). Enquanto a pré-visualização está aberta, atualiza sozinha cerca de um segundo depois de cada alteração (título, colunas, secções, linhas ou texto); se a ficha estiver vazia, mostra o motivo.
+
+## 122. Licenças: grupos
+
+**Pergunta:**
+> no modulo de licenças , podemos ter nas definições a opção grupo, onde podemos criar um grupo que depois associamos a uma licença, para ser mais facil agrupar
+
+**Resposta:** Licenças → Definições tem a secção **Grupos** (nome, descrição, cor e ordem; editar e apagar — as licenças de um grupo apagado ficam sem grupo). Na licença escolhe-se o grupo (campo "Grupo"). A lista de licenças aparece agrupada por grupo, pela ordem definida e com "Sem grupo" no fim ("Ver sem grupos" volta à lista simples), e tem o filtro por grupo ou "(sem grupo)". O grupo aparece também na ficha da licença e em Por servidor. Tabela nova `lic_grupos` (nos backups) e coluna `lic_licencas.grupo_id`.
+

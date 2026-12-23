@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "licencas/_macros.html" import dias, situacao, uso with context %}
+{% from "licencas/_macros.html" import dias, situacao, uso, grupo with context %}
 {% block title %}Licenças{% endblock %}
 {% block content %}
 <div class="ct">
@@ -16,17 +16,26 @@
   <select name="estado" aria-label="Estado">
     {% for k, v in [('ativa', 'Ativas'), ('a_expirar', 'A expirar'), ('expirada', 'Expiradas'), ('excedida', 'Quantidade excedida'), ('terminada', 'Terminadas'), ('todas', 'Todas')] %}
     <option value="{{ k }}" {{ 'selected' if (f.estado or 'todas') == k }}>{{ v }}</option>{% endfor %}</select>
+  {% if grupos %}<select name="grupo" aria-label="Grupo"><option value="">Todos os grupos</option>
+    {% for gr in grupos %}<option value="{{ gr.id }}" {{ 'selected' if f.grupo == gr.id }}>{{ gr.nome }}</option>{% endfor %}
+    <option value="-1" {{ 'selected' if f.grupo == -1 }}>(sem grupo)</option></select>{% endif %}
   {% if contratos %}<select name="contrato" aria-label="Contrato"><option value="">Todos os contratos</option>
     {% for c in contratos %}<option value="{{ c.id }}" {{ 'selected' if f.contrato == c.id }}>{{ c.titulo }}</option>{% endfor %}</select>{% endif %}
   {% if f.host %}<input type="hidden" name="host" value="{{ f.host }}"><a class="eq-chip" href="{{ url_for('licencas.lista', estado=f.estado or 'todas', q=f.q) }}" title="Tirar o filtro">servidor: {{ f.host }} ✕</a>{% endif %}
   <button class="btn">Filtrar</button>
+  {% if grupos and not f.grupo %}<span class="eq-esp"></span>
+    {% set base = {'q': f.q or None, 'estado': f.estado or 'todas', 'contrato': f.contrato, 'host': f.host or None} %}
+    {% if agrupada %}<a class="btn small" href="{{ url_for('licencas.lista', ver='lista', **base) }}">Ver sem grupos</a>
+    {% else %}<a class="btn small" href="{{ url_for('licencas.lista', **base) }}">Agrupar por grupo</a>{% endif %}{% endif %}
 </form>
 {% if not ls %}<p class="muted">Sem licenças{% if pode %} — <a href="{{ url_for('licencas.form') }}">criar a primeira</a>{% endif %}.</p>{% else %}
+{% for b in blocos %}
+{% if agrupada %}<h2 class="lic-grupo-h">{{ grupo(b.nome, b.cor) if b.id else '<span class="muted">Sem grupo</span>'|safe }} <small class="muted">{{ b.licencas|length }}</small></h2>{% endif %}
 <table class="table eq-tab">
   <thead><tr><th>Licença</th><th>Tipo</th><th>Quantidade (em uso / total)</th><th>Servidores</th><th>Contrato</th><th>Validade</th><th>Suporte</th><th>Situação</th></tr></thead>
-  <tbody>{% for x in ls %}
+  <tbody>{% for x in b.licencas %}
   <tr class="{{ 'eq-fim' if x.estado != 'ativa' }}{{ ' eq-atras' if x.situacao == 'expirada' or (x.excedida and x.estado == 'ativa') }}" onclick="location='{{ url_for('licencas.detalhe', lid=x.id) }}'">
-    <td><b>{{ x.nome }}</b>{% if x.versao %} <small class="muted">{{ x.versao }}</small>{% endif %}<br><small class="muted">{{ x.fabricante or '' }}{{ ' · ' if x.fabricante and x.descricao }}{{ (x.descricao or '')[:80] }}</small></td>
+    <td><b>{{ x.nome }}</b>{% if not agrupada %} {{ grupo(x.grupo, x.grupo_cor) }}{% endif %}{% if x.versao %} <small class="muted">{{ x.versao }}</small>{% endif %}<br><small class="muted">{{ x.fabricante or '' }}{{ ' · ' if x.fabricante and x.descricao }}{{ (x.descricao or '')[:80] }}</small></td>
     <td><small>{{ x.tipo_txt }}<br>{{ x.metrica_txt }}</small></td>
     <td>{{ uso(x) }}</td>
     <td><small translate="no">{% for s in x.servidores[:3] %}{{ s.hostname }}{{ ' (' ~ s.quantidade ~ ')' }}<br>{% endfor %}{% if x.servidores|length > 3 %}+{{ x.servidores|length - 3 }}{% endif %}{% if not x.servidores %}<span class="muted">—</span>{% endif %}</small></td>
@@ -35,6 +44,7 @@
     <td>{{ dias(x.dias_suporte, x.suporte_fim, '—') }}</td>
     <td>{{ situacao(x) }}</td></tr>{% endfor %}
   </tbody></table>
+{% endfor %}
 <p class="hint">{{ ls|length }} licença(s). Sem data de fim = perpétua.</p>{% endif %}
 </div>
 {% endblock %}

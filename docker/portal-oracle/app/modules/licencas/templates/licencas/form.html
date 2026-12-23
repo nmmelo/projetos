@@ -16,6 +16,11 @@
     <div class="grid3">
       <label>Tipo <select name="tipo">{% for k, v in TIPOS.items() %}<option value="{{ k }}" {{ 'selected' if x.tipo == k }}>{{ v }}</option>{% endfor %}</select></label>
       <label>Referência / n.º de licença <input name="referencia" value="{{ x.referencia or '' }}" maxlength="150" translate="no" placeholder="ex. CSI, n.º de contrato de suporte"></label>
+      <label>Grupo <select name="grupo_id"><option value="">— sem grupo —</option>
+        {% for gr in grupos %}<option value="{{ gr.id }}" {{ 'selected' if x.grupo_id|string == gr.id|string }}>{{ gr.nome }}</option>{% endfor %}</select>
+        {% if user.can('licencas.admin') %}<a class="hint" href="{{ url_for('licencas.definicoes', _anchor='grupos') }}" target="_blank">+ criar grupos</a>{% endif %}</label>
+    </div>
+    <div class="grid3">
       <label>Estado <select name="estado">{% for k, v in ESTADOS.items() %}<option value="{{ k }}" {{ 'selected' if x.estado == k }}>{{ v }}</option>{% endfor %}</select></label>
     </div>
   </section>

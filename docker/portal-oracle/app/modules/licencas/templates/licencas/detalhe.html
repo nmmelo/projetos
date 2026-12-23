@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "licencas/_macros.html" import data, dias, situacao, uso with context %}
+{% from "licencas/_macros.html" import data, dias, situacao, uso, grupo with context %}
 {% block title %}Licença · {{ x.nome }}{% endblock %}
 {% block content %}
 <div class="ct">
@@ -16,6 +16,7 @@
   <section class="card">
     <h2>Licença</h2>
     <table class="kv">
+      <tr><th>Grupo</th><td>{% if x.grupo %}<a href="{{ url_for('licencas.lista', grupo=x.grupo_id, estado='todas') }}">{{ grupo(x.grupo, x.grupo_cor) }}</a>{% else %}—{% endif %}</td></tr>
       <tr><th>Fabricante</th><td>{{ x.fabricante or '—' }}</td></tr>
       <tr><th>Tipo</th><td>{{ x.tipo_txt }}</td></tr>
       <tr><th>Quantidade</th><td>{{ x.quantidade if x.quantidade is not none else '—' }} {{ x.metrica_txt }}</td></tr>

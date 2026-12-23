@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "licencas/_macros.html" import dias with context %}
+{% from "licencas/_macros.html" import dias, grupo with context %}
 {% block title %}Licenças · Por servidor{% endblock %}
 {% block content %}
 <div class="ct">
@@ -15,7 +15,7 @@
   <tr class="{{ 'eq-fim' if x.estado != 'ativa' }}">
     {% if loop.first %}<td rowspan="{{ h.licencas|length }}" translate="no"><b><a href="{{ url_for('licencas.lista', host=h.hostname, estado='todas') }}">{{ h.hostname }}</a></b>
       {% if h.alertas %}<br><span class="eq-prazo atras">{{ h.alertas }} a expirar / expirada(s)</span>{% endif %}</td>{% endif %}
-    <td><a href="{{ url_for('licencas.detalhe', lid=x.id) }}">{{ x.nome }}</a>{% if x.estado != 'ativa' %} <small class="muted">(terminada)</small>{% endif %}</td>
+    <td><a href="{{ url_for('licencas.detalhe', lid=x.id) }}">{{ x.nome }}</a> {{ grupo(x.grupo, x.grupo_cor) }}{% if x.estado != 'ativa' %} <small class="muted">(terminada)</small>{% endif %}</td>
     <td><small>{{ x.fabricante or '—' }}</small></td>
     <td class="num">{{ x.quantidade }} <small class="muted">{{ x.metrica }}</small></td>
     <td>{{ dias(x.dias, x.data_fim) }}</td>
