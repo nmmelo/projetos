@@ -51,7 +51,7 @@ Sem `sudo`/root o script pára e indica o comando correto.
 | 2. Marcar não usados | Lista os que estão no sites-available e não no sites-enabled e renomeia-os para `<ficheiro>.delete` (todos, um a um ou nenhum). Mostra também os já marcados |
 | 3. Migrar (um a um) | Para cada site do sites-enabled pergunta se quer migrar, mostra cada parâmetro e o novo nome do pool, pré-visualiza as alterações e só aplica com confirmação |
 | 4. Migrar (AUTO) | Faz tudo com os valores por defeito; depois de cada virtualhost mostra o que foi feito e espera Enter (ou `a` para abortar) |
-| 5. php.ini e extensões | Compara `apache2/php.ini` com `fpm/php.ini` e as extensões ativas nos dois `conf.d` |
+| 5. php.ini e extensões | Compara os valores de `apache2/php.ini` e `fpm/php.ini` como o PHP os lê (ignora aspas, espaços e comentários) e as extensões ativas nos dois `conf.d`. Pode copiar o do apache2: guarda `php.ini.bak-<data>`, valida o php-fpm e repõe a cópia se houver erro |
 | 6. Validar | `apache2ctl configtest` + `php-fpmX.Y -t`, com o ficheiro e a linha do erro |
 | 7. Desativar mod_php | Confirma que não fica nada pendente, `a2dismod phpX.Y`, troca `mpm_prefork` → `mpm_event`, valida, restart e indica o que falta para desinstalar |
 | 8. Ficheiro env | Ver o conteúdo, passar a usar, criar novo (o anterior fica em `.bak-<data>`) ou apagar |

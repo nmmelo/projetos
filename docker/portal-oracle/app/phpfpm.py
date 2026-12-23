@@ -32,7 +32,10 @@ ACOES = {
                          ".htaccess → .user.ini, validação (reverte o vhost se falhar) e reload.", True),
     "reload": ("Reload", "Valida e faz reload do php-fpm e do Apache.", True),
     "ini": ("php.ini / extensões", "Compara apache2/php.ini com fpm/php.ini e ativa no fpm as extensões em falta "
-                                   "(copia o php.ini só com AUTO_COPIAR_INI=s).", True),
+                                   "no conf.d (copia o php.ini só com AUTO_COPIAR_INI=s).", True),
+    "ini_copiar": ("Copiar php.ini", "Substitui o fpm/php.ini pelo apache2/php.ini, para os sites ficarem com os mesmos "
+                                     "valores e extensões. Guarda cópia do atual (php.ini.bak-<data>), valida o php-fpm e "
+                                     "repõe a cópia se houver erro. Só fica ativo depois do Reload.", True),
     "delete": ("Marcar não usados", "Marca como .delete os ficheiros do sites-available que não estão no "
                                     "sites-enabled (só com AUTO_MARCAR_DELETE=s).", True),
     "desativar": ("Desativar mod_php", "a2dismod phpX.Y, mpm_prefork → mpm_event (AUTO_MPM_EVENT), valida e restart "
@@ -72,6 +75,8 @@ AUTOS = [
     ("AUTO_RESTART_APACHE", "Restart do Apache depois de desativar", "s"),
     ("AUTO_MARCAR_DELETE", "Marcar como .delete os não usados", "n"),
 ]
+# acoes do portal que o agente corre com outra acao e uma resposta AUTO_* fixa (nao precisam de um agente novo)
+ACOES_AGENTE = {"ini_copiar": ("ini", 'AUTO_COPIAR_INI="s"')}
 ACOES_PARAM = ("manter", "remover", "padrao")
 CHAVE_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
@@ -277,9 +282,14 @@ def ultimo_comando(cid: int) -> dict | None:
     return r
 
 
+def acao_de(args: dict) -> str:
+    """Acao do portal a partir dos argumentos do pedido (a que o agente corre pode ser outra: ACOES_AGENTE)."""
+    return str(args.get("acao_portal") or args.get("acao") or "")
+
+
 def _acao(r: dict) -> str:
     try:
-        return (json.loads(r.get("args") or "{}") or {}).get("acao") or ""
+        return acao_de(json.loads(r.get("args") or "{}") or {})
     except ValueError:
         return ""
 
@@ -306,7 +316,8 @@ def pedir(cid: int, acao: str, por: str = "") -> int:
                       "AND estado IN ('PENDENTE', 'EM CURSO')", (cid,))
     if ativo:
         raise ValueError(f"já há uma operação a decorrer neste servidor (#{ativo['id']})")
-    cmd = clientes.criar_comando(cid, "phpfpm", json.dumps({"acao": acao}), por)
+    args = {"acao": ACOES_AGENTE[acao][0], "acao_portal": acao} if acao in ACOES_AGENTE else {"acao": acao}
+    cmd = clientes.criar_comando(cid, "phpfpm", json.dumps(args), por)
     rot, desc, altera = ACOES[acao]
     clientes.comando_linha(cmd, f"pedido por {por or 'portal'}: {rot} — {desc}")
     tem_env = bool(env_dados(cid).get("texto"))
@@ -329,7 +340,10 @@ def entregar(c: dict, cmd_id: int) -> dict:
         raise LookupError("comando não encontrado")
     txt = open(SCRIPT, encoding="utf-8").read()
     clientes.comando_linha(cmd_id, f"o agente descarregou o script ({script_info()['versao']}) e o env")
-    return {"script": txt, "sha256": hashlib.sha256(txt.encode()).hexdigest(), "env": env_dados(c["id"]).get("texto") or ""}
+    env = env_dados(c["id"]).get("texto") or ""
+    if _acao(r) in ACOES_AGENTE:       # so para esta execucao: no script vale a ultima linha de cada chave
+        env = (env.rstrip("\n") + "\n" if env.strip() else "") + ACOES_AGENTE[_acao(r)][1] + "\n"
+    return {"script": txt, "sha256": hashlib.sha256(txt.encode()).hexdigest(), "env": env}
 
 
 def guardar_resultado(cid: int, cmd_id: int, dados: dict) -> None:

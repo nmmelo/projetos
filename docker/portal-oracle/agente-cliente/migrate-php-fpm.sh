@@ -16,7 +16,7 @@
 
 set -o pipefail
 
-VERSION="1.2.0"
+VERSION="1.3.0"
 SCRIPT_NAME="$(basename "$0")"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TS="$(date +%Y%m%d_%H%M%S)"
@@ -530,30 +530,113 @@ carregar_envvars() {
 }
 
 # ----------------------------------------------------- php.ini e extensões
+# Onde se faz cada operação: no menu é a opção; sem perguntas (portal) é a ação com o mesmo nome
+onde() {   # onde nº
+    if (( ! NAO_INTERATIVO )); then echo "opção $1"; return; fi
+    case $1 in
+        2) echo 'ação "Marcar não usados"' ;;
+        5) echo 'ação "php.ini / extensões"' ;;
+        7) echo 'ação "Desativar mod_php"' ;;
+    esac
+}
+
+# Diretivas ativas de um php.ini: chave<US>valor para comparar<US>valor para mostrar.
+# Como o PHP: sem aspas, espaços, CR nem comentários; On=Yes=True=1 e Off=No=False=None=0=vazio; se repetida vale a última.
+# As extensões saem uma por linha, só com o nome (oci8.so = oci8 = /caminho/oci8.so).
+_ini_valores() {
+    [[ -r $1 ]] || return 0
+    awk '
+        function apara(t) { sub(/^[ \t]+/, "", t); sub(/[ \t]+$/, "", t); return t }
+        { sub(/\r$/, "") }
+        /^[ \t]*([;#[]|$)/ { next }
+        {
+            i = index($0, "="); if (!i) next
+            k = apara(substr($0, 1, i - 1)); v = apara(substr($0, i + 1))
+            q = substr(v, 1, 1)
+            if (q == "\"" || q == "\047") {
+                resto = substr(v, 2); j = index(resto, q)
+                if (j && apara(substr(resto, j + 1)) ~ /^(;.*)?$/) v = substr(resto, 1, j - 1)
+            } else { sub(/;.*$/, "", v); v = apara(v) }
+            if (k == "extension" || k == "zend_extension") {
+                sub(/^.*\//, "", v); sub(/\.so$/, "", v)
+                if (v != "") ext[k "\037" v] = v
+                next
+            }
+            c = tolower(v)
+            if (c ~ /^(on|yes|true)$/) c = "1"; else if (c ~ /^(off|no|false|none|0)$/) c = ""; else c = v
+            cmp[k] = c; val[k] = v
+        }
+        END {
+            for (k in cmp) printf "%s\037%s\037%s\n", k, cmp[k], val[k]
+            for (e in ext) { split(e, p, "\037"); printf "%s\037%s\037%s\n", p[1], ext[e], ext[e] }
+        }' "$1"
+}
+
+# Diferenças reais entre apache2/php.ini e fpm/php.ini -> INI_K, INI_A, INI_F (diretiva e os dois valores)
+# e INI_EXT (extensões que o mod_php carrega pelo php.ini e o fpm não carrega, nem pelo conf.d)
+ini_diferencas() {   # apache2/php.ini fpm/php.ini
+    INI_K=(); INI_A=(); INI_F=(); INI_EXT=()
+    local -A ca=() va=() cf=() vf=() todas=() ea=() ef=() da=() df=()
+    local k c v f nd='(não definido)' sep=$'\037'
+    while IFS=$sep read -r k c v; do
+        if [[ $k == *extension ]]; then ea[$k $v]=1; else ca[$k]=$c; va[$k]=$v; todas[$k]=1; fi
+    done < <(_ini_valores "$1")
+    while IFS=$sep read -r k c v; do
+        if [[ $k == *extension ]]; then ef[$k $v]=1; else cf[$k]=$c; vf[$k]=$v; todas[$k]=1; fi
+    done < <(_ini_valores "$2")
+    for f in "$(dirname "$1")"/conf.d/*.ini; do
+        while IFS=$sep read -r k c v; do [[ $k == *extension ]] && da[$k $v]=1; done < <(_ini_valores "$f")
+    done
+    for f in "$(dirname "$2")"/conf.d/*.ini; do
+        while IFS=$sep read -r k c v; do [[ $k == *extension ]] && df[$k $v]=1; done < <(_ini_valores "$f")
+    done
+    while IFS= read -r k; do
+        [[ -n $k ]] || continue
+        [[ -n ${ca[$k]+x} && -n ${cf[$k]+x} && ${ca[$k]} == "${cf[$k]}" ]] && continue
+        INI_K+=("$k")
+        if [[ ${k,,} =~ (_pw|password|passwd|secret)$ || ${va[$k]-}${vf[$k]-} == *auth=* ]]; then   # não mostra passwords
+            INI_A+=("$( [[ -n ${ca[$k]+x} ]] && echo '***' || echo "$nd")"); INI_F+=("$( [[ -n ${cf[$k]+x} ]] && echo '***' || echo "$nd")")
+        else INI_A+=("${va[$k]-$nd}"); INI_F+=("${vf[$k]-$nd}"); fi
+    done < <(printf '%s\n' "${!todas[@]}" | sort)
+    while IFS= read -r k; do
+        [[ -n $k && -z ${ef[$k]-}${df[$k]-} ]] || continue
+        INI_K+=("${k%% *}"); INI_A+=("${k#* }"); INI_F+=("(não carregada)"); INI_EXT+=("${k#* }")
+    done < <(printf '%s\n' "${!ea[@]}" | sort)
+    while IFS= read -r k; do
+        [[ -n $k && -z ${ea[$k]-}${da[$k]-} ]] || continue
+        INI_K+=("${k%% *}"); INI_A+=("(não carregada)"); INI_F+=("${k#* }")
+    done < <(printf '%s\n' "${!ef[@]}" | sort)
+}
+
+# Copia o php.ini com backup, valida o php-fpm e repõe o anterior se houver erro
+copiar_ini() {   # apache2/php.ini fpm/php.ini
+    local bak="$2.bak-$TS" l
+    if ! run cp -p "$2" "$bak"; then err "Não consegui guardar a cópia $bak: nada foi alterado"; return 1; fi
+    if ! run cp "$1" "$2"; then err "Falhou a cópia para $2"; run cp -p "$bak" "$2"; return 1; fi
+    (( DRY_RUN )) && return 0
+    if ! validar_fpm; then
+        run cp -p "$bak" "$2"
+        err "O php-fpm não aceita este php.ini: reposto o anterior"; return 1
+    fi
+    ok "fpm/php.ini substituído pelo do apache2 (backup $bak)"
+    if fpm_instalado; then
+        while IFS= read -r l; do warn "$l"; done < <("$FPM_BIN" -t 2>&1 | grep -i 'unable to load dynamic library' | cut -c1-300)
+    fi
+    warn "Só fica ativo depois do reload do $FPM_SERVICE"
+}
+
 comparar_ini() {
     titulo "php.ini e extensões: apache2 vs fpm (PHP $PHP_VER)"
-    local ia="$PHP_ETC/$PHP_VER/apache2/php.ini" if_="$PHP_ETC/$PHP_VER/fpm/php.ini"
+    local ia="$PHP_ETC/$PHP_VER/apache2/php.ini" if_="$PHP_ETC/$PHP_VER/fpm/php.ini" i rc=0
     if [[ ! -r $ia || ! -r $if_ ]]; then warn "Não encontrei $ia e/ou $if_"; return 0; fi
-    local ta tf
-    ta=$(mktemp); tf=$(mktemp)
-    _ini_norm() { grep -Ev '^[[:space:]]*(;|\[|$)' "$1" | sed -E 's/[[:space:]]*=[[:space:]]*/=/; s/[[:space:]]+$//' | sort -u; }
-    _ini_norm "$ia" >"$ta"; _ini_norm "$if_" >"$tf"
-    local -A va=() vf=() k=()
-    local l
-    while IFS= read -r l; do va[${l%%=*}]=${l#*=}; k[${l%%=*}]=1; done <"$ta"
-    while IFS= read -r l; do vf[${l%%=*}]=${l#*=}; k[${l%%=*}]=1; done <"$tf"
-    rm -f "$ta" "$tf"
-    tbl_init "Diretiva|apache2/php.ini|fpm/php.ini"
-    local n dif=0
-    for n in $(printf '%s\n' "${!k[@]}" | sort); do
-        [[ ${va[$n]-} == "${vf[$n]-}" ]] && continue
-        tbl_add "$n|${va[$n]-(não definido)}|${vf[$n]-(não definido)}"; dif=1
-    done
-    if (( dif )); then
+    ini_diferencas "$ia" "$if_"
+    if (( ${#INI_K[@]} )); then
         warn "Diferenças entre os php.ini (com o php-fpm passa a valer o fpm/php.ini):"
+        tbl_init "Diretiva|apache2/php.ini|fpm/php.ini"
+        for i in "${!INI_K[@]}"; do tbl_add "${INI_K[i]}|${INI_A[i]//|/¦}|${INI_F[i]//|/¦}"; done
         tbl_show
         if perguntar_sn "Copiar o apache2/php.ini para o fpm/php.ini (com backup)?" n AUTO_COPIAR_INI; then
-            run cp -p "$if_" "$if_.bak-$TS" && run cp "$ia" "$if_" && ok "fpm/php.ini substituído (backup $if_.bak-$TS)"
+            copiar_ini "$ia" "$if_" || rc=1
         fi
     else
         ok "Os dois php.ini têm os mesmos valores"
@@ -577,6 +660,7 @@ comparar_ini() {
             ok "As mesmas extensões estão ativas no apache2 e no fpm"
         fi
     fi
+    return $rc
 }
 
 # ------------------------------------------------------------ sites
@@ -1250,7 +1334,7 @@ mostrar_resumo() {
 #   auto    — o script faz sozinho
 #   decisao — o script pergunta (ou usa o env / AUTO_*): convém decidir antes
 #   humano  — o script não faz: precisa de intervenção humana
-A_AREA=(); A_SITE=(); A_QUEM=(); A_ITEM=(); A_DET=(); A_VH=()
+A_AREA=(); A_SITE=(); A_QUEM=(); A_ITEM=(); A_DET=(); A_VH=(); A_INI=()
 ANALISE_JSON=""
 a_add() { A_AREA+=("$1"); A_SITE+=("$2"); A_QUEM+=("$3"); A_ITEM+=("$4"); A_DET+=("$5"); log "ANALISE [$3] ${2:--} $4: $5"; }
 
@@ -1282,7 +1366,7 @@ _grep_codigo() {   # padrao docroot -> ficheiros (máx. 60 s)
 
 analisar_migracao() {
     titulo "Análise pré-migração (nada é alterado)"
-    A_AREA=(); A_SITE=(); A_QUEM=(); A_ITEM=(); A_DET=(); A_VH=()
+    A_AREA=(); A_SITE=(); A_QUEM=(); A_ITEM=(); A_DET=(); A_VH=(); A_INI=()
     local -A usados_antes=(); local k
     for k in "${!NOMES_USADOS[@]}"; do usados_antes[$k]=1; done
     NOMES_USADOS=()          # só contam os pools que existem (não os reservados por uma simulação anterior)
@@ -1329,7 +1413,7 @@ analisar_migracao() {
     for k in proxy proxy_fcgi setenvif; do modulo_ativo "$k" || falta+=("$k"); done
     if (( ${#falta[@]} )); then a_add apache "" auto "Módulos do Apache" "a2enmod ${falta[*]}"
     else a_add apache "" ok "Módulos do Apache" "proxy, proxy_fcgi e setenvif ativos"; fi
-    if [[ $mpm == prefork ]]; then a_add apache "" auto "MPM" "mpm_prefork (exigido pelo mod_php): passa a mpm_event ao desativar o mod_php (opção 7)"
+    if [[ $mpm == prefork ]]; then a_add apache "" auto "MPM" "mpm_prefork (exigido pelo mod_php): passa a mpm_event ao desativar o mod_php ($(onde 7))"
     else a_add apache "" ok "MPM" "mpm_${mpm:-?}"; fi
 
     local fpmconf="$PHP_ETC/$PHP_VER/fpm/php-fpm.conf"
@@ -1342,22 +1426,24 @@ analisar_migracao() {
     # php.ini e extensões
     local ia="$PHP_ETC/$PHP_VER/apache2/php.ini" if_="$PHP_ETC/$PHP_VER/fpm/php.ini"
     if [[ -r $ia && -r $if_ ]]; then
-        local dif
-        dif=$(diff <(grep -Ev '^[[:space:]]*(;|\[|$)' "$ia" | sed -E 's/[[:space:]]*=[[:space:]]*/=/' | sort -u) \
-                   <(grep -Ev '^[[:space:]]*(;|\[|$)' "$if_" | sed -E 's/[[:space:]]*=[[:space:]]*/=/' | sort -u) \
-              | grep -E '^<' | sed 's/^< //' | cut -d= -f1 | sort -u | xargs)
-        if [[ -n $dif ]]; then
-            local ex="" n2=0
-            for k in $dif; do ((n2++ < 3)) && ex+="$k: $(ini_valor "$ia" "$k") → $(ini_valor "$if_" "$k"); "; done
-            a_add php "" decisao "php.ini" "$(wc -w <<<"$dif") diretiva(s) diferentes entre apache2/php.ini e fpm/php.ini (${ex%; }): o php-fpm usa o fpm/php.ini — copiar (opção 5) ou ajustar"
+        ini_diferencas "$ia" "$if_"
+        if (( ${#INI_K[@]} )); then
+            local ex="" i
+            for i in "${!INI_K[@]}"; do
+                (( i < 3 )) && ex+="${INI_K[i]}: ${INI_A[i]:-(vazio)} → ${INI_F[i]:-(vazio)}; "
+                A_INI+=("{\"diretiva\":$(js "${INI_K[i]}"),\"apache2\":$(js "${INI_A[i]}"),\"fpm\":$(js "${INI_F[i]}")}")
+            done
+            (( ${#INI_K[@]} > 3 )) && ex+="…; "
+            a_add php "" decisao "php.ini" "${#INI_K[@]} diferença(s) entre apache2/php.ini e fpm/php.ini (${ex%; }): o php-fpm usa o fpm/php.ini — copiar o do apache2 ($( ((NAO_INTERATIVO)) && echo 'ação "Copiar php.ini"' || onde 5)) ou ajustar o do fpm à mão"
+            (( ${#INI_EXT[@]} )) && a_add php "" decisao "Extensões do php.ini" "o apache2/php.ini carrega ${INI_EXT[*]} e o php-fpm não (nem no php.ini nem no conf.d): os sites que precisam delas falham depois de migrados"
         else a_add php "" ok "php.ini" "apache2 e fpm iguais"; fi
     elif [[ -r $ia ]]; then
-        a_add php "" decisao "php.ini" "o fpm/php.ini só existe depois de instalar o php-fpm: comparar a seguir (opção 5)"
+        a_add php "" decisao "php.ini" "o fpm/php.ini só existe depois de instalar o php-fpm: comparar a seguir ($(onde 5))"
     fi
     local da="$PHP_ETC/$PHP_VER/apache2/conf.d" df="$PHP_ETC/$PHP_VER/fpm/conf.d" ext=()
     if [[ -d $da ]]; then
         for k in "$da"/*.ini; do [[ -e $k ]] || continue; [[ -e $df/$(basename "$k") ]] || ext+=("$(basename "$k" .ini)"); done
-        if (( ${#ext[@]} )); then a_add php "" auto "Extensões" "ativas no apache2 e não no fpm: ${ext[*]} (ativadas no fpm — opção 5)"
+        if (( ${#ext[@]} )); then a_add php "" auto "Extensões" "ativas no apache2 e não no fpm: ${ext[*]} (ativar no fpm — $(onde 5))"
         else a_add php "" ok "Extensões" "as mesmas no apache2 e no fpm"; fi
     fi
 
@@ -1391,7 +1477,7 @@ analisar_migracao() {
     avr=$(readlink -f "$SITES_AVAILABLE")
     local nao_usados=()
     for f in "${AV_LIST[@]}"; do [[ -z ${EN_MAP[$f]} ]] && nao_usados+=("$f"); done
-    (( ${#nao_usados[@]} )) && a_add sites "" decisao "Não usados" "${#nao_usados[@]} no sites-available sem sites-enabled (${nao_usados[*]}): marcar como .delete (opção 2)"
+    (( ${#nao_usados[@]} )) && a_add sites "" decisao "Não usados" "${#nao_usados[@]} no sites-available sem sites-enabled (${nao_usados[*]}): marcar como .delete ($(onde 2))"
 
     local total_mb=0 mem_def mem_ini
     mem_ini=$(ini_valor "$if_" memory_limit); [[ -z $mem_ini ]] && mem_ini=$(ini_valor "$ia" memory_limit)
@@ -1607,6 +1693,8 @@ _relatorio_mostrar() {
     ANALISE_JSON+="\"cli\":$(js "$(versao_cli)"),\"pool_dir\":$(js "$POOL_DIR"),\"servico\":$(js "$FPM_SERVICE")},"
     ANALISE_JSON+="\"apache\":{\"sites_available\":$(js "$SITES_AVAILABLE"),\"sites_enabled\":$(js "$SITES_ENABLED")},"
     ANALISE_JSON+="\"totais\":{\"ok\":$n_ok,\"auto\":$n_auto,\"decisao\":$n_dec,\"humano\":$n_hum},\"veredicto\":$(js "$veredicto"),"
+    local ini=""; for i in "${A_INI[@]}"; do ini+="$i,"; done
+    ANALISE_JSON+="\"php_ini\":[${ini%,}],"
     ANALISE_JSON+="\"itens\":[${itens%,}],\"vhosts\":[${vh%,}],\"nao_usados\":[${nus%,}]}"
     printf '%s\n' "$ANALISE_JSON" >"$base_f.json" 2>/dev/null
     info "Relatório: $base_f.md (e .json)"
@@ -1787,6 +1875,7 @@ fim() {
 }
 trap 'echo; warn "Interrompido"; fim; exit 130' INT
 
+RC=0
 detetar_php
 if (( NAO_INTERATIVO )) && [[ -z $MODO ]]; then err "--nao-interativo exige -m <modo>"; exit 1; fi
 case $MODO in
@@ -1796,10 +1885,11 @@ case $MODO in
     delete)    marcar_delete ;;
     migrar)    migrar 0 ;;
     auto)      migrar 1 ;;
-    ini)       comparar_ini ;;
+    ini)       comparar_ini || RC=1 ;;
     testar)    validar_tudo ;;
-    reload)    if validar_tudo; then recarregar "$FPM_SERVICE"; recarregar apache2; else err "Configuração com erros: reload não feito"; false; fi ;;
+    reload)    if validar_tudo; then recarregar "$FPM_SERVICE" || RC=1; recarregar apache2 || RC=1; else err "Configuração com erros: reload não feito"; RC=1; fi ;;
     desativar) desativar_mod_php ;;
     *) err "Modo desconhecido: $MODO"; uso; exit 1 ;;
 esac
 fim
+exit $RC

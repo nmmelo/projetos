@@ -103,3 +103,19 @@ Extras: `.htaccess` com `php_value` convertidos para `.user.ini`, comparação `
 | Pelo portal | Módulo **Migração PHP-FPM** no portal-oracle (agente cliente 1.10.0, `--gerir-phpfpm` para alterar): servidores, resumo com dependências, virtualhosts, decisões (env), ficheiro env, ações (analisar, simular, validar, migrar, reload, php.ini, `.delete`, desativar) com output em direto e execuções |
 | Sem perguntas | `-y` / `--nao-interativo` com as respostas `AUTO_*` e `--json` para o portal |
 
+---
+
+## 4. Diferenças do php.ini com valores iguais
+
+**Pergunta:**
+> 7 diretiva(s) diferentes entre apache2/php.ini e fpm/php.ini (date.timezone: Europe/Lisbon → Europe/Lisbon; default_charset: iso-8859-15 → iso-8859-15; extension: oci8.so → ): o php-fpm usa o fpm/php.ini — copiar (opção 5) ou ajustar
+
+**Resposta (1.3.0):**
+
+| Pedido | Implementação |
+|---|---|
+| Valores iguais dados como diferentes | A análise e a opção 5 usam a mesma comparação, pelos valores como o PHP os lê (aspas, espaços, comentários, `On`/`1`, linhas repetidas) |
+| `extension: oci8.so` | Só é diferença se o php-fpm não a carregar no `php.ini` nem no `conf.d`; nesse caso tem um aviso próprio |
+| Copiar o `php.ini` | Backup, validação com `php-fpmX.Y -t` e reposição automática se houver erro |
+| "opção 5" no portal | Sem perguntas (`-y`), os avisos indicam o nome da ação do portal |
+| Código de saída | `-m ini` e `-m reload` terminam com 1 se falharem |

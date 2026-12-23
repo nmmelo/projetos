@@ -1016,7 +1016,7 @@ def descrever(r: dict) -> str:
         return "Reiniciar o agente"
     if r["tipo"] == "phpfpm":
         from . import phpfpm
-        return "PHP-FPM: " + phpfpm.ACOES.get(a.get("acao"), (str(a.get("acao")),))[0]
+        return "PHP-FPM: " + phpfpm.ACOES.get(phpfpm.acao_de(a), (phpfpm.acao_de(a),))[0]
     if r["tipo"] == "upgrade":
         n = len(a.get("pacotes") or [])
         alvo = {"todos": "todos os pacotes", "seguranca": f"só segurança ({n})" if n else "só segurança",
@@ -1054,7 +1054,7 @@ def repetir_comando(cmd_id: int, por: str = "", opcoes: dict | None = None) -> i
         novo = pedir_reinicio(cid, por)
     elif r["tipo"] == "phpfpm":
         from . import phpfpm
-        novo = phpfpm.pedir(cid, a.get("acao") or "", por)
+        novo = phpfpm.pedir(cid, phpfpm.acao_de(a), por)
     elif r["tipo"] == "upgrade":
         if opcoes is None:
             opcoes = {k: a[k] for k in ("limpar_cache", "kernels", "cache_dir") if a.get(k)}

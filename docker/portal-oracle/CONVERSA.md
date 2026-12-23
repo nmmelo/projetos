@@ -1227,3 +1227,10 @@ A base legal do ajuste direto técnico deve ser confirmada pelo jurista (o n.º 
 > ao tentar instalar o agente numa vm com este comando, sudo bash /tmp/setup-agente.sh --portal https://<portal> --id <ID> --token "-<TOKEN>" --utilizador <utilizador> --grupo "oracle" agente-portal configurar: error: argument --token: expected one argument
 
 **Resposta:** o token desse cliente começa por `-` e o `agente-portal configurar` lia-o como outra opção (as aspas não ajudam: a shell retira-as). Corrigido em três sítios: o `setup.sh` passa `--token=<TOKEN>`; o agente **1.10.1** aceita também `configurar --token -<TOKEN>`; e o portal deixa de gerar tokens começados por `-`. Os tokens existentes continuam válidos. Depois de atualizar o portal, descarregar de novo o `setup-agente.sh` e repetir o comando.
+
+## 126. Migração PHP-FPM: aviso do php.ini com valores iguais e copiar o php.ini
+
+**Pergunta:**
+> mas isto é igual no php tool, servidor php.ini 7 diretiva(s) diferentes entre apache2/php.ini e fpm/php.ini (date.timezone: Europe/Lisbon → Europe/Lisbon; default_charset: iso-8859-15 → iso-8859-15; extension: oci8.so → ): o php-fpm usa o fpm/php.ini — copiar (opção 5) ou ajustar
+
+**Resposta:** a análise comparava as linhas tal como estão escritas, por isso aspas, espaços no fim ou comentários contavam como diferença. O script **1.3.0** compara os valores como o PHP os lê (sem aspas, espaços nem comentários; `On` = `1`, `Off` = `0`; `oci8.so` = `oci8`) e também mostra as diretivas que só existem no `fpm/php.ini`. As extensões que o `apache2/php.ini` carrega e o php-fpm não (nem no `php.ini` nem no `conf.d`) têm um aviso próprio. No portal, o Resumo mostra a lista completa das diferenças e o botão **Copiar php.ini** (com confirmação, cópia `php.ini.bak-<data>`, validação do php-fpm e reposição se houver erro; depois é preciso **Reload**); os avisos indicam o nome da ação em vez da "opção 5", que só existe no menu do script. Valores de passwords não são mostrados. Um reload ou uma cópia que falhe passa a aparecer como erro na execução. Não é preciso atualizar o agente: o portal envia o script em cada operação.

@@ -42,7 +42,13 @@
   <section class="card full pf-sec pf-{{ q }}"><h2>{{ titulo }} <small class="muted">{{ grp[q]|length }}</small></h2>
     {% if hint %}<p class="hint">{{ hint }}</p>{% endif %}
     <table class="table"><thead><tr><th>Onde</th><th>Item</th><th>Detalhe</th></tr></thead><tbody>
-    {% for i in grp[q] %}<tr><td translate="no">{{ i.site or 'servidor' }}</td><td><b>{{ i.item }}</b></td><td class="pf-det">{{ i.detalhe }}</td></tr>{% endfor %}
+    {% for i in grp[q] %}<tr><td translate="no">{{ i.site or 'servidor' }}</td><td><b>{{ i.item }}</b></td><td class="pf-det">{{ i.detalhe }}
+      {% if i.item == 'php.ini' and rel.php_ini %}
+      <details class="pf-ini"><summary>Ver as {{ rel.php_ini|length }} diferenças</summary>
+        <table class="table pf-mini"><thead><tr><th>Diretiva</th><th>apache2/php.ini (em uso no mod_php)</th><th>fpm/php.ini</th></tr></thead><tbody>
+        {% for d in rel.php_ini %}<tr translate="no"><td><code>{{ d.diretiva }}</code></td><td><code>{{ d.apache2 or '(vazio)' }}</code></td><td><code>{{ d.fpm or '(vazio)' }}</code></td></tr>{% endfor %}
+        </tbody></table></details>
+      {{ botoes(c, acoes, pf, agente_ok, ('ini_copiar',)) }}{% endif %}</td></tr>{% endfor %}
     </tbody></table></section>{% endif %}{% endfor %}
 
   <section class="card full pf-sec"><h2>Servidor e dependências</h2>

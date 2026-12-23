@@ -886,11 +886,12 @@ perfis: `phpfpm.analisar` (analisar, simular, validar) e `phpfpm.migrar` (migrar
 | **Validar** | `-m testar`: `apache2ctl configtest` e `php-fpmX.Y -t` com a linha do erro | não |
 | **Migrar** | `-m auto -y` com o env: instala o `phpX.Y-fpm` se faltar, backup, diretivas para o pool, SetHandler em 80/443, `.htaccess` → `.user.ini`, valida (reverte o vhost se falhar) e reload | sim |
 | **Reload** | `-m reload`: valida e faz reload do php-fpm e do Apache | sim |
-| **php.ini / extensões** | `-m ini` (copia o php.ini só com `AUTO_COPIAR_INI=s`) | sim |
+| **php.ini / extensões** | `-m ini`: compara os dois `php.ini` e ativa no fpm as extensões que faltam no `conf.d` (copia o php.ini só com `AUTO_COPIAR_INI=s`) | sim |
+| **Copiar php.ini** | `-m ini` com `AUTO_COPIAR_INI=s` só nessa execução: guarda `fpm/php.ini.bak-<data>`, copia o `apache2/php.ini`, valida o php-fpm e repõe a cópia se houver erro. Fica ativo depois do **Reload** | sim |
 | **Marcar não usados** | `-m delete` (só com `AUTO_MARCAR_DELETE=s`) | sim |
 | **Desativar mod_php** | `-m desativar`: recusa com diretivas pendentes; `a2dismod`, `mpm_event`, restart e o que falta para desinstalar | sim |
 
-Fluxo: **Analisar** → resolver o que é *intervenção humana* → **Decisões** → **Simular** → **Migrar** → testar os sites →
+Fluxo: **Analisar** → resolver o que é *intervenção humana* → **Copiar php.ini** (se houver diferenças) → **Decisões** → **Simular** → **Migrar** → testar os sites →
 **Desativar mod_php**. Uma operação de cada vez por servidor; o evento **Migração PHP-FPM terminada** (concluída/falhou)
 serve para as regras de notificação e email.
 

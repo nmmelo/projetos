@@ -13,7 +13,7 @@
   <tr><td>2</td><td><b>Decisões</b> (aba)</td><td>Por virtualhost: migrar ou não, nome do pool, o que fazer a cada diretiva php_* (manter, outro valor, não passar, include_path padrão),
     variáveis de ambiente e .htaccess; predefinições do pool e respostas AUTO_*. Fica no ficheiro env.</td><td>não</td></tr>
   <tr><td>3</td><td><b>Simular</b></td><td>{{ acoes.simular[1] }}</td><td>não</td></tr>
-  {% for k in ('migrar', 'validar', 'reload', 'ini', 'delete', 'desativar') %}
+  {% for k in ('migrar', 'validar', 'reload', 'ini', 'ini_copiar', 'delete', 'desativar') %}
   <tr><td>{{ loop.index + 3 }}</td><td><b>{{ acoes[k][0] }}</b></td><td>{{ acoes[k][1] }}</td><td>{{ 'sim' if acoes[k][2] else 'não' }}</td></tr>{% endfor %}
 </tbody></table>
 
