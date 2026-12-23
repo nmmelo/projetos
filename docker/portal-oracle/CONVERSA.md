@@ -1221,3 +1221,9 @@ A base legal do ajuste direto técnico deve ser confirmada pelo jurista (o n.º 
 
 **Resposta:** a aba **Por servidor** tem as mesmas subabas da lista: **Geral** (todos os servidores e as suas licenças) e uma por grupo (e "Sem grupo"), que mostra só os servidores com licenças desse grupo e, em cada um, só essas licenças. Cada subaba indica quantos servidores tem; a procura funciona dentro da subaba. As subabas ficaram num modelo comum (`_grupos_tabs.html`) usado pelas duas abas.
 
+## 125. Agente: erro do token ao instalar
+
+**Pergunta:**
+> ao tentar instalar o agente numa vm com este comando, sudo bash /tmp/setup-agente.sh --portal https://<portal> --id <ID> --token "-<TOKEN>" --utilizador <utilizador> --grupo "oracle" agente-portal configurar: error: argument --token: expected one argument
+
+**Resposta:** o token desse cliente começa por `-` e o `agente-portal configurar` lia-o como outra opção (as aspas não ajudam: a shell retira-as). Corrigido em três sítios: o `setup.sh` passa `--token=<TOKEN>`; o agente **1.10.1** aceita também `configurar --token -<TOKEN>`; e o portal deixa de gerar tokens começados por `-`. Os tokens existentes continuam válidos. Depois de atualizar o portal, descarregar de novo o `setup-agente.sh` e repetir o comando.

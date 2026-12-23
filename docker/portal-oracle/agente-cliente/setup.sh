@@ -184,7 +184,7 @@ chmod 755 /usr/local/bin/agente-portal
 [[ -e /usr/bin/agente-portal && ! -L /usr/bin/agente-portal ]] || ln -sf /usr/local/bin/agente-portal /usr/bin/agente-portal
 ok "agente $(agente-portal versao) em $DIR (comando: agente-portal)"
 ARGS=(--portal "$PORTAL")
-[[ -n $ID ]] && ARGS+=(--id "$ID"); [[ -n $TOKEN ]] && ARGS+=(--token "$TOKEN"); [[ -n $INTERVALO ]] && ARGS+=(--intervalo "$INTERVALO")
+[[ -n $ID ]] && ARGS+=(--id "$ID"); [[ -n $TOKEN ]] && ARGS+=("--token=$TOKEN"); [[ -n $INTERVALO ]] && ARGS+=(--intervalo "$INTERVALO")
 [[ -n $UTIL ]] && ARGS+=(--utilizador "$UTIL"); [[ -n $CA ]] && ARGS+=(--ca "$CA"); [[ $INSEGURO == 1 ]] && ARGS+=(--inseguro)
 [[ $ORACLE == 1 ]] && ARGS+=(--oracle --porta-rpc "$PORTA_RPC" --origens "$ORIGENS" --oracle-lib "$ORACLE_LIB")
 [[ $GERIR_FW == 1 ]] && ARGS+=(--gerir-firewall); [[ $GERIR_FW == 0 ]] && ARGS+=(--sem-gerir-firewall)

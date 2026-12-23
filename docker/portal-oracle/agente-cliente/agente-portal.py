@@ -48,7 +48,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSAO = "1.10.0"
+VERSAO = "1.10.1"
 BASE = os.environ.get("AGENTE_DIR", "/opt/agente-portal")
 ENV = os.path.join(BASE, ".env")
 CHAVE = os.path.join(BASE, ".chave")
@@ -2826,6 +2826,16 @@ def cmd_valor(a):
         sys.exit("chave desconhecida (agente-portal valor todas)")
 
 
+def juntar_token(argv):
+    """'--token X' passa a '--token=X' no configurar: um token comecado por '-' seria lido como outra opcao."""
+    if argv[:1] != ["configurar"] or "--token" not in argv[:-1]:
+        return argv
+    i = argv.index("--token")
+    if re.match(r"--[a-z-]+$", argv[i + 1]):        # falta o token: e mesmo a opcao seguinte
+        return argv
+    return argv[:i] + ["--token=" + argv[i + 1]] + argv[i + 2:]
+
+
 def main():
     p = argparse.ArgumentParser(prog="agente-portal", description="Agente cliente do portal")
     sp = p.add_subparsers(dest="cmd")
@@ -2865,7 +2875,7 @@ def main():
     o.add_argument("--dsn", default=""), o.add_argument("--utilizador"), o.add_argument("--sysdba", action="store_true")
     o.set_defaults(f=cmd_oracle)
     sp.add_parser("versao").set_defaults(f=lambda _a: print(VERSAO))
-    a = p.parse_args()
+    a = p.parse_args(juntar_token(sys.argv[1:]))
     if not getattr(a, "f", None):
         p.print_help()
         sys.exit(2)

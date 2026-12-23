@@ -43,6 +43,14 @@ def _novo_codigo(prefixo: str) -> str:
     return prefixo + secrets.token_hex(4).upper()
 
 
+def _gerar_token() -> str:
+    """Token aleatorio que nunca comeca por '-' (na linha de comandos seria lido como uma opcao)."""
+    while True:
+        tk = secrets.token_urlsafe(32)
+        if not tk.startswith("-"):
+            return tk
+
+
 def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -147,14 +155,14 @@ def guardar(d: dict, utilizador: str, cid=None) -> int:
         if cid:
             t.update("clientes", int(cid), dados)
             return int(cid)
-        tk = secrets.token_urlsafe(32)
+        tk = _gerar_token()
         dados.update(codigo=_novo_codigo("C"), token_enc=crypto.encrypt(tk), token_hash=_hash(tk),
                      criado_em=store.now(), criado_por=utilizador, intervalo=60)
         return t.insert("clientes", dados)
 
 
 def novo_token(cid) -> str:
-    tk = secrets.token_urlsafe(32)
+    tk = _gerar_token()
     with store.tx() as t:
         t.update("clientes", int(cid), {"token_enc": crypto.encrypt(tk), "token_hash": _hash(tk)})
     return tk
