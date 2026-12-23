@@ -1207,3 +1207,10 @@ A base legal do ajuste direto técnico deve ser confirmada pelo jurista (o n.º 
 
 **Resposta:** Licenças → Definições tem a secção **Grupos** (nome, descrição, cor e ordem; editar e apagar — as licenças de um grupo apagado ficam sem grupo). Na licença escolhe-se o grupo (campo "Grupo"). A lista de licenças aparece agrupada por grupo, pela ordem definida e com "Sem grupo" no fim ("Ver sem grupos" volta à lista simples), e tem o filtro por grupo ou "(sem grupo)". O grupo aparece também na ficha da licença e em Por servidor. Tabela nova `lic_grupos` (nos backups) e coluna `lic_licencas.grupo_id`.
 
+## 123. Licenças: grupos como subabas
+
+**Pergunta:**
+> no modulo licenças, podemos ter os grupos como tab, podemos ter a tab geral com todas as licenças e divididas por grupo e depois as restantes tab relacionadas com os grupos
+
+**Resposta:** a aba Licenças passa a ter subabas: **Geral** (todas as licenças, divididas por grupo, com "Ver sem grupos") e uma subaba por grupo, pela ordem e com a cor definidas nas Definições (e "Sem grupo" quando há licenças sem grupo), cada uma com o n.º de licenças. Numa subaba de grupo os contadores e a lista são só desse grupo, os filtros (estado, contrato, procura) mantêm-se dentro do grupo e "+ Nova licença" já vem com o grupo escolhido. O filtro por grupo da lista deu lugar às subabas.
+

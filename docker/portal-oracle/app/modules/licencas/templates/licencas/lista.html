@@ -4,11 +4,17 @@
 {% block content %}
 <div class="ct">
 {% include "licencas/_tabs.html" %}
+{% if grupos %}<nav class="subtabs lic-subtabs">
+  <a href="{{ url_for('licencas.lista', estado=f.estado or 'todas') }}" class="{{ 'on' if not f.grupo }}">Geral <small class="muted">{{ total_lic }}</small></a>
+  {% for gr in grupos %}<a href="{{ url_for('licencas.lista', grupo=gr.id, estado=f.estado or 'todas') }}" class="{{ 'on' if f.grupo == gr.id }}"><i class="lic-dot" style="background:{{ gr.cor or '#64748b' }}"></i>{{ gr.nome }} <small class="muted">{{ gr.n }}</small></a>{% endfor %}
+  {% if sem_grupo %}<a href="{{ url_for('licencas.lista', grupo=-1, estado=f.estado or 'todas') }}" class="{{ 'on' if f.grupo == -1 }}">Sem grupo <small class="muted">{{ sem_grupo }}</small></a>{% endif %}
+</nav>
+{% if grupo_atual and grupo_atual.descricao %}<p class="hint">{{ grupo_atual.descricao }}</p>{% endif %}{% endif %}
 <div class="eq-kpis">
-  <a class="eq-kpi info" href="{{ url_for('licencas.lista') }}"><b>{{ kpi.ativas }}</b><span>Licenças ativas</span></a>
-  <a class="eq-kpi warn" href="{{ url_for('licencas.lista', estado='a_expirar') }}"><b>{{ kpi.a_expirar }}</b><span>A expirar</span></a>
-  <a class="eq-kpi bad" href="{{ url_for('licencas.lista', estado='expirada') }}"><b>{{ kpi.expiradas }}</b><span>Expiradas</span></a>
-  <a class="eq-kpi bad" href="{{ url_for('licencas.lista', estado='excedida') }}"><b>{{ kpi.excedidas }}</b><span>Quantidade excedida</span></a>
+  <a class="eq-kpi info" href="{{ url_for('licencas.lista', grupo=f.grupo) }}"><b>{{ kpi.ativas }}</b><span>Licenças ativas</span></a>
+  <a class="eq-kpi warn" href="{{ url_for('licencas.lista', estado='a_expirar', grupo=f.grupo) }}"><b>{{ kpi.a_expirar }}</b><span>A expirar</span></a>
+  <a class="eq-kpi bad" href="{{ url_for('licencas.lista', estado='expirada', grupo=f.grupo) }}"><b>{{ kpi.expiradas }}</b><span>Expiradas</span></a>
+  <a class="eq-kpi bad" href="{{ url_for('licencas.lista', estado='excedida', grupo=f.grupo) }}"><b>{{ kpi.excedidas }}</b><span>Quantidade excedida</span></a>
   <a class="eq-kpi" href="{{ url_for('licencas.servidores') }}"><b>{{ kpi.servidores }}</b><span>Servidores</span></a>
 </div>
 <form class="eq-filtros" method="get">
@@ -16,19 +22,17 @@
   <select name="estado" aria-label="Estado">
     {% for k, v in [('ativa', 'Ativas'), ('a_expirar', 'A expirar'), ('expirada', 'Expiradas'), ('excedida', 'Quantidade excedida'), ('terminada', 'Terminadas'), ('todas', 'Todas')] %}
     <option value="{{ k }}" {{ 'selected' if (f.estado or 'todas') == k }}>{{ v }}</option>{% endfor %}</select>
-  {% if grupos %}<select name="grupo" aria-label="Grupo"><option value="">Todos os grupos</option>
-    {% for gr in grupos %}<option value="{{ gr.id }}" {{ 'selected' if f.grupo == gr.id }}>{{ gr.nome }}</option>{% endfor %}
-    <option value="-1" {{ 'selected' if f.grupo == -1 }}>(sem grupo)</option></select>{% endif %}
+  {% if f.grupo %}<input type="hidden" name="grupo" value="{{ f.grupo }}">{% endif %}
   {% if contratos %}<select name="contrato" aria-label="Contrato"><option value="">Todos os contratos</option>
     {% for c in contratos %}<option value="{{ c.id }}" {{ 'selected' if f.contrato == c.id }}>{{ c.titulo }}</option>{% endfor %}</select>{% endif %}
-  {% if f.host %}<input type="hidden" name="host" value="{{ f.host }}"><a class="eq-chip" href="{{ url_for('licencas.lista', estado=f.estado or 'todas', q=f.q) }}" title="Tirar o filtro">servidor: {{ f.host }} ✕</a>{% endif %}
+  {% if f.host %}<input type="hidden" name="host" value="{{ f.host }}"><a class="eq-chip" href="{{ url_for('licencas.lista', estado=f.estado or 'todas', q=f.q, grupo=f.grupo) }}" title="Tirar o filtro">servidor: {{ f.host }} ✕</a>{% endif %}
   <button class="btn">Filtrar</button>
   {% if grupos and not f.grupo %}<span class="eq-esp"></span>
     {% set base = {'q': f.q or None, 'estado': f.estado or 'todas', 'contrato': f.contrato, 'host': f.host or None} %}
     {% if agrupada %}<a class="btn small" href="{{ url_for('licencas.lista', ver='lista', **base) }}">Ver sem grupos</a>
     {% else %}<a class="btn small" href="{{ url_for('licencas.lista', **base) }}">Agrupar por grupo</a>{% endif %}{% endif %}
 </form>
-{% if not ls %}<p class="muted">Sem licenças{% if pode %} — <a href="{{ url_for('licencas.form') }}">criar a primeira</a>{% endif %}.</p>{% else %}
+{% if not ls %}<p class="muted">Sem licenças{% if pode %} — <a href="{{ url_for('licencas.form', grupo=f.grupo if f.grupo and f.grupo > 0 else None) }}">criar a primeira</a>{% endif %}.</p>{% else %}
 {% for b in blocos %}
 {% if agrupada %}<h2 class="lic-grupo-h">{{ grupo(b.nome, b.cor) if b.id else '<span class="muted">Sem grupo</span>'|safe }} <small class="muted">{{ b.licencas|length }}</small></h2>{% endif %}
 <table class="table eq-tab">

@@ -1,5 +1,5 @@
 <div class="modulo-head"><h1>Licenças</h1>
-  {% if pode is defined and pode %}<a class="btn primary" href="{{ url_for('licencas.form') }}">+ Nova licença</a>{% endif %}</div>
+  {% if pode is defined and pode %}<a class="btn primary" href="{{ url_for('licencas.form', grupo=f.grupo if f is defined and f.grupo and f.grupo > 0 else None) }}">+ Nova licença</a>{% endif %}</div>
 <nav class="tabs">
   {% set ep = request.endpoint %}
   {% for e, r, perm, extra in [('licencas.lista', 'Licenças', None, ('licencas.detalhe', 'licencas.form')),

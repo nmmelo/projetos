@@ -47,8 +47,12 @@ def lista():
         f["estado"] = None
     ls = lic.licencas(f)
     gs = lic.grupos()
+    todas = lic.licencas()
     agrupada = bool(gs) and request.args.get("ver") != "lista" and not f["grupo"]
-    return render_template("licencas/lista.html", ls=ls, f=f, kpi=lic.resumo(lic.licencas()), grupos=gs,
+    kpi = lic.resumo(lic.licencas({"grupo": f["grupo"]}) if f["grupo"] else todas)
+    return render_template("licencas/lista.html", ls=ls, f=f, kpi=kpi, grupos=gs, total_lic=len(todas),
+                           sem_grupo=sum(1 for x in todas if not x.get("grupo_id")),
+                           grupo_atual=next((x for x in gs if x["id"] == f["grupo"]), None),
                            blocos=lic.agrupar(ls) if agrupada else [{"id": None, "nome": None, "cor": None, "licencas": ls}],
                            agrupada=agrupada, contratos=_contratos(), pode=lic.pode_gerir(g.user), avisos=lic.avisos(ls))
 
@@ -73,7 +77,8 @@ def form(lid=None):
             except (TypeError, ValueError):
                 x["contrato_id"] = None
     base = x or {"tipo": "perpetua", "metrica": "processadores", "estado": "ativa", "responsavel": g.user.username,
-                 "contrato_id": request.args.get("contrato", type=int), "servidores": []}
+                 "contrato_id": request.args.get("contrato", type=int), "grupo_id": request.args.get("grupo", type=int),
+                 "servidores": []}
     return render_template("licencas/form.html", x=base, contratos=_contratos(), pessoas=lic.pessoas(),
                            hosts=lic.hostnames_conhecidos(), TIPOS=lic.TIPOS, METRICAS=lic.METRICAS, ESTADOS=lic.ESTADOS,
                            com_contratos=lic.contratos_ativo(), grupos=lic.grupos())
