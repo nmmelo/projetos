@@ -130,3 +130,13 @@ Extras: `.htaccess` com `php_value` convertidos para `.user.ini`, comparação `
 `Environment=` do serviço e `ldd` do `oci8.so`) e a compará-la com a pasta que o Apache usa. Se estiver certo fica OK; senão diz
 o problema: pasta por registar, `.conf` a apontar para uma pasta sem a biblioteca, outra versão do cliente, `ldconfig` por correr,
 outras bibliotecas em falta ou cliente não instalado.
+---
+
+## 6. Pool dos sites já em php-fpm
+
+**Pergunta:**
+> já estão com php-fpm, mas não aparece nada na coluna POOL
+
+**Resposta (1.5.0):** a análise lê o destino do `SetHandler`/`ProxyPassMatch` (socket ou endereço:porta) e procura o pool que o atende
+em `/etc/php/*/fpm/pool.d` (com links simbólicos e `$pool` no `listen`). Avisa se nenhum pool atender ou se o socket não existir.
+Os sites com `proxy:fcgi://` passam também a contar como já migrados.

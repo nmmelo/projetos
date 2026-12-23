@@ -16,7 +16,7 @@
 
 set -o pipefail
 
-VERSION="1.4.0"
+VERSION="1.5.0"
 SCRIPT_NAME="$(basename "$0")"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TS="$(date +%Y%m%d_%H%M%S)"
@@ -688,7 +688,7 @@ carregar_sites() {
 
 # analisar_vhost ficheiro -> arrays B_* (blocos), P_* (php_*), E_* (SetEnv)
 analisar_vhost() {
-    B_START=(); B_END=(); B_ADDR=(); B_SN=(); B_SA=(); B_DR=(); B_FPM=()
+    B_START=(); B_END=(); B_ADDR=(); B_SN=(); B_SA=(); B_DR=(); B_FPM=(); B_DEST=()
     P_LINE=(); P_BLOCK=(); P_DIR=(); P_NAME=(); P_VAL=()
     E_LINE=(); E_BLOCK=(); E_NAME=(); E_VAL=()
     local tag a b c d rest
@@ -701,7 +701,7 @@ analisar_vhost() {
             DR)  B_DR[a]=$b ;;
             PHP) P_LINE+=("$a"); P_BLOCK+=("$b"); P_DIR+=("$c"); P_NAME+=("$d"); P_VAL+=("$rest") ;;
             ENV) E_LINE+=("$a"); E_BLOCK+=("$b"); E_NAME+=("$c"); E_VAL+=("$d${rest:+|$rest}") ;;
-            FPM) B_FPM[b]=1 ;;
+            FPM) B_FPM[b]=1; [[ -z ${B_DEST[b]} ]] && B_DEST[b]=$c ;;
         esac
     done < <(awk '
         function trim(s) { gsub(/^[ \t]+|[ \t\r]+$/, "", s); return s }
@@ -720,7 +720,11 @@ analisar_vhost() {
         lt ~ /^setenv[ \t]/ {
             split(t, a, /[ \t]+/); v = t; sub(/^[^ \t]+[ \t]+[^ \t]+[ \t]*/, "", v)
             print "ENV|" NR "|" (inb ? b : 0) "|" a[2] "|" v; next }
-        lt ~ /sethandler/ && lt ~ /proxy:unix:/ { print "FPM|" NR "|" (inb ? b : 0) "|x"; next }
+        (lt ~ /sethandler/ && lt ~ /proxy:(unix:|fcgi:)/) || (lt ~ /^proxypassmatch[ \t].*php/ && lt ~ /fcgi:\/\//) {
+            d = ""      # socket ou endereço:porta do pool
+            if (match(t, /unix:[^|" \t]+/)) d = substr(t, RSTART + 5, RLENGTH - 5)
+            else if (match(t, /fcgi:\/\/[^\/" \t|]+/)) d = substr(t, RSTART + 7, RLENGTH - 7)
+            print "FPM|" NR "|" (inb ? b : 0) "|" d; next }
     ' "$1")
 }
 
@@ -734,6 +738,47 @@ agrupar() {
         [[ -z ${G_BLOCOS[$k]+x} ]] && { GRUPOS+=("$k"); G_BLOCOS[$k]=""; }
         G_BLOCOS[$k]+="$b "
     done
+}
+
+# ---- pools existentes: que pool atende um socket ou endereço
+_destino_norm() {   # socket ou endereço:porta -> forma comparável
+    local d=$1
+    if [[ $d == /* ]]; then
+        [[ -e $d ]] && d=$(readlink -f "$d")
+        [[ $d == /var/run/* ]] && d=${d#/var}
+    elif [[ $d =~ ^((localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]|\*):)?([0-9]+)$ ]]; then d=":${BASH_REMATCH[3]}"; fi
+    echo "$d"
+}
+POOLS_LISTA=()       # destino|nome|ficheiro|versão do PHP
+carregar_pools() {
+    POOLS_LISTA=()
+    local f n l v
+    local -A vistos=()
+    for f in "$PHP_ETC"/*/fpm/pool.d/*.conf "$POOL_DIR"/*.conf; do
+        [[ -r $f && -z ${vistos[$f]} ]] || continue
+        vistos[$f]=1; v=$PHP_VER
+        [[ $f == "$PHP_ETC"/*/fpm/* ]] && { v=${f#"$PHP_ETC"/}; v=${v%%/*}; }
+        while IFS='|' read -r n l; do
+            [[ -n $l ]] && POOLS_LISTA+=("$(_destino_norm "${l//\$pool/$n}")|$n|$f|$v")
+        done < <(awk '
+            { sub(/\r$/, ""); t = $0; gsub(/^[ \t]+|[ \t]+$/, "", t) }
+            t ~ /^\[.*\]/ { n = t; sub(/^\[/, "", n); sub(/\].*$/, "", n); next }
+            t ~ /^listen[ \t]*=/ { sub(/^[^=]*=[ \t]*/, "", t); sub(/[ \t]*;.*$/, "", t); gsub(/["\047]/, "", t); print n "|" t }' "$f")
+    done
+}
+# -> PD_NOME, PD_FICH, PD_VER e PD_SIT (ok | sem_pool | parado | desconhecido)
+pool_do_destino() {   # socket ou endereço:porta (depois de carregar_pools)
+    PD_NOME=""; PD_FICH=""; PD_VER=""; PD_SIT=desconhecido
+    [[ -z $1 || $1 == *'$'* ]] && return 0       # variável do Apache: não dá para saber
+    local d l; d=$(_destino_norm "$1")
+    for l in "${POOLS_LISTA[@]}"; do
+        [[ ${l%%|*} == "$d" ]] || continue
+        IFS='|' read -r _ PD_NOME PD_FICH PD_VER <<<"$l"; PD_SIT=ok
+        [[ $1 == /* && ! -S $1 ]] && PD_SIT=parado
+        return 0
+    done
+    [[ $d == /* || $d == :* ]] && PD_SIT=sem_pool  # endereço de outro servidor: desconhecido
+    return 0
 }
 
 estado_vhost() {   # depois de analisar_vhost: devolve texto do estado
@@ -1581,6 +1626,12 @@ analisar_migracao() {
 
     # ---------------- virtualhosts
     carregar_sites
+    carregar_pools
+    local pglobal=""         # pool dos sites sem SetHandler próprio (conf phpX.Y-fpm, sem o mod_php)
+    if ! mod_php_ativo && [[ -r $APACHE_DIR/conf-enabled/php$PHP_VER-fpm.conf ]]; then
+        pool_do_destino "$(grep -oE 'proxy:unix:[^|" ]+' "$APACHE_DIR/conf-enabled/php$PHP_VER-fpm.conf" | head -1 | cut -d: -f3-)"
+        pglobal=$PD_NOME
+    fi
     local i alvo en avr key g
     avr=$(readlink -f "$SITES_AVAILABLE")
     local nao_usados=()
@@ -1605,10 +1656,10 @@ analisar_migracao() {
         inc=$(grep -nEi '^[[:space:]]*Include(Optional)?[[:space:]]' "$alvo" | head -3 | sed -E 's/^([0-9]+):[[:space:]]*/linha \1: /' | paste -sd ';' -)
         local primeiro=1
         for key in "${GRUPOS[@]}"; do
-            local blocos=${G_BLOCOS[$key]} b sn="" dr="" fpm=0 portas="" sas=""
+            local blocos=${G_BLOCOS[$key]} b sn="" dr="" fpm=0 portas="" sas="" dest="" pfich="" pver="" psit="" patual=""
             for b in $blocos; do
                 [[ -z $sn ]] && sn=${B_SN[b]}; [[ -z $dr ]] && dr=${B_DR[b]}
-                portas+="${B_ADDR[b]##*:} "; [[ ${B_FPM[b]} == 1 ]] && fpm=1
+                portas+="${B_ADDR[b]##*:} "; [[ ${B_FPM[b]} == 1 ]] && { fpm=1; [[ -z $dest ]] && dest=${B_DEST[b]}; }
                 [[ -n ${B_SA[b]} ]] && sas+="${B_SA[b]} "
             done
             local site=${sn:-$key} vh="VH_$(env_id "${sn:-$key}")__"
@@ -1624,12 +1675,19 @@ analisar_migracao() {
             local jd="" je="" jh="" jx=""
 
             if (( fpm )); then
-                estado="php-fpm"; a_add vhost "$site" ok "Já migrado" "tem SetHandler para o php-fpm"
+                estado="php-fpm"
+                pool_do_destino "$dest"; pool=$PD_NOME; sock=$dest; pfich=$PD_FICH; pver=$PD_VER; psit=$PD_SIT
+                a_add vhost "$site" ok "Já migrado" "usa o php-fpm: ${pool:+pool $pool, }${dest:-socket desconhecido}"
+                case $psit in
+                    sem_pool) a_add vhost "$site" humano "Pool do site" "o Apache envia os pedidos para $dest e nenhum pool do php-fpm atende aí" ;;
+                    parado)   a_add vhost "$site" humano "Pool do site" "o pool $pool existe ($pfich) mas o socket $dest não: o php-fpm $pver está parado ou falta o reload" ;;
+                esac
             elif [[ -z $dr ]] && (( ${#pidx[@]} == 0 )); then
                 estado="sem DocumentRoot"; a_add vhost "$site" ok "Não precisa" "sem DocumentRoot nem diretivas PHP (redirect/proxy)"
             elif [[ $envmig == n ]]; then
                 estado="não migrar (env)"; a_add vhost "$site" decisao "Não migrar" "o env tem ${vh}MIGRAR=n: fica no mod_php (e deixa de funcionar quando o mod_php for desativado)"
             else
+                patual=$pglobal
                 propor_nome "$site" "$vh"; pool=$NOME_PROPOSTO; NOMES_USADOS[$pool]=1
                 sock="$RUN_DIR/php$PHP_VER-fpm-$pool.sock"
                 a_add vhost "$site" auto "Pool" "$POOL_DIR/$pool.conf (socket $sock); SetHandler em ${portas% }; backup do ficheiro"
@@ -1698,6 +1756,7 @@ analisar_migracao() {
             jx="{\"site\":$(js "$site"),\"chave\":$(js "$vh"),\"ficheiro\":$(js "$alvo"),\"enabled\":$(js "$en"),\"fora_available\":$(js_bool $fora),"
             jx+="\"aliases\":$(js "$(xargs <<<"$sas")"),\"portas\":$(js "${portas% }"),\"docroot\":$(js "$dr"),\"docroot_existe\":$(js_bool $dr_existe),"
             jx+="\"estado\":$(js "$estado"),\"migrar\":$(js "${envmig:-$([[ $estado == mod_php ]] && echo s || echo n)}"),\"pool\":$(js "$pool"),\"socket\":$(js "$sock"),"
+            jx+="\"pool_ficheiro\":$(js "$pfich"),\"pool_php\":$(js "$pver"),\"pool_situacao\":$(js "$psit"),\"pool_atual\":$(js "$patual"),"
             jx+="\"diretivas\":[${jd%,}],\"env\":[${je%,}],\"htaccess\":[${jh%,}]}"
             A_VH+=("$jx")
         done

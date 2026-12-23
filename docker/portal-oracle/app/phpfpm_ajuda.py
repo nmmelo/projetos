@@ -177,7 +177,7 @@ def explicar(item: dict, rel: dict | None) -> dict | None:
                   "(ex. security.limit_extensions = .php .phar .phtml .inc).", f"sudo {fpm} -t && sudo systemctl reload {svc}\n{testar}"))
     if nome == "Não usados":
         return r("São ficheiros de sites que não estão ativos no Apache.", "Não afetam a migração.",
-                 ("Se já não forem precisos: marcar AUTO_MARCAR_DELETE em Decisões e usar Marcar não usados. "
+                 ("Se já não forem precisos: ligar Marcar os sites não usados em Decisões e usar Marcar não usados. "
                   "Só lhes muda o nome para .delete.", None))
     if nome == "Memória dos pools":
         return r("É a memória gasta se todos os processos de todos os sites chegassem ao limite ao mesmo tempo. É raro, mas possível.",
@@ -198,6 +198,18 @@ def explicar(item: dict, rel: dict | None) -> dict | None:
     if nome == "Não migrar":
         return r("Foi decidido não migrar este site.", "Deixa de funcionar quando o mod_php for desativado.",
                  ("Para o migrar, marcar Migrar este virtualhost em Decisões.", None))
+    if nome == "Pool do site":
+        if vh.get("pool_situacao") == "parado":
+            v = vh.get("pool_php") or ver
+            return r("O pool deste site está configurado, mas o php-fpm não o tem a correr.", "O site dá erro 503 nas páginas PHP.",
+                     ("Validar a configuração e recarregar.", f"sudo php-fpm{v} -t && sudo systemctl reload-or-restart php{v}-fpm"),
+                     ("Ver o estado e os últimos erros.", f"systemctl status php{v}-fpm --no-pager\nsudo journalctl -u php{v}-fpm -n 30 --no-pager"))
+        return r("O virtualhost aponta para um socket ou porta que não está em nenhum ficheiro da pasta dos pools.",
+                 "O site dá erro 503 nas páginas PHP, a não ser que outro serviço atenda aí.",
+                 ("Ver o que o virtualhost usa e o que os pools têm.",
+                  f"grep -nEi 'proxy:|fcgi:' {_q(ficheiro)}\ngrep -nE '^[[:space:]]*(\\[|listen[[:space:]]*=)' {_q(pools)}/*.conf"),
+                 ("Corrigir o SetHandler para o socket do pool certo, ou criar o pool em falta, e validar.",
+                  f"sudo {fpm} -t && sudo systemctl reload {svc}\n{testar}"))
     if nome == "Nome do pool":
         return r("O nome proposto para o pool já existe.", "Dois pools com o mesmo nome impedem o php-fpm de arrancar, por isso o script usa outro.",
                  ("Para escolher o nome, preencher Nome do pool em Decisões.", None),

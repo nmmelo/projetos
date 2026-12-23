@@ -38,6 +38,7 @@ def servidor(cid):
            "quem": phpfpm.QUEM, "ult": phpfpm.ultimo_comando(cid), "pf": (c.get("info") or {}).get("phpfpm") or {},
            "agente_ok": phpfpm._v(c.get("versao") or "0") >= phpfpm.VERSAO_AGENTE,
            "versao_min": ".".join(map(str, phpfpm.VERSAO_AGENTE))}
+    ctx["vh"] = phpfpm.vista_vhosts(rel)
     if aba == "decisoes":
         ctx["dec"] = phpfpm.vista_decisoes(cid)
     if aba == "execucoes":

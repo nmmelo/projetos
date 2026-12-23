@@ -46,35 +46,65 @@ QUEM = {"ok": ("OK", "ok"), "auto": ("Automático", "info"), "decisao": ("Decis�
 
 # Predefinicoes editaveis no portal (chave, rotulo, tipo, defeito)
 GLOBAIS = [
-    ("PM", "pm", "txt", "dynamic"),
-    ("PM_MAX_CHILDREN", "pm.max_children", "int", "20"),
-    ("PM_START_SERVERS", "pm.start_servers", "int", "4"),
-    ("PM_MIN_SPARE_SERVERS", "pm.min_spare_servers", "int", "2"),
-    ("PM_MAX_SPARE_SERVERS", "pm.max_spare_servers", "int", "6"),
-    ("PM_MAX_REQUESTS", "pm.max_requests", "int", "500"),
-    ("REQUEST_TERMINATE_TIMEOUT", "request_terminate_timeout", "int", "300"),
-    ("FPM_USER", "user do pool", "txt", "www-data"),
-    ("FPM_GROUP", "group do pool", "txt", "www-data"),
-    ("CONVERTER_PARA_ADMIN", "php_value → php_admin_value", "sn01", "1"),
+    ("PM", "Modo de criação dos processos (pm)", "txt", "dynamic"),
+    ("PM_MAX_CHILDREN", "Máximo de processos por site", "int", "20"),
+    ("PM_START_SERVERS", "Processos ao arrancar", "int", "4"),
+    ("PM_MIN_SPARE_SERVERS", "Mínimo de processos livres", "int", "2"),
+    ("PM_MAX_SPARE_SERVERS", "Máximo de processos livres", "int", "6"),
+    ("PM_MAX_REQUESTS", "Pedidos até renovar o processo", "int", "500"),
+    ("REQUEST_TERMINATE_TIMEOUT", "Tempo máximo de um pedido (segundos)", "int", "300"),
+    ("FPM_USER", "Utilizador", "txt", "www-data"),
+    ("FPM_GROUP", "Grupo", "txt", "www-data"),
+    ("CONVERTER_PARA_ADMIN", "Valores fixos, que o código não pode mudar (php_value → php_admin_value)", "sn01", "1"),
     ("INCLUDE_PATH_PADRAO", "Acrescentar o include_path padrão", "sn01", "1"),
     ("INCLUDE_PATH_TEMPLATE", "include_path padrão ({BASE} = /var/<pasta> do DocumentRoot)", "txt",
      ".:/usr/share/php:{BASE}/conn:{BASE}/codelib:{BASE}/internet/000-config:{BASE}/internet/999-error"),
     ("BASE_PADRAO", "{BASE} fora de /var/<pasta>", "txt", "/var/www"),
 ]
 AUTOS = [
-    ("AUTO_INSTALAR_FPM", "Instalar o phpX.Y-fpm se faltar", "s"),
-    ("AUTO_ATIVAR_MODULOS", "a2enmod proxy proxy_fcgi setenvif", "s"),
-    ("AUTO_CRIAR_POOLDIR", "Criar a pasta pool.d", "s"),
-    ("AUTO_EXTENSOES", "Ativar no fpm as extensões do apache2", "s"),
-    ("AUTO_COPIAR_INI", "Copiar apache2/php.ini para fpm/php.ini", "n"),
-    ("AUTO_REVERTER", "Reverter o vhost se a validação falhar", "s"),
-    ("AUTO_RELOAD_FINAL", "Reload do Apache e php-fpm no fim da migração", "s"),
+    ("AUTO_INSTALAR_FPM", "Instalar o php-fpm se faltar", "s"),
+    ("AUTO_ATIVAR_MODULOS", "Ativar os módulos do Apache necessários", "s"),
+    ("AUTO_CRIAR_POOLDIR", "Criar a pasta dos pools se faltar", "s"),
+    ("AUTO_EXTENSOES", "Ativar no php-fpm as extensões do Apache", "s"),
+    ("AUTO_COPIAR_INI", "Copiar o php.ini do Apache para o php-fpm", "n"),
+    ("AUTO_REVERTER", "Repor o site se a validação falhar", "s"),
+    ("AUTO_RELOAD_FINAL", "Aplicar no fim da migração", "s"),
     ("AUTO_DESATIVAR_MODPHP", "Desativar o mod_php logo a seguir à migração", "n"),
-    ("AUTO_CONF_FALLBACK", "Ativar a conf phpX.Y-fpm para os sites não migrados", "n"),
-    ("AUTO_MPM_EVENT", "Trocar mpm_prefork por mpm_event ao desativar", "s"),
-    ("AUTO_RESTART_APACHE", "Restart do Apache depois de desativar", "s"),
-    ("AUTO_MARCAR_DELETE", "Marcar como .delete os não usados", "n"),
+    ("AUTO_CONF_FALLBACK", "Passar os sites não migrados para o pool geral", "n"),
+    ("AUTO_MPM_EVENT", "Mudar o Apache para o modo event", "s"),
+    ("AUTO_RESTART_APACHE", "Reiniciar o Apache no fim", "s"),
+    ("AUTO_MARCAR_DELETE", "Marcar os sites não usados", "n"),
 ]
+# Decisoes: as mesmas opcoes agrupadas pelo momento em que contam (titulo, explicacao, chaves)
+GRUPOS_AUTO = [
+    ("Antes de migrar", "Ação Migrar", ("AUTO_INSTALAR_FPM", "AUTO_ATIVAR_MODULOS", "AUTO_CRIAR_POOLDIR")),
+    ("Durante a migração", "Ação Migrar", ("AUTO_REVERTER", "AUTO_RELOAD_FINAL", "AUTO_DESATIVAR_MODPHP")),
+    ("php.ini e extensões", "Ação php.ini / extensões", ("AUTO_EXTENSOES", "AUTO_COPIAR_INI")),
+    ("Ao desativar o mod_php", "Ação Desativar mod_php", ("AUTO_MPM_EVENT", "AUTO_RESTART_APACHE", "AUTO_CONF_FALLBACK")),
+    ("Limpeza", "Ação Marcar não usados", ("AUTO_MARCAR_DELETE",)),
+]
+GRUPOS_GLOBAIS = [
+    ("Processos", "Quantos processos PHP cada site pode ter. Cada um ocupa memória.",
+     ("PM", "PM_MAX_CHILDREN", "PM_START_SERVERS", "PM_MIN_SPARE_SERVERS", "PM_MAX_SPARE_SERVERS", "PM_MAX_REQUESTS",
+      "REQUEST_TERMINATE_TIMEOUT")),
+    ("Utilizador", "Com que utilizador do sistema correm os sites.", ("FPM_USER", "FPM_GROUP")),
+    ("Configuração do PHP", "Como passam as diretivas php_* e o include_path.",
+     ("CONVERTER_PARA_ADMIN", "INCLUDE_PATH_PADRAO", "INCLUDE_PATH_TEMPLATE", "BASE_PADRAO")),
+]
+NOTAS_AUTO = {
+    "AUTO_INSTALAR_FPM": "O pacote phpX.Y-fpm da mesma versão do PHP do Apache.",
+    "AUTO_ATIVAR_MODULOS": "proxy, proxy_fcgi e setenvif.",
+    "AUTO_CRIAR_POOLDIR": "A pasta pool.d, onde fica um ficheiro por site.",
+    "AUTO_EXTENSOES": "Só as que faltam no conf.d do php-fpm.",
+    "AUTO_COPIAR_INI": "Guarda cópia do atual. Para o fazer uma só vez, use a ação Copiar php.ini.",
+    "AUTO_REVERTER": "Volta ao ficheiro anterior se o Apache ou o php-fpm derem erro.",
+    "AUTO_RELOAD_FINAL": "Faz reload do php-fpm e do Apache.",
+    "AUTO_DESATIVAR_MODPHP": "Recomendado só depois de testar os sites.",
+    "AUTO_CONF_FALLBACK": "Ativa a conf phpX.Y-fpm: os sites sem pool próprio usam o pool www.",
+    "AUTO_MPM_EVENT": "Troca o mpm_prefork pelo mpm_event, que gasta menos memória.",
+    "AUTO_RESTART_APACHE": "Sem isto, o mod_php só sai no próximo restart.",
+    "AUTO_MARCAR_DELETE": "Muda o nome para .delete aos ficheiros que não estão no sites-enabled.",
+}
 # acoes do portal que o agente corre com outra acao e uma resposta AUTO_* fixa (nao precisam de um agente novo)
 ACOES_AGENTE = {"ini_copiar": ("ini", 'AUTO_COPIAR_INI="s"')}
 ACOES_PARAM = ("manter", "remover", "padrao")
@@ -181,6 +211,12 @@ def env_render(valores: dict, rel: dict | None = None) -> str:
     return "\n".join(linhas) + "\n"
 
 
+def _sem_decisao(v: dict, val: dict) -> bool:
+    """Sites que nao aparecem em Decisoes: ja no php-fpm, ou sem PHP (a nao ser que se tenha pedido para os migrar)."""
+    return v.get("estado") == "php-fpm" or (v.get("estado") == "sem DocumentRoot"
+                                            and val.get((v.get("chave") or "") + "MIGRAR") != "s")
+
+
 def decisoes_do_form(cid: int, f) -> str:
     """Formulario Decisoes -> texto do env (mantem as chaves que o formulario nao mostra)."""
     rel = relatorio(cid) or {}
@@ -199,7 +235,7 @@ def decisoes_do_form(cid: int, f) -> str:
         val[k] = "s" if f.get(k) == "s" else "n"
     for v in (rel.get("vhosts") or []):
         p = v.get("chave") or ""
-        if not p:
+        if not p or _sem_decisao(v, val):      # nao estao no formulario: ficam como estavam
             continue
         val[p + "SITE"] = v.get("site") or ""
         val[p + "FICHEIRO"] = v.get("ficheiro") or ""
@@ -234,11 +270,11 @@ def vista_decisoes(cid: int) -> dict:
     rel = relatorio(cid) or {}
     val = env_parse(env_dados(cid).get("texto") or "")
     glob = [{"chave": k, "rotulo": r, "tipo": t, "valor": val.get(k, d), "defeito": d} for k, r, t, d in GLOBAIS]
-    autos = [{"chave": k, "rotulo": r, "valor": val.get(k, d), "defeito": d} for k, r, d in AUTOS]
+    autos = [{"chave": k, "rotulo": r, "valor": val.get(k, d), "defeito": d, "nota": NOTAS_AUTO.get(k, "")} for k, r, d in AUTOS]
     vhs = []
     for v in rel.get("vhosts") or []:
         p = v.get("chave") or ""
-        if v.get("estado") in ("php-fpm", "sem DocumentRoot") and val.get(p + "MIGRAR") != "s":
+        if _sem_decisao(v, val):
             continue
         dirs = []
         for d in v.get("diretivas") or []:
@@ -249,7 +285,27 @@ def vista_decisoes(cid: int) -> dict:
         vhs.append({**v, "migrar_sel": val.get(p + "MIGRAR", v.get("migrar") or "s"),
                     "pool_sel": val.get(p + "POOL", v.get("pool") or ""), "dirs": dirs, "envs": envs,
                     "ht_sel": val.get(p + "HTACCESS", "s")})
-    return {"globais": glob, "autos": autos, "vhosts": vhs}
+    def agrupar(grupos, itens):
+        por = {x["chave"]: x for x in itens}
+        return [{"titulo": t, "nota": n, "itens": [por[k] for k in ks]} for t, n, ks in grupos]
+    return {"globais": agrupar(GRUPOS_GLOBAIS, glob), "autos": agrupar(GRUPOS_AUTO, autos), "vhosts": vhs}
+
+
+def vista_vhosts(rel: dict | None) -> dict:
+    """VirtualHosts para o portal: grupo (fpm/migrar/outros), itens por resolver e quantos sites partilham o pool."""
+    sites, usos = [], {}
+    por_site = agrupar_itens(rel)["por_site"]
+    for v in (rel or {}).get("vhosts") or []:
+        grupo = "fpm" if v.get("estado") == "php-fpm" else ("migrar" if v.get("estado") == "mod_php" else "outros")
+        its = [i for i in por_site.get(v.get("site") or "", []) if i.get("quem") != "ok"]
+        if grupo == "fpm" and v.get("pool"):
+            usos.setdefault((v.get("pool_php"), v["pool"]), []).append(v.get("site"))
+        sites.append({**v, "grupo": grupo, "itens": its,
+                      "resolver": [i for i in its if i.get("quem") in ("decisao", "humano")]})
+    for s in sites:
+        s["partilhado"] = [x for x in usos.get((s.get("pool_php"), s.get("pool")), []) if x != s.get("site")] if s["grupo"] == "fpm" else []
+    return {"sites": sites, "n": {g: sum(1 for s in sites if s["grupo"] == g) for g in ("fpm", "migrar", "outros")},
+            "avisos": sum(1 for s in sites if s["resolver"])}
 
 
 # ============================================================ servidores

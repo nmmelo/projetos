@@ -13,7 +13,10 @@
 {% if not agente_ok %}<p class="tag bad">O agente deste cliente ({{ c.versao or 'sem versão' }}) não faz a migração PHP-FPM: precisa da {{ versao_min }}+ (Clientes → Agentes → Atualizar).</p>
 {% elif not pf.gerir %}<p class="hint">⚠ Este agente só permite <b>analisar, simular e validar</b>. Para migrar pelo portal, no servidor:
   <code>sudo agente-portal configurar --gerir-phpfpm</code></p>{% endif %}
-{{ botoes(c, acoes, pf, agente_ok) }}
+<div class="pf-barra">
+  <div><span class="pf-rot">Ver e testar <small class="muted">não altera nada</small></span>{{ botoes(c, acoes, pf, agente_ok, ('analisar', 'simular', 'validar')) }}</div>
+  <div><span class="pf-rot">Alterar o servidor <small class="muted">pede confirmação</small></span>{{ botoes(c, acoes, pf, agente_ok, ('ini', 'ini_copiar', 'migrar', 'reload', 'delete', 'desativar')) }}</div>
+</div>
 
 <nav class="tabs pf-sub">
   {% for k, r in [('resumo', 'Resumo'), ('vhosts', 'VirtualHosts'), ('decisoes', 'Decisões'), ('env', 'Ficheiro env'), ('execucoes', 'Execuções')] %}
@@ -29,14 +32,14 @@
     <div class="eq-kpi info"><b>{{ rel.totais.auto }}</b><span>O script faz sozinho</span></div>
     <div class="eq-kpi warn"><b>{{ rel.totais.decisao }}</b><span>Precisa de decisão</span></div>
     <div class="eq-kpi {{ 'bad' if rel.totais.humano else '' }}"><b>{{ rel.totais.humano }}</b><span>Intervenção humana</span></div>
-    <div class="eq-kpi"><b>{{ rel.vhosts|length }}</b><span>VirtualHosts ativos</span></div>
+    <div class="eq-kpi"><b>{{ vh.n.fpm }} / {{ vh.n.fpm + vh.n.migrar }}</b><span>Sites já em php-fpm</span></div>
   </div>
   <p class="{{ 'tag bad' if rel.totais.humano else 'tag ok' }} pf-veredicto">{{ rel.veredicto }}</p>
   <p class="hint">Análise de {{ rel.gerado }} (servidor {{ rel.servidor }}, script {{ rel.versao_script }}, PHP {{ rel.php.versao }}).
     <a href="{{ url_for('phpfpm.relatorio_json', cid=c.id) }}">⇩ JSON</a></p>
 
   {% for q, titulo, hint in [('humano', 'O que o script NÃO faz: intervenção humana', 'Resolver no servidor (ou no código do site) antes ou depois da migração.'),
-                             ('decisao', 'O que precisa de decisão', 'Decide-se em Decisões (env) ou nas perguntas AUTO_*; sem decisão, o script usa os valores por defeito.'),
+                             ('decisao', 'O que precisa de decisão', 'Escolhe-se na aba Decisões; sem decisão, o script usa os valores por defeito.'),
                              ('auto', 'O que o script faz sozinho', '')] %}
   {% if grp[q] %}
   <section class="card full pf-sec pf-{{ q }}"><h2>{{ titulo }} <small class="muted">{{ grp[q]|length }}</small></h2>
@@ -59,21 +62,41 @@
 
 {% elif aba == 'vhosts' %}
   {% if not rel %}<p class="muted">Sem análise: use <b>Analisar</b>.</p>{% else %}
-  <table class="table"><thead><tr><th>Site</th><th>Ficheiro</th><th>DocumentRoot</th><th>Portas</th><th>Estado</th><th>Pool</th><th>Itens</th></tr></thead><tbody>
-  {% for v in rel.vhosts %}{% set its = grp.por_site.get(v.site, []) %}
-  <tr><td><b translate="no">{{ v.site }}</b>{% if v.aliases %}<br><small class="muted" translate="no">{{ v.aliases }}</small>{% endif %}</td>
-    <td><small translate="no">{{ v.ficheiro }}</small>{% if v.fora_available %} <span class="tag warn">fora do sites-available</span>{% endif %}</td>
-    <td><small translate="no">{{ v.docroot or '—' }}</small>{% if v.docroot and not v.docroot_existe %} <span class="tag bad">não existe</span>{% endif %}</td>
-    <td>{{ v.portas }}</td><td>{{ v.estado }}</td><td translate="no">{{ v.pool or '—' }}</td>
-    <td>{% for q in ('auto', 'decisao', 'humano') %}{% set n = its|selectattr('quem', 'equalto', q)|list|length %}{% if n %}{{ quem_tag(q) }}×{{ n }} {% endif %}{% endfor %}</td></tr>
-  {% if v.diretivas or its %}<tr class="pf-sub-linha"><td colspan="7">
+  <div class="pf-filtros" id="pfFiltros">
+    {% for k, t, n in [('', 'Todos', vh.sites|length), ('fpm', 'Já em php-fpm', vh.n.fpm), ('migrar', 'Por migrar', vh.n.migrar),
+                       ('outros', 'Outros', vh.n.outros), ('avisos', 'Com avisos', vh.avisos)] if n or not k %}
+    <button type="button" class="btn small {{ 'on' if not k }}" data-f="{{ k }}" aria-pressed="{{ 'true' if not k else 'false' }}">{{ t }} <b>{{ n }}</b></button>{% endfor %}
+    <input type="search" id="pfProcura" placeholder="Procurar site, pasta ou pool" aria-label="Procurar">
+  </div>
+  <div class="table-wrap"><table class="table pf-sites"><thead><tr><th>Site</th><th>Estado</th><th>Pool do php-fpm</th><th>Pasta do site</th><th>Por resolver</th></tr></thead>
+  {% for v in vh.sites %}
+  <tbody data-g="{{ v.grupo }}" data-av="{{ 1 if v.resolver else 0 }}" data-t="{{ (v.site ~ ' ' ~ (v.aliases or '') ~ ' ' ~ (v.docroot or '') ~ ' ' ~ (v.pool or '') ~ ' ' ~ (v.ficheiro or ''))|lower }}">
+  <tr><td><b translate="no">{{ v.site }}</b> <small class="muted">porta {{ (v.portas or '')|replace(' ', ', ') }}</small>
+      {% if v.aliases %}<small class="muted pf-l2" translate="no">{{ v.aliases }}</small>{% endif %}
+      <small class="muted pf-l2" translate="no">{{ v.ficheiro }}</small>{% if v.fora_available %}<span class="tag warn">fora do sites-available</span>{% endif %}</td>
+    <td><span class="tag {{ {'fpm': 'ok', 'migrar': 'warn'}.get(v.grupo, '') }}">{{ {'fpm': 'php-fpm', 'migrar': 'por migrar'}.get(v.grupo, v.estado) }}</span></td>
+    <td>{% if v.grupo == 'fpm' %}
+        {% if v.pool %}<b translate="no">{{ v.pool }}</b>{% if v.pool_php and v.pool_php != rel.php.versao %} <span class="tag info">PHP {{ v.pool_php }}</span>{% endif %}
+          {% if v.pool_situacao == 'parado' %}<span class="tag bad">não está a correr</span>{% endif %}
+          {% if v.partilhado %}<span class="tag" title="{{ v.partilhado|join(', ') }}">partilhado com {{ v.partilhado|length }}</span>{% endif %}
+        {% elif v.pool_situacao == 'sem_pool' %}<span class="tag bad">nenhum pool atende este socket</span>
+        {% elif v.pool_situacao %}<span class="muted">não identificado</span>
+        {% else %}<span class="muted">use Analisar para o identificar</span>{% endif %}
+        {% if v.socket %}<small class="muted pf-l2" translate="no" title="{{ v.pool_ficheiro or '' }}">{{ v.socket }}</small>{% endif %}
+      {% elif v.pool %}<span translate="no">{{ v.pool }}</span> <small class="muted">a criar</small>
+        {% if v.pool_atual %}<small class="muted pf-l2">hoje usa o pool geral <span translate="no">{{ v.pool_atual }}</span></small>{% endif %}
+      {% else %}<span class="muted">não precisa</span>{% endif %}</td>
+    <td><span translate="no">{{ v.docroot or '—' }}</span>{% if v.docroot and not v.docroot_existe %} <span class="tag bad">não existe</span>{% endif %}</td>
+    <td>{% for q in ('humano', 'decisao') %}{% set n = v.resolver|selectattr('quem', 'equalto', q)|list|length %}{% if n %}<span class="tag {{ 'bad' if q == 'humano' else 'warn' }}">{{ n }} {{ 'a resolver' if q == 'humano' else 'a decidir' }}</span> {% endif %}{% endfor %}{% if not v.resolver %}<span class="muted">nada</span>{% endif %}</td></tr>
+  {% if v.diretivas or v.itens %}<tr class="pf-sub-linha"><td colspan="5"><details {{ 'open' if v.resolver|selectattr('quem', 'equalto', 'humano')|list }}><summary>Detalhes</summary>
+    {% for i in v.itens %}<div class="pf-item">{{ quem_tag(i.quem) }} <b>{{ i.item }}</b> — {{ i.detalhe }}{{ ajuda_item(explicar(i)) }}</div>{% endfor %}
     {% if v.diretivas %}<table class="table pf-mini"><thead><tr><th>Linha</th><th>Apache (mod_php)</th><th>php-fpm (pool)</th><th>Decisão</th></tr></thead><tbody>
       {% for d in v.diretivas %}<tr><td>{{ d.linha }}</td><td><code>{{ d.diretiva }} {{ d.nome }} {{ d.valor }}</code></td><td><code>{{ d.fpm }}</code></td><td>{{ d.acao }}</td></tr>{% endfor %}
     </tbody></table>{% endif %}
-    {% for i in its if i.quem != 'ok' %}<div class="pf-item">{{ quem_tag(i.quem) }} <b>{{ i.item }}</b> — {{ i.detalhe }}{{ ajuda_item(explicar(i)) }}</div>{% endfor %}
-  </td></tr>{% endif %}
-  {% endfor %}</tbody></table>
-  {% if rel.nao_usados %}<p class="hint">No sites-available sem estar ativos: {{ rel.nao_usados|join(', ') }} (ação <b>Marcar não usados</b> com AUTO_MARCAR_DELETE=s).</p>{% endif %}
+  </details></td></tr>{% endif %}
+  </tbody>{% endfor %}</table></div>
+  <p class="muted" id="pfVazio" hidden>Nenhum site com este filtro.</p>
+  {% if rel.nao_usados %}<p class="hint">No sites-available sem estar ativos: {{ rel.nao_usados|join(', ') }} (ligar <b>Marcar os sites não usados</b> em Decisões e usar a ação <b>Marcar não usados</b>).</p>{% endif %}
   {% endif %}
 
 {% elif aba == 'decisoes' %}
@@ -83,6 +106,8 @@
   <form method="post" action="{{ url_for('phpfpm.decisoes', cid=c.id) }}" class="pf-dec">
     <input type="hidden" name="csrf" value="{{ csrf_token }}">
     {% set ro = not user.can('phpfpm.migrar') %}
+    {% if vh.n.fpm %}<p class="hint">{{ vh.n.fpm }} {{ 'site já está' if vh.n.fpm == 1 else 'sites já estão' }} em php-fpm e não {{ 'precisa' if vh.n.fpm == 1 else 'precisam' }} de decisões:
+      ver em <a href="{{ url_for('phpfpm.servidor', cid=c.id, aba='vhosts') }}">VirtualHosts</a>.</p>{% endif %}
     {% for v in dec.vhosts %}
     <section class="card full pf-sec">
       <h2 translate="no">{{ v.site }} <small class="muted">{{ v.ficheiro }}</small></h2>
@@ -105,14 +130,19 @@
     </section>{% endfor %}
 
     <details class="card full pf-sec"><summary><h2>Predefinições do pool</h2></summary>
-      <div class="pf-grid">{% for x in dec.globais %}
-        <label>{{ x.rotulo }} <small class="muted" translate="no">{{ x.chave }}</small>
+      <p class="hint">Valores usados em cada pool novo. Os sites já migrados não mudam.</p>
+      {% for gr in dec.globais %}<fieldset class="pf-grupo"><legend>{{ gr.titulo }} <small class="muted">{{ gr.nota }}</small></legend>
+      <div class="pf-grid">{% for x in gr.itens %}
+        <label class="{{ 'pf-largo' if x.chave == 'INCLUDE_PATH_TEMPLATE' }}" title="{{ x.chave }}"><span>{{ x.rotulo }}</span>
           {% if x.tipo == 'sn01' %}<select name="{{ x.chave }}" {{ 'disabled' if ro }}><option value="1" {{ 'selected' if x.valor == '1' }}>Sim</option><option value="0" {{ 'selected' if x.valor == '0' }}>Não</option></select>
           {% else %}<input name="{{ x.chave }}" value="{{ x.valor }}" placeholder="{{ x.defeito }}" translate="no" {{ 'disabled' if ro }}>{% endif %}</label>{% endfor %}
-      </div></details>
-    <details class="card full pf-sec"><summary><h2>Respostas às perguntas gerais (AUTO_*)</h2></summary>
-      <div class="pf-grid">{% for x in dec.autos %}
-        <label class="inline"><input type="checkbox" name="{{ x.chave }}" value="s" {{ 'checked' if x.valor == 's' }} {{ 'disabled' if ro }}> {{ x.rotulo }} <small class="muted" translate="no">{{ x.chave }}</small></label>{% endfor %}
+      </div></fieldset>{% endfor %}</details>
+    <details class="card full pf-sec"><summary><h2>O que o script pode fazer sozinho</h2></summary>
+      <p class="hint">O portal corre o script sem perguntas: estas são as respostas. Passe o rato por cima para ver o nome no ficheiro env.</p>
+      <div class="pf-grupos">{% for gr in dec.autos %}<fieldset class="pf-grupo"><legend>{{ gr.titulo }} <small class="muted">{{ gr.nota }}</small></legend>
+        {% for x in gr.itens %}
+        <label class="inline pf-op" title="{{ x.chave }}"><input type="checkbox" name="{{ x.chave }}" value="s" {{ 'checked' if x.valor == 's' }} {{ 'disabled' if ro }}>
+          <span>{{ x.rotulo }}{% if x.nota %}<small class="muted pf-l2">{{ x.nota }}</small>{% endif %}</span></label>{% endfor %}</fieldset>{% endfor %}
       </div></details>
     {% if not ro %}<div class="buttons"><button class="btn primary">Guardar decisões no env</button></div>{% endif %}
   </form>
@@ -144,13 +174,41 @@
 .pf-ajuda { margin: 6px 0 2px; } .pf-ajuda summary { cursor: pointer; color: var(--muted); font-size: 12px; } .pf-ajuda p { margin: 6px 0; }
 .pf-ajuda ol { margin: 6px 0; padding-left: 20px; } .pf-ajuda li { margin-bottom: 6px; }
 .pf-cmd { display: flex; gap: 8px; align-items: flex-start; } .pf-cmd pre { flex: 1; min-width: 0; margin: 4px 0; } .pf-cmd .btn { margin-top: 4px; }
+.pf-barra { display: flex; flex-wrap: wrap; gap: 4px 28px; margin-top: 8px; } .pf-barra .pf-acoes { margin: 4px 0 12px; } .pf-rot { font-size: 12px; font-weight: 600; }
+.pf-l2 { display: block; overflow-wrap: anywhere; }
+.pf-filtros { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 12px 0; } .pf-filtros input { flex: 1 1 220px; max-width: 340px; margin-left: auto; }
+.pf-filtros .on { background: var(--info-bg); border-color: var(--accent); }
+.pf-sites td { vertical-align: top; } .pf-sites tbody + tbody > tr:first-child > td { border-top: 1px solid var(--line); } .pf-sites tr.pf-sub-linha td { padding: 0 12px 10px; } .pf-sites tr:has(+ .pf-sub-linha) td { border-bottom: 0; padding-bottom: 4px; }
+.pf-sub-linha summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+.pf-grupos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 12px; margin-top: 10px; }
+.pf-grupo { display: block; border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px 12px; margin: 10px 0 0; min-width: 0; } .pf-grupos .pf-grupo { margin: 0; }
+.pf-grupo legend { font-weight: 600; padding: 0 6px; } .pf-grupo legend small { font-weight: 400; }
+label.pf-op { align-items: flex-start; padding: 6px 0; } label.pf-op input { margin-top: 3px; flex: none; }
+.pf-grid .pf-largo { grid-column: 1 / -1; } .pf-grid label { justify-content: space-between; }
 .pf-mini { margin: 6px 0; font-size: 12px; } .pf-mini code, .pf-det code { overflow-wrap: anywhere; }
-.pf-item { font-size: 12px; margin: 3px 0; } tr.pf-sub-linha td { background: var(--bg, transparent); }
-.pf-linha { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: end; margin-bottom: 8px; }
+.pf-item { font-size: 12px; margin: 3px 0; }
+.pf-linha { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: center; margin-bottom: 8px; }
 .pf-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px 18px; margin-top: 10px; }
 .pf-envs label { margin-right: 14px; } .pf-env { width: 100%; font: 12px/1.45 var(--mono); }
 </style>
 <script>
+(function () {
+  const cx = document.getElementById('pfFiltros'); if (!cx) return;
+  const q = document.getElementById('pfProcura'), vazio = document.getElementById('pfVazio'); let f = '';
+  const ver = () => {
+    const t = q.value.trim().toLowerCase(); let n = 0;
+    document.querySelectorAll('.pf-sites tbody[data-g]').forEach(b => {
+      const s = (!f || (f === 'avisos' ? b.dataset.av === '1' : b.dataset.g === f)) && (!t || b.dataset.t.includes(t));
+      b.hidden = !s; n += s ? 1 : 0;
+    });
+    vazio.hidden = n > 0;
+  };
+  cx.addEventListener('click', e => {
+    const b = e.target.closest('[data-f]'); if (!b) return; f = b.dataset.f;
+    cx.querySelectorAll('[data-f]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); ver();
+  });
+  q.addEventListener('input', ver);
+})();
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-copiar]'); if (!b) return;
   const ok = () => { const t = b.textContent; b.textContent = '✓'; setTimeout(() => b.textContent = t, 1200); };

@@ -873,8 +873,8 @@ perfis: `phpfpm.analisar` (analisar, simular, validar) e `phpfpm.migrar` (migrar
 |---|---|
 | Migração PHP-FPM → Servidores | Clientes com Apache (o agente 1.10.0 indica-o): versão do PHP, mod_php ativo, php-fpm instalado, totais da última análise (automático / decisão / humano), veredicto, env e última operação. Agentes antigos aparecem em "Outros clientes" |
 | Servidor → **Resumo** | Veredicto, totais e as listas **O que o script NÃO faz: intervenção humana**, **O que precisa de decisão**, **O que o script faz sozinho** e **Servidor e dependências** (sistema, Apache, mod_php, php-fpm da mesma versão e se o pacote existe nos repositórios, módulos, MPM, pool.d, php.ini, extensões, envvars/Oracle, diretivas globais, memória dos pools). Cada aviso tem **O que significa e como resolver**: explicação, consequência e os passos com os comandos já preenchidos com os valores do servidor (botão Copiar; o portal não os corre). ⇩ JSON |
-| Servidor → **VirtualHosts** | Cada vhost ativo: ficheiro, DocumentRoot (e se existe), portas, estado, pool proposto, diretivas `php_*` (Apache → php-fpm) e os itens da análise |
-| Servidor → **Decisões** | Por vhost: migrar ou não, nome do pool, ação de cada diretiva (manter, outro valor, não passar para o pool, `include_path` padrão), variáveis `env[...]` e conversão dos `.htaccess`; predefinições do pool (pm.*, user, `php_value` → `php_admin_value`, `include_path`) e respostas `AUTO_*`. Grava o **ficheiro env** |
+| Servidor → **VirtualHosts** | Cada site: estado (php-fpm / por migrar), **pool**, pasta e o que falta resolver, com filtros e procura. Nos sites já em php-fpm mostra o pool que atende o socket ou a porta do `SetHandler` (de qualquer versão do PHP), se é partilhado com outros sites, e avisa se o pool não existir ou não estiver a correr; nos outros, o nome do pool a criar. Em Detalhes, as diretivas `php_*` (Apache → php-fpm) e os avisos |
+| Servidor → **Decisões** | Por vhost: migrar ou não, nome do pool, ação de cada diretiva (manter, outro valor, não passar para o pool, `include_path` padrão), variáveis `env[...]` e conversão dos `.htaccess`; predefinições do pool (pm.*, user, `php_value` → `php_admin_value`, `include_path`) e **O que o script pode fazer sozinho** (as respostas `AUTO_*`, agrupadas pela ação a que se aplicam). Os sites já em php-fpm não aparecem aqui. Grava o **ficheiro env** |
 | Servidor → **Ficheiro env** | O env em texto (editar, criar novo, apagar, descarregar) |
 | Servidor → **Execuções** / Migração PHP-FPM → **Execuções** | Operações com estado, duração e quem pediu; cada uma com o resultado (tabela por site) e o output em direto, **↻ Repetir** e **Cancelar** (pendente) |
 | Como funciona | Passos, estados da análise, comandos no servidor e as respostas `AUTO_*` |
@@ -911,6 +911,8 @@ Dados no portal (tabela `cliente_dados`): `phpfpm_rel` (última análise), `phpf
 | Resumo | Decisões |
 |---|---|
 | ![Migração PHP-FPM - Resumo](docs/phpfpm-resumo.png) | ![Migração PHP-FPM - Decisões](docs/phpfpm-decisoes.png) |
+
+![Migração PHP-FPM - VirtualHosts](docs/phpfpm-virtualhosts.png)
 
 ![Migração PHP-FPM - Execução](docs/phpfpm-execucao.png)
 
