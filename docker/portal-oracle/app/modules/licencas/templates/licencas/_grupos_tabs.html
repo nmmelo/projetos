@@ -1,0 +1,8 @@
+{# Subabas por grupo (Geral + uma por grupo + "Sem grupo"). Precisa de: grupos, gsel (grupo escolhido), ep (endpoint),
+   n (contagens: {'geral': n, 'sem': n, <id do grupo>: n}) e, opcional, extra (argumentos a manter nos links). #}
+{% if grupos %}{% set extra = extra if extra is defined else {} %}<nav class="subtabs lic-subtabs">
+  <a href="{{ url_for(ep, **extra) }}" class="{{ 'on' if not gsel }}">Geral <small class="muted">{{ n.geral }}</small></a>
+  {% for gr in grupos %}<a href="{{ url_for(ep, grupo=gr.id, **extra) }}" class="{{ 'on' if gsel == gr.id }}"><i class="lic-dot" style="background:{{ gr.cor or '#64748b' }}"></i>{{ gr.nome }} <small class="muted">{{ n.get(gr.id, 0) }}</small></a>{% endfor %}
+  {% if n.sem %}<a href="{{ url_for(ep, grupo=-1, **extra) }}" class="{{ 'on' if gsel == -1 }}">Sem grupo <small class="muted">{{ n.sem }}</small></a>{% endif %}
+</nav>
+{% set ga = grupos|selectattr('id', 'equalto', gsel)|first %}{% if ga and ga.descricao %}<p class="hint">{{ ga.descricao }}</p>{% endif %}{% endif %}

@@ -202,15 +202,15 @@ def resumo(ls: list[dict]) -> dict:
             "servidores": len({s["hostname"].lower() for x in at for s in x["servidores"]})}
 
 
-def por_servidor() -> list[dict]:
-    """hostname -> licencas instaladas (ativas e terminadas, estas marcadas)."""
+def por_servidor(grupo: int | None = None) -> list[dict]:
+    """hostname -> licencas instaladas (ativas e terminadas, estas marcadas); so as de um grupo (-1 = sem grupo)."""
     out = {}
-    for x in licencas():
+    for x in licencas({"grupo": grupo}):
         for s in x["servidores"]:
             k = s["hostname"].lower()
             h = out.setdefault(k, {"hostname": s["hostname"], "licencas": [], "alertas": 0})
             h["licencas"].append({"id": x["id"], "nome": x["nome"], "fabricante": x["fabricante"], "grupo": x["grupo"],
-                                  "grupo_cor": x["grupo_cor"],
+                                  "grupo_cor": x["grupo_cor"], "grupo_id": x.get("grupo_id"),
                                   "quantidade": s["quantidade"],
                                   "metrica": x["metrica_txt"], "notas": s["notas"], "situacao": x["situacao"],
                                   "data_fim": x["data_fim"], "dias": x["dias"], "estado": x["estado"]})

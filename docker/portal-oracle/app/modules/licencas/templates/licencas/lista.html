@@ -4,12 +4,7 @@
 {% block content %}
 <div class="ct">
 {% include "licencas/_tabs.html" %}
-{% if grupos %}<nav class="subtabs lic-subtabs">
-  <a href="{{ url_for('licencas.lista', estado=f.estado or 'todas') }}" class="{{ 'on' if not f.grupo }}">Geral <small class="muted">{{ total_lic }}</small></a>
-  {% for gr in grupos %}<a href="{{ url_for('licencas.lista', grupo=gr.id, estado=f.estado or 'todas') }}" class="{{ 'on' if f.grupo == gr.id }}"><i class="lic-dot" style="background:{{ gr.cor or '#64748b' }}"></i>{{ gr.nome }} <small class="muted">{{ gr.n }}</small></a>{% endfor %}
-  {% if sem_grupo %}<a href="{{ url_for('licencas.lista', grupo=-1, estado=f.estado or 'todas') }}" class="{{ 'on' if f.grupo == -1 }}">Sem grupo <small class="muted">{{ sem_grupo }}</small></a>{% endif %}
-</nav>
-{% if grupo_atual and grupo_atual.descricao %}<p class="hint">{{ grupo_atual.descricao }}</p>{% endif %}{% endif %}
+{% with ep='licencas.lista', gsel=f.grupo, extra={'estado': f.estado or 'todas'} %}{% include "licencas/_grupos_tabs.html" %}{% endwith %}
 <div class="eq-kpis">
   <a class="eq-kpi info" href="{{ url_for('licencas.lista', grupo=f.grupo) }}"><b>{{ kpi.ativas }}</b><span>Licenças ativas</span></a>
   <a class="eq-kpi warn" href="{{ url_for('licencas.lista', estado='a_expirar', grupo=f.grupo) }}"><b>{{ kpi.a_expirar }}</b><span>A expirar</span></a>

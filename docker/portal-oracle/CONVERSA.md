@@ -1214,3 +1214,10 @@ A base legal do ajuste direto técnico deve ser confirmada pelo jurista (o n.º 
 
 **Resposta:** a aba Licenças passa a ter subabas: **Geral** (todas as licenças, divididas por grupo, com "Ver sem grupos") e uma subaba por grupo, pela ordem e com a cor definidas nas Definições (e "Sem grupo" quando há licenças sem grupo), cada uma com o n.º de licenças. Numa subaba de grupo os contadores e a lista são só desse grupo, os filtros (estado, contrato, procura) mantêm-se dentro do grupo e "+ Nova licença" já vem com o grupo escolhido. O filtro por grupo da lista deu lugar às subabas.
 
+## 124. Licenças: subabas por grupo também em Por servidor
+
+**Pergunta:**
+> no modulo licenças, na aba servidor podemos também ter as tab por grupo e geral
+
+**Resposta:** a aba **Por servidor** tem as mesmas subabas da lista: **Geral** (todos os servidores e as suas licenças) e uma por grupo (e "Sem grupo"), que mostra só os servidores com licenças desse grupo e, em cada um, só essas licenças. Cada subaba indica quantos servidores tem; a procura funciona dentro da subaba. As subabas ficaram num modelo comum (`_grupos_tabs.html`) usado pelas duas abas.
+

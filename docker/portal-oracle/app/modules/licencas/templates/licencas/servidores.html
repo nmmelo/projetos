@@ -4,7 +4,9 @@
 {% block content %}
 <div class="ct">
 {% include "licencas/_tabs.html" %}
+{% with ep='licencas.servidores', gsel=gsel %}{% include "licencas/_grupos_tabs.html" %}{% endwith %}
 <form class="eq-filtros" method="get">
+  {% if gsel %}<input type="hidden" name="grupo" value="{{ gsel }}">{% endif %}
   <input type="search" name="q" value="{{ q }}" placeholder="Procurar (hostname ou licença)" aria-label="Procurar">
   <button class="btn">Filtrar</button>
 </form>

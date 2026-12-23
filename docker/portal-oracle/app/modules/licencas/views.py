@@ -50,9 +50,8 @@ def lista():
     todas = lic.licencas()
     agrupada = bool(gs) and request.args.get("ver") != "lista" and not f["grupo"]
     kpi = lic.resumo(lic.licencas({"grupo": f["grupo"]}) if f["grupo"] else todas)
-    return render_template("licencas/lista.html", ls=ls, f=f, kpi=kpi, grupos=gs, total_lic=len(todas),
-                           sem_grupo=sum(1 for x in todas if not x.get("grupo_id")),
-                           grupo_atual=next((x for x in gs if x["id"] == f["grupo"]), None),
+    n = {"geral": len(todas), "sem": sum(1 for x in todas if not x.get("grupo_id")), **{x["id"]: x["n"] for x in gs}}
+    return render_template("licencas/lista.html", ls=ls, f=f, kpi=kpi, grupos=gs, n=n,
                            blocos=lic.agrupar(ls) if agrupada else [{"id": None, "nome": None, "cor": None, "licencas": ls}],
                            agrupada=agrupada, contratos=_contratos(), pode=lic.pode_gerir(g.user), avisos=lic.avisos(ls))
 
@@ -116,10 +115,17 @@ def calendario():
 @auth.requires(MODULO.acesso)
 def servidores():
     q = (request.args.get("q") or "").strip().lower()
-    hs = lic.por_servidor()
+    gsel = request.args.get("grupo", type=int) or None
+    todos = lic.por_servidor()
+    hs = lic.por_servidor(gsel) if gsel else todos
     if q:
         hs = [h for h in hs if q in h["hostname"].lower() or any(q in (x["nome"] or "").lower() for x in h["licencas"])]
-    return render_template("licencas/servidores.html", hs=hs, q=q, pode=lic.pode_gerir(g.user))
+    n = {"geral": len(todos)}                     # n.º de servidores com licencas de cada grupo
+    for h in todos:
+        for k in {x["grupo_id"] or "sem" for x in h["licencas"]}:
+            n[k] = n.get(k, 0) + 1
+    return render_template("licencas/servidores.html", hs=hs, q=q, gsel=gsel, grupos=lic.grupos(), n=n,
+                           pode=lic.pode_gerir(g.user))
 
 
 @bp.route("/definicoes", methods=["GET", "POST"])
