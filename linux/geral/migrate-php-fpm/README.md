@@ -120,7 +120,7 @@ O ficheiro fica com `chmod 600`; pode apagá-lo a qualquer momento (`rm`, `--apa
 | Módulos `proxy`, `proxy_fcgi`, `setenvif`; MPM (`prefork` → `event`) | OK / automático |
 | Pasta `pool.d` e `include=` do `php-fpm.conf` | OK / automático / humano |
 | `php.ini` apache2 vs fpm (diretivas diferentes) e extensões em falta no fpm | decisão / automático |
-| Variáveis do `/etc/apache2/envvars` (Oracle); `LD_LIBRARY_PATH` do oci8 | automático / humano (`ldconfig` ou override systemd) |
+| Variáveis do `/etc/apache2/envvars` (Oracle); `LD_LIBRARY_PATH` do oci8 | automático / humano (só se o php-fpm não encontrar a `libclntsh.so`) |
 | Diretivas `php_*` globais (`apache2.conf`, `conf-enabled/`) e `AddType`/`AddHandler application/x-httpd-php` (PHP noutras extensões) | humano |
 | Sites não usados (sites-available sem sites-enabled) | decisão (`.delete`) |
 | Por virtualhost: pool, nome repetido, diretivas, `include_path`, `.htaccess` → `.user.ini`, `.htaccess` com `php_admin_*`, `Include` no vhost, DocumentRoot inexistente, link quebrado | automático / decisão / humano |

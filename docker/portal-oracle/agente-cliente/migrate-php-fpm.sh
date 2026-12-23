@@ -16,7 +16,7 @@
 
 set -o pipefail
 
-VERSION="1.3.0"
+VERSION="1.4.0"
 SCRIPT_NAME="$(basename "$0")"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TS="$(date +%Y%m%d_%H%M%S)"
@@ -75,6 +75,9 @@ A2DISMOD="${A2DISMOD:-a2dismod}"
 A2ENCONF="${A2ENCONF:-a2enconf}"
 APT_GET="${APT_GET:-apt-get}"
 SERVICE_CMD="${SERVICE_CMD:-}"
+LDCONFIG="${LDCONFIG:-/sbin/ldconfig}"
+LD_CONF_DIR="${LD_CONF_DIR:-/etc/ld.so.conf.d}"
+ENV_SISTEMA="${ENV_SISTEMA:-/etc/environment}"
 
 CONF_FILE="${CONF_FILE:-$SCRIPT_DIR/migrate-php-fpm.conf}"
 # shellcheck source=/dev/null
@@ -524,7 +527,7 @@ carregar_envvars() {
         info "Variáveis de ambiente no $f a propor nos pools: ${ENVVARS_NOME[*]}"
         if [[ " ${ENVVARS_NOME[*]} " == *" LD_LIBRARY_PATH "* ]]; then
             warn "LD_LIBRARY_PATH: o env[] do pool não chega para o processo master carregar o oci8."
-            warn "  Garanta /etc/ld.so.conf.d/oracle.conf + ldconfig, ou um override systemd do $FPM_SERVICE."
+            warn "  A análise (Analisar / opção A) verifica se o $FPM_SERVICE encontra as bibliotecas do cliente Oracle."
         fi
     fi
 }
@@ -1334,7 +1337,7 @@ mostrar_resumo() {
 #   auto    — o script faz sozinho
 #   decisao — o script pergunta (ou usa o env / AUTO_*): convém decidir antes
 #   humano  — o script não faz: precisa de intervenção humana
-A_AREA=(); A_SITE=(); A_QUEM=(); A_ITEM=(); A_DET=(); A_VH=(); A_INI=()
+A_AREA=(); A_SITE=(); A_QUEM=(); A_ITEM=(); A_DET=(); A_VH=(); A_INI=(); A_ORACLE=null
 ANALISE_JSON=""
 a_add() { A_AREA+=("$1"); A_SITE+=("$2"); A_QUEM+=("$3"); A_ITEM+=("$4"); A_DET+=("$5"); log "ANALISE [$3] ${2:--} $4: $5"; }
 
@@ -1364,9 +1367,116 @@ _grep_codigo() {   # padrao docroot -> ficheiros (máx. 60 s)
     "${t[@]}" grep -rlE --include='*.php' --include='*.inc' --include='*.phtml' -- "$1" "$2" 2>/dev/null | head -20
 }
 
+# ------------------------------------------------ bibliotecas do cliente Oracle (oci8)
+_tem_clntsh() { compgen -G "$1/libclntsh.so*" >/dev/null; }
+
+# O php-fpm carrega o oci8 no arranque e o systemd não lê o envvars do Apache nem o /etc/environment: a pasta da
+# libclntsh.so tem de estar no ldconfig (ou no Environment= do serviço). Só lê.
+# -> ORA_USA (1 = o oci8/pdo_oci está ativo), ORA_PASTA (a que o Apache usa), ORA_ORIGEM, ORA_CACHE (a que o sistema
+#    encontra), ORA_CONF[] ("ficheiro|pasta|tem|falta"), ORA_FALTA (bibliotecas que o oci8.so não encontra),
+#    ORA_SITUACAO (ok | sem_conf | conf_errado | outra_versao | sem_ldconfig | dependencias | sem_cliente)
+verificar_oracle() {
+    ORA_USA=0; ORA_PASTA=""; ORA_ORIGEM=""; ORA_CACHE=""; ORA_CONF=(); ORA_FALTA=""; ORA_SITUACAO=ok
+    local f l d v i so="" sd="" res=""
+    for f in "$PHP_ETC/$PHP_VER"/{apache2,fpm}/php.ini "$PHP_ETC/$PHP_VER"/{apache2,fpm}/conf.d/*.ini; do
+        _ini_valores "$f" | grep -Eq $'^extension\037(php_)?(oci8|pdo_oci)' && ORA_USA=1
+    done
+
+    # pasta: LD_LIBRARY_PATH do envvars, depois do /etc/environment, depois as pastas habituais (a versão mais recente)
+    v=""
+    for i in "${!ENVVARS_NOME[@]}"; do [[ ${ENVVARS_NOME[i]} == LD_LIBRARY_PATH ]] && v=${ENVVARS_VALOR[i]}; done
+    while IFS= read -r d; do
+        [[ -n $d ]] && _tem_clntsh "$d" && { ORA_PASTA=${d%/}; ORA_ORIGEM="$APACHE_DIR/envvars"; break; }
+    done < <(tr ':' '\n' <<<"$v")
+    if [[ -z $ORA_PASTA && -r $ENV_SISTEMA ]]; then
+        v=$(sed -nE 's/^[[:space:]]*(export[[:space:]]+)?LD_LIBRARY_PATH=//p' "$ENV_SISTEMA" | tail -1 | tr -d "\"'")
+        while IFS= read -r d; do
+            [[ -n $d ]] && _tem_clntsh "$d" && { ORA_PASTA=${d%/}; ORA_ORIGEM=$ENV_SISTEMA; break; }
+        done < <(tr ':' '\n' <<<"$v")
+    fi
+    if [[ -z $ORA_PASTA ]]; then
+        while IFS= read -r d; do
+            [[ -n $d ]] && _tem_clntsh "$d" && { ORA_PASTA=$d; ORA_ORIGEM="encontrada no disco"; break; }
+        done < <(compgen -G "/usr/lib/oracle/*/client*/lib"; compgen -G "/opt/oracle/instantclient*"; compgen -G "/u01/app/oracle/product/*/*/lib") 2>/dev/null
+    fi
+
+    # o que está no ld.so.conf.d (só as pastas do Oracle)
+    for f in "$LD_CONF_DIR"/*.conf; do
+        [[ -r $f ]] || continue
+        while IFS= read -r l || [[ -n $l ]]; do
+            l=${l%%#*}; l=$(xargs <<<"$l" 2>/dev/null)
+            [[ $l == /* ]] || continue
+            if _tem_clntsh "$l"; then ORA_CONF+=("$f|$l|tem")
+            elif [[ ${f,,}${l,,} == *oracle* || ${l,,} == *instantclient* ]]; then ORA_CONF+=("$f|$l|falta"); fi
+        done <"$f"
+    done
+    l=$("$LDCONFIG" -p 2>/dev/null | grep -E 'libclntsh\.so' | head -1 | sed -E 's/^.*=> *//')
+    [[ -n $l ]] && ORA_CACHE=$(dirname "$l")
+    sd=$(systemctl show -p Environment "$FPM_SERVICE" 2>/dev/null | grep -oE 'LD_LIBRARY_PATH=[^" ]*' | cut -d= -f2-)
+
+    # prova real: as bibliotecas que o próprio oci8.so encontra sem o LD_LIBRARY_PATH da sessão
+    if fpm_instalado; then
+        d=$("$FPM_BIN" -i 2>/dev/null | sed -nE 's/^extension_dir => ([^ ]+).*/\1/p' | head -1)
+        for f in oci8 pdo_oci; do [[ -z $so && -n $d && -r $d/$f.so ]] && so=$d/$f.so; done
+    fi
+    if [[ -n $so ]] && command -v ldd >/dev/null 2>&1; then
+        res=$(env -u LD_LIBRARY_PATH ${sd:+LD_LIBRARY_PATH="$sd"} ldd "$so" 2>/dev/null)
+        ORA_FALTA=$(awk '/not found/ {print $1}' <<<"$res" | sort -u | xargs)
+        l=$(awk '/libclntsh\.so/ && $3 ~ /^\// {print $3; exit}' <<<"$res")
+        [[ -n $l ]] && ORA_CACHE=$(dirname "$l")
+    elif [[ -n $sd ]]; then
+        while IFS= read -r d; do [[ -n $d ]] && _tem_clntsh "$d" && { ORA_CACHE=${d%/}; break; }; done < <(tr ':' '\n' <<<"$sd")
+    fi
+
+    local certo=0 errado=0 outra=0
+    for l in "${ORA_CONF[@]}"; do
+        IFS='|' read -r f d v <<<"$l"
+        if [[ $v == falta ]]; then errado=1
+        elif [[ $(readlink -f "$d") == "$(readlink -f "$ORA_PASTA")" ]]; then certo=1; else outra=1; fi
+    done
+    if [[ -n $ORA_CACHE && $ORA_FALTA != *libclntsh* ]]; then
+        if [[ -n $ORA_PASTA && $(readlink -f "$ORA_CACHE") != "$(readlink -f "$ORA_PASTA")" ]]; then ORA_SITUACAO=outra_versao
+        elif [[ -n $ORA_FALTA ]]; then ORA_SITUACAO=dependencias; fi
+    elif [[ -z $ORA_PASTA ]]; then ORA_SITUACAO=sem_cliente
+    elif (( certo )); then ORA_SITUACAO=sem_ldconfig
+    elif (( errado )); then ORA_SITUACAO=conf_errado
+    elif (( outra )); then ORA_SITUACAO=outra_versao
+    else ORA_SITUACAO=sem_conf; fi
+}
+
+oracle_json() {
+    local l f d v c=""
+    for l in "${ORA_CONF[@]}"; do IFS='|' read -r f d v <<<"$l"; c+="{\"ficheiro\":$(js "$f"),\"pasta\":$(js "$d"),\"tem\":$([[ $v == tem ]] && echo true || echo false)},"; done
+    printf '{"situacao":%s,"usa":%s,"pasta":%s,"origem":%s,"em_uso":%s,"falta":%s,"conf":[%s]}' "$(js "$ORA_SITUACAO")" \
+        "$(js_bool "$ORA_USA")" "$(js "$ORA_PASTA")" "$(js "$ORA_ORIGEM")" "$(js "$ORA_CACHE")" "$(js "$ORA_FALTA")" "${c%,}"
+}
+
+analisar_oracle() {   # acrescenta o item à análise (só com LD_LIBRARY_PATH no envvars ou o oci8/pdo_oci ativo)
+    local item="LD_LIBRARY_PATH (Oracle/oci8)" l f d v mau="" boa=""
+    A_ORACLE=null
+    verificar_oracle
+    (( ORA_USA )) || [[ " ${ENVVARS_NOME[*]} " == *" LD_LIBRARY_PATH "* ]] || return 0
+    A_ORACLE=$(oracle_json)
+    for l in "${ORA_CONF[@]}"; do
+        IFS='|' read -r f d v <<<"$l"
+        if [[ $v == falta ]]; then mau+="${mau:+; }$f aponta para $d, que não tem a libclntsh.so"; else boa+="${boa:+; }$f aponta para $d"; fi
+    done
+    local usa="o Apache usa $ORA_PASTA ($ORA_ORIGEM)"
+    [[ $ORA_ORIGEM == "encontrada no disco" ]] && usa="o cliente Oracle está em $ORA_PASTA"
+    case $ORA_SITUACAO in
+        ok)           a_add php "" ok "$item" "o php-fpm encontra as bibliotecas do cliente Oracle em $ORA_CACHE" ;;
+        sem_conf)     a_add php "" humano "$item" "$usa, mas o php-fpm não encontra essa pasta: falta registá-la em $LD_CONF_DIR/oracle.conf e correr o ldconfig" ;;
+        conf_errado)  a_add php "" humano "$item" "$mau; $usa: corrigir a pasta e correr o ldconfig" ;;
+        outra_versao) a_add php "" humano "$item" "$usa, mas o php-fpm vai usar outro cliente: ${ORA_CACHE:-$boa}${mau:+ ($mau)}" ;;
+        sem_ldconfig) a_add php "" humano "$item" "$ORA_PASTA já está em $LD_CONF_DIR mas não está em vigor: correr o ldconfig" ;;
+        dependencias) a_add php "" humano "$item" "o cliente Oracle está bem ($ORA_CACHE) mas faltam bibliotecas ao oci8: $ORA_FALTA" ;;
+        sem_cliente)  a_add php "" humano "$item" "não encontrei a libclntsh.so (cliente Oracle) neste servidor${mau:+; $mau}: sem ela o oci8 não carrega" ;;
+    esac
+}
+
 analisar_migracao() {
     titulo "Análise pré-migração (nada é alterado)"
-    A_AREA=(); A_SITE=(); A_QUEM=(); A_ITEM=(); A_DET=(); A_VH=(); A_INI=()
+    A_AREA=(); A_SITE=(); A_QUEM=(); A_ITEM=(); A_DET=(); A_VH=(); A_INI=(); A_ORACLE=null
     local -A usados_antes=(); local k
     for k in "${!NOMES_USADOS[@]}"; do usados_antes[$k]=1; done
     NOMES_USADOS=()          # só contam os pools que existem (não os reservados por uma simulação anterior)
@@ -1450,10 +1560,8 @@ analisar_migracao() {
     carregar_envvars >/dev/null
     if (( ${#ENVVARS_NOME[@]} )); then
         a_add php "" auto "Variáveis do envvars" "${ENVVARS_NOME[*]}: passam para env[...] nos pools"
-        if [[ " ${ENVVARS_NOME[*]} " == *" LD_LIBRARY_PATH "* ]]; then
-            a_add php "" humano "LD_LIBRARY_PATH (Oracle/oci8)" "o env[] do pool não chega para o php-fpm carregar o oci8: criar /etc/ld.so.conf.d/oracle.conf + ldconfig, ou Environment= num override systemd do $FPM_SERVICE"
-        fi
     fi
+    analisar_oracle
 
     # diretivas globais (fora dos vhosts) e PHP noutras extensões
     local f l
@@ -1694,7 +1802,7 @@ _relatorio_mostrar() {
     ANALISE_JSON+="\"apache\":{\"sites_available\":$(js "$SITES_AVAILABLE"),\"sites_enabled\":$(js "$SITES_ENABLED")},"
     ANALISE_JSON+="\"totais\":{\"ok\":$n_ok,\"auto\":$n_auto,\"decisao\":$n_dec,\"humano\":$n_hum},\"veredicto\":$(js "$veredicto"),"
     local ini=""; for i in "${A_INI[@]}"; do ini+="$i,"; done
-    ANALISE_JSON+="\"php_ini\":[${ini%,}],"
+    ANALISE_JSON+="\"php_ini\":[${ini%,}],\"oracle\":${A_ORACLE:-null},"
     ANALISE_JSON+="\"itens\":[${itens%,}],\"vhosts\":[${vh%,}],\"nao_usados\":[${nus%,}]}"
     printf '%s\n' "$ANALISE_JSON" >"$base_f.json" 2>/dev/null
     info "Relatório: $base_f.md (e .json)"

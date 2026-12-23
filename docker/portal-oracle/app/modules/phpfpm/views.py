@@ -3,7 +3,7 @@ import json
 
 from flask import Response, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
-from ... import auth, clientes, phpfpm
+from ... import auth, clientes, phpfpm, phpfpm_ajuda
 from . import bp, MODULO
 
 ANALISAR = "phpfpm.analisar"
@@ -34,6 +34,7 @@ def servidor(cid):
     rel = phpfpm.relatorio(cid)
     env = phpfpm.env_dados(cid)
     ctx = {"c": c, "aba": aba, "rel": rel, "grp": phpfpm.agrupar_itens(rel), "env": env, "acoes": phpfpm.ACOES,
+           "explicar": lambda i: phpfpm_ajuda.explicar(i, rel),
            "quem": phpfpm.QUEM, "ult": phpfpm.ultimo_comando(cid), "pf": (c.get("info") or {}).get("phpfpm") or {},
            "agente_ok": phpfpm._v(c.get("versao") or "0") >= phpfpm.VERSAO_AGENTE,
            "versao_min": ".".join(map(str, phpfpm.VERSAO_AGENTE))}

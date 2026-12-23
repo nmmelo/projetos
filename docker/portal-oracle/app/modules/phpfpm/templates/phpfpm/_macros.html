@@ -15,3 +15,9 @@
             title="{{ a[1] }}" {{ 'disabled' if not agente_ok or (a[2] and not pf.gerir) }}>{{ a[0] }}</button>
   </form>{% endif %}{% endfor %}
 </div>{% endmacro %}
+{% macro ajuda_item(a, aberto=False) %}{% if a %}
+<details class="pf-ajuda" {{ 'open' if aberto }}><summary>O que significa{{ ' e como resolver' if a.passos }}</summary>
+  <p>{{ a.significa }}{% if a.importa %} {{ a.importa }}{% endif %}</p>
+  {% if a.passos %}<ol>{% for texto, cmd in a.passos %}<li>{{ texto }}{% if cmd %}
+    <div class="pf-cmd"><pre class="cmd" translate="no">{{ cmd }}</pre><button type="button" class="btn small" data-copiar="{{ cmd }}">Copiar</button></div>{% endif %}</li>{% endfor %}</ol>{% endif %}
+</details>{% endif %}{% endmacro %}

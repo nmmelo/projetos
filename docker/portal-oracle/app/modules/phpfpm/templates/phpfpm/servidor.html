@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "phpfpm/_macros.html" import quem_tag, estado_cmd, totais, botoes with context %}
+{% from "phpfpm/_macros.html" import quem_tag, estado_cmd, totais, botoes, ajuda_item with context %}
 {% block title %}Migração PHP-FPM · {{ c.nome }}{% endblock %}
 {% block content %}
 <div class="ct">
@@ -48,7 +48,7 @@
         <table class="table pf-mini"><thead><tr><th>Diretiva</th><th>apache2/php.ini (em uso no mod_php)</th><th>fpm/php.ini</th></tr></thead><tbody>
         {% for d in rel.php_ini %}<tr translate="no"><td><code>{{ d.diretiva }}</code></td><td><code>{{ d.apache2 or '(vazio)' }}</code></td><td><code>{{ d.fpm or '(vazio)' }}</code></td></tr>{% endfor %}
         </tbody></table></details>
-      {{ botoes(c, acoes, pf, agente_ok, ('ini_copiar',)) }}{% endif %}</td></tr>{% endfor %}
+      {{ botoes(c, acoes, pf, agente_ok, ('ini_copiar',)) }}{% endif %}{{ ajuda_item(explicar(i), q == 'humano' and not i.site) }}</td></tr>{% endfor %}
     </tbody></table></section>{% endif %}{% endfor %}
 
   <section class="card full pf-sec"><h2>Servidor e dependências</h2>
@@ -70,7 +70,7 @@
     {% if v.diretivas %}<table class="table pf-mini"><thead><tr><th>Linha</th><th>Apache (mod_php)</th><th>php-fpm (pool)</th><th>Decisão</th></tr></thead><tbody>
       {% for d in v.diretivas %}<tr><td>{{ d.linha }}</td><td><code>{{ d.diretiva }} {{ d.nome }} {{ d.valor }}</code></td><td><code>{{ d.fpm }}</code></td><td>{{ d.acao }}</td></tr>{% endfor %}
     </tbody></table>{% endif %}
-    {% for i in its if i.quem != 'ok' %}<div class="pf-item">{{ quem_tag(i.quem) }} <b>{{ i.item }}</b> — {{ i.detalhe }}</div>{% endfor %}
+    {% for i in its if i.quem != 'ok' %}<div class="pf-item">{{ quem_tag(i.quem) }} <b>{{ i.item }}</b> — {{ i.detalhe }}{{ ajuda_item(explicar(i)) }}</div>{% endfor %}
   </td></tr>{% endif %}
   {% endfor %}</tbody></table>
   {% if rel.nao_usados %}<p class="hint">No sites-available sem estar ativos: {{ rel.nao_usados|join(', ') }} (ação <b>Marcar não usados</b> com AUTO_MARCAR_DELETE=s).</p>{% endif %}
@@ -141,10 +141,21 @@
 .pf-acoes { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px; } .pf-acoes form { display: inline; }
 .pf-sub { margin-top: 6px; } .pf-sec { margin-bottom: 14px; } .pf-sec h2 { font-size: 16px; }
 .pf-det { overflow-wrap: anywhere; font-size: 13px; } .pf-veredicto { display: inline-block; padding: 6px 12px; font-size: 13px; }
+.pf-ajuda { margin: 6px 0 2px; } .pf-ajuda summary { cursor: pointer; color: var(--muted); font-size: 12px; } .pf-ajuda p { margin: 6px 0; }
+.pf-ajuda ol { margin: 6px 0; padding-left: 20px; } .pf-ajuda li { margin-bottom: 6px; }
+.pf-cmd { display: flex; gap: 8px; align-items: flex-start; } .pf-cmd pre { flex: 1; min-width: 0; margin: 4px 0; } .pf-cmd .btn { margin-top: 4px; }
 .pf-mini { margin: 6px 0; font-size: 12px; } .pf-mini code, .pf-det code { overflow-wrap: anywhere; }
 .pf-item { font-size: 12px; margin: 3px 0; } tr.pf-sub-linha td { background: var(--bg, transparent); }
 .pf-linha { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: end; margin-bottom: 8px; }
 .pf-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px 18px; margin-top: 10px; }
 .pf-envs label { margin-right: 14px; } .pf-env { width: 100%; font: 12px/1.45 var(--mono); }
 </style>
+<script>
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-copiar]'); if (!b) return;
+  const ok = () => { const t = b.textContent; b.textContent = '✓'; setTimeout(() => b.textContent = t, 1200); };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(b.dataset.copiar).then(ok);
+  else { const a = document.createElement('textarea'); a.value = b.dataset.copiar; document.body.appendChild(a); a.select(); document.execCommand('copy'); a.remove(); ok(); }
+});
+</script>
 {% endblock %}

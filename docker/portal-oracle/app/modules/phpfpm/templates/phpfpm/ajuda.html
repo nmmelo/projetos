@@ -18,11 +18,12 @@
 </tbody></table>
 
 <h2>Estados da análise</h2>
+<p>Cada aviso tem <b>O que significa e como resolver</b>, com os comandos para correr no servidor. Os avisos são os da última análise: depois de corrigir, use <b>Analisar</b> outra vez.</p>
 <table class="table"><thead><tr><th>Estado</th><th>Significado</th></tr></thead><tbody>
   <tr><td><span class="tag ok">OK</span></td><td>Em ordem.</td></tr>
   <tr><td><span class="tag info">Automático</span></td><td>O script faz sozinho (ex. instalar o phpX.Y-fpm da mesma versão do PHP, a2enmod, pool, SetHandler, .htaccess → .user.ini).</td></tr>
   <tr><td><span class="tag warn">Decisão</span></td><td>Tem um valor por defeito mas convém decidir (php.ini diferente, include_path, ini_set() no código, memória dos pools, sites não usados).</td></tr>
-  <tr><td><span class="tag bad">Intervenção humana</span></td><td>O script não faz (pacote php-fpm inexistente nos repositórios, LD_LIBRARY_PATH do oci8, diretivas PHP globais,
+  <tr><td><span class="tag bad">Intervenção humana</span></td><td>O script não faz (pacote php-fpm inexistente nos repositórios, bibliotecas Oracle do oci8 que o php-fpm não encontra, diretivas PHP globais,
     PHP noutras extensões, funções só do mod_php, PHP_AUTH_USER sem CGIPassAuth, DocumentRoot inexistente, Include no vhost).</td></tr>
 </tbody></table>
 

@@ -872,7 +872,7 @@ perfis: `phpfpm.analisar` (analisar, simular, validar) e `phpfpm.migrar` (migrar
 | Onde | Conteúdo |
 |---|---|
 | Migração PHP-FPM → Servidores | Clientes com Apache (o agente 1.10.0 indica-o): versão do PHP, mod_php ativo, php-fpm instalado, totais da última análise (automático / decisão / humano), veredicto, env e última operação. Agentes antigos aparecem em "Outros clientes" |
-| Servidor → **Resumo** | Veredicto, totais e as listas **O que o script NÃO faz: intervenção humana**, **O que precisa de decisão**, **O que o script faz sozinho** e **Servidor e dependências** (sistema, Apache, mod_php, php-fpm da mesma versão e se o pacote existe nos repositórios, módulos, MPM, pool.d, php.ini, extensões, envvars/Oracle, diretivas globais, memória dos pools). ⇩ JSON |
+| Servidor → **Resumo** | Veredicto, totais e as listas **O que o script NÃO faz: intervenção humana**, **O que precisa de decisão**, **O que o script faz sozinho** e **Servidor e dependências** (sistema, Apache, mod_php, php-fpm da mesma versão e se o pacote existe nos repositórios, módulos, MPM, pool.d, php.ini, extensões, envvars/Oracle, diretivas globais, memória dos pools). Cada aviso tem **O que significa e como resolver**: explicação, consequência e os passos com os comandos já preenchidos com os valores do servidor (botão Copiar; o portal não os corre). ⇩ JSON |
 | Servidor → **VirtualHosts** | Cada vhost ativo: ficheiro, DocumentRoot (e se existe), portas, estado, pool proposto, diretivas `php_*` (Apache → php-fpm) e os itens da análise |
 | Servidor → **Decisões** | Por vhost: migrar ou não, nome do pool, ação de cada diretiva (manter, outro valor, não passar para o pool, `include_path` padrão), variáveis `env[...]` e conversão dos `.htaccess`; predefinições do pool (pm.*, user, `php_value` → `php_admin_value`, `include_path`) e respostas `AUTO_*`. Grava o **ficheiro env** |
 | Servidor → **Ficheiro env** | O env em texto (editar, criar novo, apagar, descarregar) |
@@ -890,6 +890,11 @@ perfis: `phpfpm.analisar` (analisar, simular, validar) e `phpfpm.migrar` (migrar
 | **Copiar php.ini** | `-m ini` com `AUTO_COPIAR_INI=s` só nessa execução: guarda `fpm/php.ini.bak-<data>`, copia o `apache2/php.ini`, valida o php-fpm e repõe a cópia se houver erro. Fica ativo depois do **Reload** | sim |
 | **Marcar não usados** | `-m delete` (só com `AUTO_MARCAR_DELETE=s`) | sim |
 | **Desativar mod_php** | `-m desativar`: recusa com diretivas pendentes; `a2dismod`, `mpm_event`, restart e o que falta para desinstalar | sim |
+
+**Bibliotecas Oracle (oci8):** a análise compara a pasta que o Apache usa (`LD_LIBRARY_PATH` do `envvars`, senão `/etc/environment`
+ou as pastas habituais) com a que o php-fpm encontra (`/etc/ld.so.conf.d`, `ldconfig -p`, `Environment=` do serviço e `ldd` do `oci8.so`).
+Só avisa se houver problema: pasta por registar, ficheiro a apontar para uma pasta sem `libclntsh.so`, outra versão do cliente,
+`ldconfig` por correr, outras bibliotecas em falta ou cliente não instalado. Os avisos são da última análise: depois de corrigir, **Analisar** outra vez.
 
 Fluxo: **Analisar** → resolver o que é *intervenção humana* → **Copiar php.ini** (se houver diferenças) → **Decisões** → **Simular** → **Migrar** → testar os sites →
 **Desativar mod_php**. Uma operação de cada vez por servidor; o evento **Migração PHP-FPM terminada** (concluída/falhou)

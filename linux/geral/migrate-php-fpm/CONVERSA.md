@@ -119,3 +119,14 @@ Extras: `.htaccess` com `php_value` convertidos para `.user.ini`, comparação `
 | Copiar o `php.ini` | Backup, validação com `php-fpmX.Y -t` e reposição automática se houver erro |
 | "opção 5" no portal | Sem perguntas (`-y`), os avisos indicam o nome da ação do portal |
 | Código de saída | `-m ini` e `-m reload` terminam com 1 se falharem |
+---
+
+## 5. Aviso do LD_LIBRARY_PATH (Oracle/oci8) sempre presente
+
+**Pergunta:**
+> eu já alterei mas continua a aparecer: LD_LIBRARY_PATH (Oracle/oci8) o env[] do pool não chega para o php-fpm carregar o oci8
+
+**Resposta (1.4.0):** a análise passa a verificar se o php-fpm encontra a `libclntsh.so` (`ld.so.conf.d`, `ldconfig -p`,
+`Environment=` do serviço e `ldd` do `oci8.so`) e a compará-la com a pasta que o Apache usa. Se estiver certo fica OK; senão diz
+o problema: pasta por registar, `.conf` a apontar para uma pasta sem a biblioteca, outra versão do cliente, `ldconfig` por correr,
+outras bibliotecas em falta ou cliente não instalado.
